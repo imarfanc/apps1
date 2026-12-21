@@ -3,6 +3,7 @@ import Foundation
 struct Entry: Codable, Sendable {
     struct Link: Codable, Sendable { let label, url: String }
     let id, name, url, about, group: String
+    let icon: String? // Optional base64 SVG from the same validated catalog.
     let tags: [String]
     let links: [Link]
 }

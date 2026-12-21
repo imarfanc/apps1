@@ -15,7 +15,7 @@ function render() {
     catalog[name].map(app => ({name:app,id:app,tags:[],links:[]}))]));
   $('sidebar').contentWindow.render?.({catalogs,searching,active,library,libraries,
     status:library ? `${catalogs[library].length} apps` : 'Open Settings to add a library'});
-  $('settings').contentWindow.render?.({libraries,version:'0.4.0',busy:false,note});
+  $('settings').contentWindow.render?.({libraries,version:'0.5.1',busy:false,note});
   document.querySelector('h1').textContent = active;
   document.querySelector('h1').hidden = $('sample').hidden = !active;
   $('sample').textContent = active === 'Contrast' ? 'Aa' : active.slice(0,1);

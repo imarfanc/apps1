@@ -81,7 +81,9 @@ import AppKit
         for _ in 0..<60 {
             try? await Task.sleep(for: .milliseconds(150))
             guard let count = try? await sidebar.evaluateJavaScript("document.querySelectorAll('.app').length") as? Int, count > 0 else {continue}
-            print("Sidebar rendered \(count) apps")
+            let iconReady = "Array.from(document.querySelectorAll('.app')).find(b=>b.textContent==='Contrast')?.querySelector('img.app-icon')?.naturalWidth > 0"
+            guard (try? await sidebar.evaluateJavaScript(iconReady) as? Bool) == true else { continue }
+            print("Sidebar rendered \(count) apps, including the Contrast catalog icon")
             for selector in ["#search-toggle", "#refresh", "#finder", "#settings"] { await checkIcon(sidebar, selector) }
             _ = try? await sidebar.evaluateJavaScript("document.getElementById('settings').click()")
             for _ in 0..<40 {

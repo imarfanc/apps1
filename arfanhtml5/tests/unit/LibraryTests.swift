@@ -41,7 +41,11 @@ func runTests() {
             Data("{\"schema_version\":1,\"server\":{\"preview\":\"demo\",\"port\":\(port)},\"rows\":[\(rows)]}".utf8)
         }
         let entries = try lib.decode(catalog(item))
-        precondition(entries.first?.name == "Example")
+        precondition(entries.first?.name == "Example" && entries.first?.icon == nil)
+        let artwork = Data(#"<svg xmlns="http://www.w3.org/2000/svg"/>"#.utf8).base64EncodedString()
+        let withIcon = item.replacingOccurrences(of:"{",with:"{\"icon\":\"\(artwork)\",")
+        let illustrated = try lib.decode(catalog(withIcon))
+        precondition(illustrated.first?.icon == artwork)
         for invalid in [catalog(item,port:81),catalog(item+","+item),catalog(item.replacingOccurrences(of:"/HTML/",with:"/other/"))] {
             precondition((try? lib.decode(invalid)) == nil)
         }

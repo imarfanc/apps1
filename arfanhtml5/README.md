@@ -4,11 +4,19 @@ Swift and AppKit host three separate WKWebViews: the sidebar, Library Settings a
 
 - `./preview/preview.sh` serves the shared sidebar and Settings at http://127.0.0.1:8055/ with sample data, stand-in traffic lights and the sidebar toggle. Switch System, Light or Dark to check both appearances. Click Pick element, then a control to copy its reference. Reload to reset.
 - `./build.sh --run` builds and opens `build/ArfanHtml5.app`.
+- `./build.sh --install` installs or updates the signed, optimized app in `/Applications`, then opens it. Only an older version is replaced. Equal or newer versions open without rebuilding.
+- `./build.sh --install-only` does the same installation without opening the app. Both commands accept `APPLICATIONS_DIR` for testing in another existing folder.
 - `./build.sh --release --run` enables Swift optimization.
 - `./build.sh --selftest` checks the URL policy, manifest, launcher and storage IDs offline.
 - `./build.sh --ui-test` checks the live library, three views, sidebar toggle and local network filter. Start html-library1 first; the test expects Contrast. Test code only goes into `build/tests/`.
 
+The preview server uses Swift and Network.framework, not Python. The first launch compiles `preview/serve.swift` into `build/preview-server`; subsequent launches reuse it until the source or launcher changes. Use `b` for Chrome, `a` for Ardia, `c` to copy the link, and `x` or Ctrl-C to stop. Run `PORT=8056 ./preview/preview.sh` to use another port.
+
+The build script shows the app version, step count and elapsed time. The local counter in `build/count` increments once per successfully signed and verified build, including test builds. Reopening an installed copy does not increment it.
+
 Use ⌘B or click the sidebar button to toggle, or drag it to move the window. ⌘R refreshes the catalog. ⇧⌘R reloads the current page. ⌘1 brings back the main window. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
+
+The sidebar uses each app’s embedded SVG from `/catalog.json` and falls back to its initial if the icon is missing or invalid. No separate image requests are needed.
 
 Click the magnifier to search all registered libraries with a reachable catalog. Results are grouped by library. Enter opens the first match, ↓ focuses the list and Escape closes search. ⌘R rechecks the servers while searching.
 

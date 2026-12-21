@@ -7,6 +7,17 @@ const root = createRoot(document.getElementById('root'));
 const icon = name => h('span', {className:'icon', 'aria-hidden':true,
   style:{maskImage:`var(--icon-${name}, url(svgs/${name}.svg))`}});
 
+function AppIcon({app}) {
+  const [failed, setFailed] = useState(null);
+  const svg = app.icon;
+  // Treat catalog artwork as an image, never as markup in the privileged sidebar.
+  if (svg && svg.length <= 65536 && svg !== failed && /^[A-Za-z0-9+/]+={0,2}$/.test(svg)) {
+    return h('img', {className:'app-icon', src:`data:image/svg+xml;base64,${svg}`,
+      alt:'', draggable:false, onError:() => setFailed(svg)});
+  }
+  return h('i', {'aria-hidden':true,'data-letter':Array.from(app.name)[0]?.toUpperCase()});
+}
+
 function moveFocus(event) {
   const field = document.getElementById('search');
   if (!field) return;
@@ -39,7 +50,7 @@ function Library({catalogs, active, activeLink = -1, libraries, library, status,
           title:link ? link.url : app.about || app.name,
           isActive:selected, 'aria-current':selected ? 'page' : undefined,
           onClick:() => send('open', {library:name,id:app.id,link:index})
-        }, h('i', {'aria-hidden':true,'data-letter':link ? '↳' : Array.from(app.name)[0]?.toUpperCase()}),
+        }, link ? h('i', {'aria-hidden':true,'data-letter':'↳'}) : h(AppIcon, {app}),
         h('span', null, link ? link.label : app.name))));
     }
     if (!Object.hasOwn(catalogs, name)) continue;

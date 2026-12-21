@@ -6,6 +6,7 @@ body { margin: 0; overflow: hidden; user-select: none; color: light-dark(#192638
   background: linear-gradient(155deg,light-dark(#bfdafa,#284467),light-dark(#eef3fa,#172130) 50%,light-dark(#c9e6e3,#234343)) }
 .app i::before,.link i::before { content: attr(data-letter); display:grid; place-items:center; width:21px; height:21px;
   font: 600 11px system-ui; border-radius:6px; background:color-mix(in srgb,currentColor 9%,transparent) }
+.app-icon { width:21px; height:21px; flex:none; object-fit:contain; border-radius:5px }
 .link i { margin-left:16px }
 .app span,.link span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 :focus-visible { outline:2px solid Highlight }
