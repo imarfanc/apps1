@@ -27,7 +27,7 @@ enum Rex {
     /// A plain sentence for osascript's error output.
     static func problem(in text: String) -> String {
         if text.contains("-1743") {
-            return "macOS didn’t let ArfanHtml5 control Rex. Turn it on in System Settings › Privacy & Security › Automation, then try again."
+            return "macOS didn’t let ArfanHtml2 control Rex. Turn it on in System Settings › Privacy & Security › Automation, then try again."
         }
         if text.contains("-10814") || text.contains("-1728") || text.contains("-600") || text.contains("Can’t get application") || text.contains("Can't get application") {
             return "Couldn’t find Rex. Is it in Applications?"

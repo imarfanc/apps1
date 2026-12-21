@@ -1,4 +1,4 @@
-# ArfanHtml5
+# ArfanHtml2
 
 - Use Swift, AppKit and WebKit only. Web UI exception: local Glisse/React bundle in `Resources/vendor/`.
 - Keep both windows full-height and titlebar-free. Preserve sidebar dragging.

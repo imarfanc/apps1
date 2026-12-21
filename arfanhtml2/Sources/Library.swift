@@ -78,11 +78,20 @@ struct Library: Equatable, Sendable {
         name == other.name || folder.path == other.folder.path || port == other.port
     }
     static var listFile: URL {
-        URL.applicationSupportDirectory.appendingPathComponent("ArfanHtml5/libraries.json")
+        URL.applicationSupportDirectory.appendingPathComponent("ArfanHtml2/libraries.json")
     }
     static func load(from listFile: URL = Library.listFile) throws -> [Library] {
+        // Preserve the existing list on first launch after the app rename.
+        let files = FileManager.default
+        if listFile == Library.listFile, !files.fileExists(atPath:listFile.path) {
+            let previous = URL.applicationSupportDirectory.appendingPathComponent("ArfanHtml5/libraries.json")
+            if files.fileExists(atPath:previous.path) {
+                try files.createDirectory(at:listFile.deletingLastPathComponent(), withIntermediateDirectories:true)
+                try files.copyItem(at:previous, to:listFile)
+            }
+        }
         let paths: [String]
-        if FileManager.default.fileExists(atPath:listFile.path) {
+        if files.fileExists(atPath:listFile.path) {
             paths = try JSONDecoder().decode([String].self, from: Data(contentsOf:listFile))
         } else {
             paths = ["html-library1","html-library2pr"].map { NSHomeDirectory() + "/Documents/github1/" + $0 }

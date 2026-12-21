@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-name=ArfanHtml5
+name=ArfanHtml2
 app="build/$name.app"
 flags=(-Onone)
 if [[ ${1:-} == --release ]]; then flags=(-O); shift; fi
@@ -117,7 +117,7 @@ if [[ ! -f build/AppIcon.icns || Resources/AppIcon.png -nt build/AppIcon.icns ||
 fi
 cp build/AppIcon.icns "$c/Resources/"
 progress 'Sign and verify'
-codesign --force --options runtime --entitlements Resources/ArfanHtml5.entitlements --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
+codesign --force --options runtime --entitlements Resources/$name.entitlements --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
 codesign --verify --strict "$app"
 count=$((count+1))
 printf '%d\n' "$count" > build/count

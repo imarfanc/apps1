@@ -36,7 +36,7 @@ import WebKit
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
-        window = makeWindow("ArfanHtml5",size:NSSize(width:1180,height:780),minimum:NSSize(width:560,height:360))
+        window = makeWindow("ArfanHtml2",size:NSSize(width:1180,height:780),minimum:NSSize(width:560,height:360))
         let root = window.contentView!
         window.delegate = self
         empty.alignment = .center

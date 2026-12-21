@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>ArfanHtml5</string>
+	<string>ArfanHtml2</string>
 	<key>CFBundleExecutable</key>
-	<string>ArfanHtml5</string>
+	<string>ArfanHtml2</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>ArfanHtml5</string>
+	<string>ArfanHtml2</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -23,9 +23,9 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>14.5</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>ArfanHtml5 checks the selected library’s launcher before starting it in Rex and reveals selected pages in Finder.</string>
+	<string>ArfanHtml2 checks the selected library’s launcher before starting it in Rex and reveals selected pages in Finder.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>ArfanHtml5 asks Rex to run your local HTML library server when you choose Run in Rex.</string>
+	<string>ArfanHtml2 asks Rex to run your local HTML library server when you choose Run in Rex.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

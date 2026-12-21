@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import Network
 
-let name = "ArfanHtml5 preview"
+let name = "ArfanHtml2 preview"
 let environment = ProcessInfo.processInfo.environment
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))

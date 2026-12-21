@@ -46,11 +46,11 @@ extension Application {
             let item = NSMenuItem(); bar.addItem(item)
             let menu = NSMenu(title:name); item.submenu = menu; return menu
         }
-        let app = menu("ArfanHtml5")
+        let app = menu("ArfanHtml2")
         app.addItem(withTitle:"Settings…",action:#selector(showSettings),keyEquivalent:",").target = self
         app.addItem(.separator())
-        app.addItem(withTitle:"Hide ArfanHtml5",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
-        app.addItem(withTitle:"Quit ArfanHtml5",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        app.addItem(withTitle:"Hide ArfanHtml2",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+        app.addItem(withTitle:"Quit ArfanHtml2",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         menu("File").addItem(withTitle:"Close Window",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
         let edit = menu("Edit")
         for (name,key,action) in [("Undo","z","undo:"),("Redo","z","redo:"),("Cut","x","cut:"),("Copy","c","copy:"),("Paste","v","paste:"),("Select All","a","selectAll:")] {
