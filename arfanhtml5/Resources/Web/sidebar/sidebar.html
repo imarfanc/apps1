@@ -1,10 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
-<link rel="stylesheet" href="sidebar.css"><script defer src="sidebar.js"></script><title>Library</title></head>
-<body class="sidebar">
-<select id="library" aria-label="Library"></select>
-<input id="search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off">
-<nav id="apps" aria-label="Apps"></nav>
-<footer><button id="refresh" title="Refresh catalog"></button><button id="finder">Finder</button><button id="settings" title="Library Settings (⌘,)" aria-label="Library Settings">⚙</button></footer>
-</body></html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="sidebar.css"><script defer src="ui.js"></script>
+  <script defer src="sidebar.js"></script><title>Library</title></head>
+<body><h1 class="visually-hidden">Library apps</h1><div data-glisse-backdrop id="root"></div></body></html>

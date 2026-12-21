@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="settings/icon.png"><title>ArfanHtml5 preview</title>
+<style>
+:root { color-scheme:light dark; font:13px system-ui; background:light-dark(#d9e1ec,#0c121b); color:CanvasText }
+:root[data-theme=light] { color-scheme:light } :root[data-theme=dark] { color-scheme:dark }
+body { margin:0; height:100dvh; display:grid; grid-template-rows:auto 1fr }
+/* Preview tools sit outside the simulated window, so nothing covers the real interface. */
+.tools { display:flex; align-items:center; flex-wrap:wrap; padding:6px 10px; gap:6px }
+.tools button { font:inherit; color:inherit; border:none; border-radius:9px; padding:5px 10px; cursor:pointer;
+  background:color-mix(in srgb,CanvasText 8%,transparent) }
+.tools button:hover { background:color-mix(in srgb,CanvasText 14%,transparent) }
+.tools button[aria-pressed=true] { background:#1765cf; color:white }
+.tools [role=group] { display:flex; gap:2px }
+:focus-visible { outline:2px solid #1778fa; outline-offset:2px }
+output { flex:1; min-width:100px; overflow-wrap:anywhere; user-select:all; color:color-mix(in srgb,CanvasText 70%,transparent) }
+main { display:flex; min-height:0; position:relative; overflow:hidden }
+iframe { border:0; width:244px; height:100%; display:block }
+[hidden] { display:none !important }
+article { flex:1; display:grid; align-content:center; justify-items:center; background:light-dark(white,#101921); gap:15px; min-width:0; overflow:auto }
+article p { margin:0; font-size:15px; color:color-mix(in srgb,CanvasText 55%,transparent) }
+h1 { font-size:clamp(26px,5vw,66px); margin:0; letter-spacing:-.045em }
+#sample { background:#153b66; color:#e4f9ff; width:min(80%,520px); padding:8% 0; text-align:center; border-radius:26px; font:600 clamp(50px,9vw,120px) system-ui }
+/* Stand-ins for the native traffic lights and sidebar toggle, at the positions Window.swift uses. */
+.lights { position:absolute; top:10px; left:10px; display:flex; gap:11px; z-index:1 }
+.lights span,.lights button { width:12px; height:12px; padding:0; border:0; border-radius:50%; background:#ff5f57 }
+.lights :nth-child(2) { background:#febc2e } .lights :nth-child(3) { background:#28c840 }
+.lights button { cursor:pointer }
+#toggle { position:absolute; z-index:1; top:3px; left:77px; width:30px; height:26px; border:0; border-radius:6px;
+  background:none; color:light-dark(#3b4a5e,#c9d4e2); display:grid; place-items:center; cursor:pointer }
+#toggle:hover { background:color-mix(in srgb,currentColor 12%,transparent) }
+#toggle span { width:18px; height:16px; background:currentColor; mask:url(sidebar/svgs/sidebar.svg) center / contain no-repeat }
+dialog { border:0; padding:0; background:none; overflow:visible; max-width:none; max-height:none }
+dialog::backdrop { background:#0e1d3844 }
+dialog .tools { justify-content:flex-end; padding:0 0 8px }
+dialog .tools button { background:Canvas; box-shadow:0 1px 3px #0003 }
+.window { position:relative; width:min(718px,98vw); height:min(460px,88dvh); border-radius:18px; overflow:hidden;
+  box-shadow:0 20px 60px #0005, 0 0 0 1px #0002 }
+#settings { width:100% }
+@media(max-width:560px) { #sidebar { position:absolute; inset:0 auto 0 0; z-index:1 } }
+</style>
+<header class="tools">
+  <button id="prefs">Settings</button><button id="pick" aria-pressed="false">Pick element</button>
+  <div role="group" aria-label="Appearance" id="theme">
+    <button data-theme="" aria-pressed="true">System</button><button data-theme="light" aria-pressed="false">Light</button><button data-theme="dark" aria-pressed="false">Dark</button>
+  </div>
+  <output id="feedback">Preview with sample libraries</output>
+</header>
+<main>
+  <div class="lights" aria-hidden="true"><span></span><span></span><span></span></div>
+  <button id="toggle" aria-label="Toggle sidebar" aria-pressed="true" title="Toggle sidebar (⌘B) or drag to move the window">
+    <span aria-hidden="true"></span>
+  </button>
+  <iframe id="sidebar" title="Sidebar"></iframe>
+  <article><h1>Contrast</h1><div id="sample">Aa</div>
+    <div id="colors"><label>Text <input type="color" value="#e4f9ff"></label> <label>Background <input type="color" value="#153b66"></label></div>
+    <p id="placeholder"></p></article>
+</main>
+<dialog aria-label="Settings window">
+  <div class="tools"><button id="inspect" aria-pressed="false">Pick element</button><button id="close">Close</button></div>
+  <div class="window">
+    <div class="lights"><button id="red" aria-label="Close Settings"></button><span></span><span></span></div>
+    <iframe id="settings" title="Settings"></iframe>
+  </div>
+</dialog>
+<script src="preview.js"></script></html>

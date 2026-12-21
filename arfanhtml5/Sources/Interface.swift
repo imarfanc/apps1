@@ -34,8 +34,17 @@ final class SidebarWebView: WKWebView {
     }
 }
 
+// WKUserContentController retains its handler; do not let it retain the view owner.
+@MainActor private final class Bridge: NSObject, WKScriptMessageHandler {
+    weak var owner: Interface?
+    init(_ owner: Interface) { self.owner = owner }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        owner?.receive(message)
+    }
+}
+
 // Never share configuration or handlers with the library page.
-@MainActor final class Interface: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+@MainActor final class Interface: NSObject, WKNavigationDelegate {
     let document: URL
     let web: SidebarWebView
     let actions: Set<String>
@@ -47,12 +56,14 @@ final class SidebarWebView: WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         web = SidebarWebView(frame:.zero, configuration:config)
+        // Stay invisible until the first render so launch shows no white flash in dark mode.
+        web.alphaValue = 0
         super.init()
         web.navigationDelegate = self
-        web.configuration.userContentController.add(self, name: "libraryUI")
+        web.configuration.userContentController.add(Bridge(self), name: "libraryUI")
         web.loadFileURL(document, allowingReadAccessTo: root)
     }
-    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         decisionHandler(action.targetFrame?.isMainFrame == true && action.request.url?.absoluteString == document.absoluteString ? .allow : .cancel)
     }
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
@@ -61,11 +72,11 @@ final class SidebarWebView: WKWebView {
             // Report only visible controls, including rows changed by filtering or scrolling.
             web.evaluateJavaScript("""
             (() => {
-                const side = document.querySelector('aside') || document.body;
                 let pending = false;
                 function measure() {
                     pending = false;
-                    const rects = [side, ...side.querySelectorAll('button, a, input, select, textarea')]
+                    const side = document.querySelector('aside') || document.body;
+                    const rects = [side, ...side.querySelectorAll('button, a, input, select, textarea, .lg-input, .lg-select')]
                       .map(node => node.getBoundingClientRect())
                       .filter(r => r.bottom > 0 && r.top < innerHeight && r.width > 0)
                       .map(r => [r.left, r.top, r.width, r.height]);
@@ -75,8 +86,9 @@ final class SidebarWebView: WKWebView {
                     if (!pending) requestAnimationFrame(measure);
                     pending = true;
                 }
-                new MutationObserver(schedule).observe(side, {childList:true, subtree:true});
-                new ResizeObserver(schedule).observe(side);
+                new MutationObserver(schedule).observe(document.body, {childList:true, subtree:true});
+                new ResizeObserver(schedule).observe(document.body);
+                window.addEventListener('resize', schedule);
                 document.addEventListener('scroll', schedule, true);
                 measure();
             })()
@@ -90,9 +102,11 @@ final class SidebarWebView: WKWebView {
     }
     func render() {
         guard ready, let state else { return }
-        web.callAsyncJavaScript("window.render(state)", arguments: ["state":state], in:nil, in:.page)
+        web.callAsyncJavaScript("window.render(state)", arguments: ["state":state], in:nil, in:.page) { [weak self] _ in
+            self?.web.alphaValue = 1
+        }
     }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    fileprivate func receive(_ message: WKScriptMessage) {
         guard ready, message.webView === web, message.frameInfo.isMainFrame,
               message.frameInfo.request.url?.absoluteString == document.absoluteString,
               web.url?.absoluteString == document.absoluteString,

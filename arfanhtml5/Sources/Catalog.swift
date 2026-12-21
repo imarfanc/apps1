@@ -17,6 +17,23 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 extension Library {
+    // Only user-activated, non-loopback HTTP(S) links may leave the viewer.
+    static func canOpenExternally(_ url: URL) -> Bool {
+        guard ["https", "http"].contains(url.scheme), let host = url.host(percentEncoded:false) else { return false }
+        let name = host.lowercased().trimmingCharacters(in:CharacterSet(charactersIn:"[]."))
+        guard !name.isEmpty, name != "localhost", !name.hasSuffix(".localhost") else { return false }
+        var v4 = in_addr()
+        if inet_aton(name, &v4) != 0 { return UInt32(bigEndian:v4.s_addr) >> 24 != 127 }
+        var v6 = in6_addr()
+        let address = String(name.prefix { $0 != "%" })
+        if inet_pton(AF_INET6, address, &v6) == 1 {
+            let bytes = withUnsafeBytes(of:v6) { Array($0) }
+            if bytes == Array(repeating:0,count:15) + [1] { return false }
+            if bytes.prefix(10).allSatisfy({$0 == 0}),
+               bytes[10] == bytes[11], [0,255].contains(bytes[10]), bytes[12] == 127 { return false }
+        }
+        return true
+    }
     static func validPath(_ encoded: String) -> Bool {
         guard encoded.hasPrefix("/HTML/"), let path = encoded.removingPercentEncoding,
               !path.contains("\\"), !path.contains("\0"),
@@ -41,11 +58,33 @@ extension Library {
                   $0.links.allSatisfy { resolve($0.url) != nil } }) else { throw Problem("Invalid catalog entries.") }
         return rows
     }
-    func catalog() async throws -> [Entry] {
+    private func catalogSession(timeout: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.connectionProxyDictionary = [:]
-        configuration.timeoutIntervalForResource = 8
-        let session = URLSession(configuration:configuration, delegate:NoRedirect(), delegateQueue:nil)
+        configuration.timeoutIntervalForResource = timeout
+        return URLSession(configuration:configuration, delegate:NoRedirect(), delegateQueue:nil)
+    }
+    func serverStatus() async -> String {
+        let session = catalogSession(timeout:3)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url:URL(string:origin + "/catalog.json")!)
+        request.httpMethod = "HEAD"
+        do {
+            let (_, response) = try await session.data(for:request)
+            guard let http = response as? HTTPURLResponse, http.url == request.url else { return "Unavailable" }
+            if http.statusCode == 405 || http.statusCode == 501 {
+                _ = try await catalog()
+                return "Running"
+            }
+            guard http.statusCode == 200, http.value(forHTTPHeaderField:"X-Preview") == preview,
+                  http.mimeType == "application/json" else { return "Unavailable" }
+            return "Running"
+        } catch let error as URLError where error.code == .cannotConnectToHost {
+            return "Stopped"
+        } catch { return "Unavailable" }
+    }
+    func catalog() async throws -> [Entry] {
+        let session = catalogSession(timeout:8)
         defer { session.invalidateAndCancel() }
         let endpoint = URL(string:origin + "/catalog.json")!
         let (bytes,response) = try await session.bytes(from:endpoint)

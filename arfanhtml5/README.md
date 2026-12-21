@@ -1,14 +1,38 @@
 # ArfanHtml5
 
-Swift and AppKit host three separate WKWebViews: the sidebar, Library Settings and the selected HTML app. The local interfaces use plain HTML, CSS and JavaScript under `Resources/Web/`. The viewer has no script message handler. There are no package dependencies. Build on macOS 14 or newer using Apple's Command Line Tools.
+Swift and AppKit host three separate WKWebViews: the sidebar, Library Settings and the selected HTML app. The local interfaces use HTML, CSS and JavaScript with locally bundled Glisse and React under `Resources/Web/`. The viewer has no script message handler. No npm install is needed. Build on macOS 14.5 or newer using Apple's Swift 6 Command Line Tools.
 
+- `./preview/preview.sh` serves the shared sidebar and Settings at http://127.0.0.1:8055/ with sample data, stand-in traffic lights and the sidebar toggle. Switch System, Light or Dark to check both appearances. Click Pick element, then a control to copy its reference. Reload to reset.
 - `./build.sh --run` builds and opens `build/ArfanHtml5.app`.
 - `./build.sh --release --run` enables Swift optimization.
 - `./build.sh --selftest` checks the URL policy, manifest, launcher and storage IDs offline.
 - `./build.sh --ui-test` checks the live library, three views, sidebar toggle and local network filter. Start html-library1 first; the test expects Contrast. Test code only goes into `build/tests/`.
 
-Use ⌘B or click the sidebar button to toggle, or drag it to move the window. ⌘R refreshes the catalog. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
+Use ⌘B or click the sidebar button to toggle, or drag it to move the window. ⌘R refreshes the catalog. ⇧⌘R reloads the current page. ⌘1 brings back the main window. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
+
+Click the magnifier to search all registered libraries with a reachable catalog. Results are grouped by library. Enter opens the first match, ↓ focuses the list and Escape closes search. ⌘R rechecks the servers while searching.
+
+Edit or replace the monochrome icons in `Resources/svgs/` using the same filenames and view boxes. Reload the preview or rebuild the native app to see changes. The UI uses each icon’s alpha as a mask so it follows the current theme.
 
 By default the app looks for html-library1 and html-library2pr under `~/Documents/github1`. It reads simple indented `library.name`, `server.port` and `server.preview` scalar fields from `_library.yaml`, not arbitrary YAML. Only folder paths are saved in `~/Library/Application Support/ArfanHtml5/libraries.json`. Removing an entry never removes files or stops a server.
 
-No server runtime is bundled. The app can use a running compatible server directly. Optional Run in Rex uses macOS AppleScript to ask the separately installed Rex app to run `uv run serve.py` or `./serve.sh` after confirmation. Those external libraries have their own requirements. Only use trusted libraries: navigation checks and WebKit content rules are not an OS sandbox.
+No server runtime is bundled. The app can use a running compatible server directly. Optional Run in Rex uses macOS AppleScript to ask the separately installed Rex app to run `uv run serve.py` or `./serve.sh` after confirmation. The shell script must be executable. Stop waiting cancels the startup check, not the Rex server. Those external libraries have their own requirements. Only use trusted libraries: navigation checks and WebKit content rules are not an OS sandbox.
+
+## Updating the web bundle
+
+Only needed when changing `Resources/vendor/entry.js` or upgrading Glisse. Run from the project root with npm, in a temporary directory so the app stays dependency-free at build time:
+
+```sh
+vendor="$PWD/Resources/vendor"
+(
+  set -e
+  cd "$(mktemp -d)"
+  cp "$vendor/entry.js" .
+  npm install --ignore-scripts --no-audit --no-fund glisse@1.0.2 react@19.3.1 react-dom@19.3.1 scheduler@0.28.0 esbuild@0.28.2
+  node_modules/.bin/esbuild entry.js --bundle --minify --global-name=UI --outfile="$vendor/ui.js"
+  for pkg in glisse react react-dom scheduler; do
+    node -p "'$pkg '+require('./node_modules/$pkg/package.json').version"
+    cat "node_modules/$pkg/LICENSE"
+  done > "$vendor/LICENSES.txt"
+)
+```

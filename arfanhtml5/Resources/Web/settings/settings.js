@@ -8,43 +8,57 @@ function selectTab(selected) {
     document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
   }
 }
+// The tab list is vertical, and horizontal in narrow windows, so both arrow pairs move.
+const steps = {ArrowUp:-1, ArrowLeft:-1, ArrowDown:1, ArrowRight:1};
 tabs.forEach((tab, index) => {
   tab.onclick = () => selectTab(tab);
   tab.onkeydown = event => {
-    if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    let next;
+    if (event.key === 'Home') next = tabs[0];
+    else if (event.key === 'End') next = tabs[tabs.length - 1];
+    else if (event.key in steps) next = tabs[(index + steps[event.key] + tabs.length) % tabs.length];
+    else return;
     event.preventDefault();
-    const step = event.key === 'ArrowUp' ? -1 : 1;
-    const next = tabs[(index + step + tabs.length) % tabs.length];
     selectTab(next);
     next.focus();
   };
 });
 
 const send = (action,id='') => window.webkit.messageHandlers.libraryUI.postMessage({action,id});
-document.getElementById('add').onclick = () => send('add');
+const {h, createRoot, useState, Button} = UI;
+const plus = h('span', {className:'icon', 'aria-hidden':true});
+
+// Removing takes a second press, so a stray click cannot drop a library from the list.
+function Remove({name, busy}) {
+  const [armed, setArmed] = useState(0);
+  function arm() {
+    const stamp = Date.now();
+    setArmed(stamp);
+    setTimeout(() => setArmed(current => current === stamp ? 0 : current), 4000);
+  }
+  return h(Button, {size:'sm', destructive:true, disabled:busy,
+    onBlur:() => setArmed(0),
+    onKeyDown:event => { if (event.key === 'Escape') setArmed(0); },
+    onClick:() => { if (armed) { setArmed(0); send('remove', name); } else arm(); }},
+    armed ? 'Confirm Remove' : 'Remove');
+}
+
+const actions = createRoot(document.getElementById('actions'));
+const libraries = createRoot(document.getElementById('libraries'));
 window.render = state => {
-  document.getElementById("version").textContent = `Version ${state.version}`;
-  const items = state.libraries.map(lib => {
-    const row = document.createElement('section');
-    row.className = 'item';
-    const details = document.createElement('div');
-    const name = document.createElement('strong');
-    name.textContent = `${lib.name} · ${lib.port}`;
-    const path = document.createElement('span');
-    path.textContent = lib.folder;
-    details.append(name,path);
-    const run = document.createElement('button');
-    run.textContent = 'Run in Rex';
-    run.onclick = () => send('run',lib.name);
-    run.disabled = state.busy;
-    const remove = document.createElement('button');
-    remove.className = 'remove';
-    remove.textContent = 'Remove';
-    remove.onclick = () => send('remove',lib.name);
-    remove.disabled = state.busy;
-    row.append(details,run,remove);
-    return row;
-  });
-  document.getElementById('libraries').replaceChildren(...items);
+  document.getElementById('version').textContent = `Version ${state.version}`;
+  actions.render(h(Button, {id:'add', variant:'filled', icon:plus, disabled:state.busy || state.libraries.some(lib=>lib.launching),
+    onClick:() => send('add')}, 'Add Library…'));
+  libraries.render(state.libraries.length ? state.libraries.map(lib =>
+    h('section', {key:lib.name, className:'item', 'data-library':lib.name, role:'group', 'aria-label':lib.name},
+      h('div', {className:'details'},
+        h('strong', null, lib.name), h('span', {className:'port'}, `Port ${lib.port}`),
+        h('span', {className:'server', 'data-state':lib.serverStatus},lib.serverStatus),
+        h('p', null, lib.folder)),
+      h('div', {className:'row-actions'},
+        h(Button, {size:'sm', disabled:state.busy, onClick:() => send(lib.launching ? 'cancelRun' : 'run',lib.name)},
+          lib.launching ? 'Stop waiting' : 'Run in Rex'),
+        h(Remove, {name:lib.name, busy:state.busy || lib.launching})))
+  ) : h('p', {className:'empty'}, 'No libraries yet. Add a library folder to list its apps in the sidebar.'));
   document.getElementById('note').textContent = state.note;
 };

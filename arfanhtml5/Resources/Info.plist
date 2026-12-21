@@ -21,11 +21,11 @@
 	<key>CFBundleVersion</key>
 	<string>0.4.0</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
+	<string>14.5</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>ArfanHtml5 checks the selected library’s launcher before starting it in Rex and reveals selected pages in Finder.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>ArfanHtml5 asks Rex to run your local HTML library server when you choose Start in Rex.</string>
+	<string>ArfanHtml5 asks Rex to run your local HTML library server when you choose Run in Rex.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

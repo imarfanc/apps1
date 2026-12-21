@@ -4,14 +4,17 @@ import WebKit
 // Keep the sidebar toggle reachable when collapsed.
 private final class PageHost: NSView {
     override var isFlipped: Bool { true }
+    private var needsCorner: Bool { frame.minX == 0 && window?.styleMask.contains(.fullScreen) != true }
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        if frame.minX == 0 && local.x < CornerGrip.size.width && local.y < CornerGrip.size.height { return nil }
+        if frame.minX == 0, !needsCorner,
+           let toggle = superview?.subviews.first(where: { $0 is SidebarToggle }), toggle.frame.contains(point) { return nil }
+        if needsCorner && local.x < CornerGrip.size.width && local.y < CornerGrip.size.height { return nil }
         return super.hitTest(point)
     }
     override func layout() {
         super.layout()
-        guard frame.minX == 0 else { layer?.mask = nil; return }
+        guard needsCorner else { layer?.mask = nil; return }
         let path = CGMutablePath()
         path.addRect(bounds)
         path.addRoundedRect(in: CGRect(x: -10, y: -10, width: CornerGrip.size.width + 10, height: CornerGrip.size.height + 10), cornerWidth: 10, cornerHeight: 10)
@@ -26,12 +29,33 @@ private final class PageHost: NSView {
     private let host = PageHost()
     private var web: WKWebView?
     private var library: Library?
+    private var entryURL: URL?
+    private var rulesInstalled = false
+    private let failure = NSStackView()
+    private let message = NSTextField(wrappingLabelWithString:"")
+
+    override init() {
+        super.init()
+        failure.orientation = .vertical
+        failure.spacing = 12
+        failure.isHidden = true
+        message.alignment = .center
+        failure.addArrangedSubview(message)
+        failure.addArrangedSubview(NSButton(title:"Reload Page",target:self,action:#selector(reload)))
+        host.addSubview(failure)
+        failure.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            failure.centerXAnchor.constraint(equalTo:host.centerXAnchor),
+            failure.centerYAnchor.constraint(equalTo:host.centerYAnchor),
+            failure.widthAnchor.constraint(lessThanOrEqualTo:host.widthAnchor, multiplier:0.9)
+        ])
+    }
     private var port: UInt16 { library?.port ?? 0 }
     private func valid(_ url: URL?) -> Bool {
         guard let url, let library else { return false }
         return library.allows(url)
     }
-    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
         if valid(url), !action.shouldPerformDownload {
             if action.targetFrame == nil { view.load(action.request); decisionHandler(.cancel) }
@@ -39,24 +63,24 @@ private final class PageHost: NSView {
             return
         }
         if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame, let url,
-           ["https", "http"].contains(url.scheme), url.host != "127.0.0.1" { NSWorkspace.shared.open(url) }
+           Library.canOpenExternally(url) { NSWorkspace.shared.open(url) }
         decisionHandler(.cancel)
     }
-    func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         decisionHandler(valid(response.response.url) && response.canShowMIMEType ? .allow : .cancel)
     }
-    func webView(_ view: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+    func webView(_ view: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
         guard let window = view.window, window.attachedSheet == nil else { completionHandler(); return }
         let alert = dialog(message)
         alert.beginSheetModal(for:window) { _ in completionHandler() }
     }
-    func webView(_ view: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+    func webView(_ view: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
         guard let window = view.window, window.attachedSheet == nil else { completionHandler(false); return }
         let alert = dialog(message)
         alert.addButton(withTitle:"Cancel")
         alert.beginSheetModal(for:window) { completionHandler($0 == .alertFirstButtonReturn) }
     }
-    func webView(_ view: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+    func webView(_ view: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
         guard let window = view.window, window.attachedSheet == nil else { completionHandler(nil); return }
         let alert = dialog(prompt)
         let input = NSTextField(frame:NSRect(x:0,y:0,width:300,height:24))
@@ -72,6 +96,34 @@ private final class PageHost: NSView {
         alert.addButton(withTitle:"OK")
         return alert
     }
+    private func showFailure(_ view: WKWebView, _ text: String) {
+        guard view === web else { return }
+        view.isHidden = true
+        message.stringValue = text
+        failure.isHidden = false
+    }
+    private func failed(_ view: WKWebView, _ error: Error) {
+        let reason = error as NSError
+        if reason.domain == NSURLErrorDomain && reason.code == NSURLErrorCancelled { return }
+        showFailure(view, "Couldn’t load the page. Check the server on port \(port) and try again.")
+    }
+    func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        failed(view,error)
+    }
+    func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failed(view,error)
+    }
+    func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
+        showFailure(view,"The page stopped responding. Reload it to continue.")
+    }
+    @objc func reload() {
+        // Only reload a viewer after its network rules were installed successfully.
+        guard let web, rulesInstalled, let entryURL else { return }
+        failure.isHidden = true
+        web.isHidden = false
+        if valid(web.url), web.reload() != nil { return }
+        web.load(URLRequest(url:entryURL))
+    }
     #if LIVE_TESTS
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         checkTestPage(view: view, host: host, validURL: valid(view.url))
@@ -83,13 +135,18 @@ private final class PageHost: NSView {
         host.needsLayout = true
     }
     func clear() {
+        web?.navigationDelegate = nil
+        web?.uiDelegate = nil
         web?.stopLoading(); web?.removeFromSuperview(); web = nil
+        library = nil; entryURL = nil; rulesInstalled = false
+        failure.isHidden = true
         host.removeFromSuperview()
     }
     func open(_ url: URL, library: Library, id: String, in parent: NSView, inset: CGFloat) {
         guard library.allows(url) else { return }
         clear()
         self.library = library
+        entryURL = url
         let page = self
         page.host.wantsLayer = true; page.host.layer?.zPosition = 10
         page.host.autoresizingMask = [.width,.height]
@@ -123,6 +180,7 @@ private final class PageHost: NSView {
                 return
             }
             web.configuration.userContentController.add(list)
+            page.rulesInstalled = true
             web.load(URLRequest(url:url))
         }
     }

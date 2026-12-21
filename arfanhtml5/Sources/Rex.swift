@@ -1,10 +1,7 @@
 import Foundation
 
-/// File › Start Server in Rex: asks Rex, the terminal app, to open a new tab and run a folder's command there,
-/// like `uv run serve.py` in ~/Documents/github1/html-library1. The server then runs in that tab, where you can read and type into it,
-/// and the window uses it like any server started outside this app: quitting ArfanHtml5 leaves it running.
-/// The first time, macOS asks whether ArfanHtml5 may control Rex (Info.plist's NSAppleEventsUsageDescription says
-/// why). cf6's Python and Swift script runners send Rex the same script (tools/macOS/rex/scripts.ts).
+/// Settings › Libraries › Run in Rex starts a server in a separate terminal tab.
+/// Quitting the viewer does not stop that server.
 enum Rex {
     /// osascript's arguments. The command and the folder go in as the script's arguments, never into its text, so
     /// a quote or a backslash in them can't change what the script does.

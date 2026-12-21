@@ -27,19 +27,13 @@ final class SidebarToggle: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         guard let window else { return }
-        let start = window.convertPoint(toScreen:event.locationInWindow)
-        let origin = window.frame.origin
-        var moved = false
-        while let e = window.nextEvent(matching:[.leftMouseDragged,.leftMouseUp]) {
-            let p = window.convertPoint(toScreen:e.locationInWindow)
-            let dx = p.x-start.x, dy = p.y-start.y
-            moved = moved || hypot(dx,dy) >= 4
-            if e.type == .leftMouseUp {
-                if !moved { performClick(nil) }
-                break
-            }
-            if moved && !window.styleMask.contains(.fullScreen) {
-                window.setFrameOrigin(NSPoint(x:origin.x+dx,y:origin.y+dy))
+        let start = event.locationInWindow
+        while let next = window.nextEvent(matching:[.leftMouseDragged,.leftMouseUp]) {
+            if next.type == .leftMouseUp { performClick(nil); return }
+            let point = next.locationInWindow
+            if hypot(point.x-start.x, point.y-start.y) >= 4 {
+                if !window.styleMask.contains(.fullScreen) { window.performDrag(with:event) }
+                return
             }
         }
     }
@@ -59,12 +53,21 @@ extension Application {
         app.addItem(withTitle:"Quit ArfanHtml5",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         menu("File").addItem(withTitle:"Close Window",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
         let edit = menu("Edit")
-        for (name,key,action) in [("Undo","z","undo:"),("Cut","x","cut:"),("Copy","c","copy:"),("Paste","v","paste:"),("Select All","a","selectAll:")] {
-            edit.addItem(withTitle:name,action:NSSelectorFromString(action),keyEquivalent:key)
+        for (name,key,action) in [("Undo","z","undo:"),("Redo","z","redo:"),("Cut","x","cut:"),("Copy","c","copy:"),("Paste","v","paste:"),("Select All","a","selectAll:")] {
+            let item = edit.addItem(withTitle:name,action:NSSelectorFromString(action),keyEquivalent:key)
+            if action == "redo:" { item.keyEquivalentModifierMask = [.command,.shift] }
         }
         let view = menu("View")
         view.addItem(withTitle:"Toggle Sidebar",action:#selector(toggle),keyEquivalent:"b").target = self
         view.addItem(withTitle:"Refresh Catalog",action:#selector(refresh),keyEquivalent:"r").target = self
+        let reload = view.addItem(withTitle:"Reload Page",action:#selector(reloadPage),keyEquivalent:"r")
+        reload.target = self; reload.keyEquivalentModifierMask = [.command,.shift]
+        let windows = menu("Window")
+        windows.addItem(withTitle:"Show Main Window",action:#selector(showMainWindow),keyEquivalent:"1").target = self
+        windows.addItem(withTitle:"Minimize",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
+        let fullScreen = windows.addItem(withTitle:"Toggle Full Screen",action:#selector(NSWindow.toggleFullScreen(_:)),keyEquivalent:"f")
+        fullScreen.keyEquivalentModifierMask = [.command,.control]
+        NSApp.windowsMenu = windows
         NSApp.mainMenu = bar
     }
 }

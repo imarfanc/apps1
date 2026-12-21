@@ -2,24 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="settings.css">
+  <script defer src="ui.js"></script>
   <script defer src="settings.js"></script>
   <title>Settings</title>
 </head>
 <body>
-  <aside>
+  <aside data-glisse-backdrop>
     <nav aria-label="Settings" role="tablist" aria-orientation="vertical">
       <button role="tab" id="libraries-tab" aria-selected="true" aria-controls="libraries-panel">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14M9 5v14M14 5l5 14"/></svg>Libraries
+        <span class="icon" aria-hidden="true"></span>Libraries
       </button>
       <button role="tab" id="about-tab" aria-selected="false" aria-controls="about-panel" tabindex="-1">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg>About
+        <span class="icon" aria-hidden="true"></span>About
       </button>
     </nav>
   </aside>
   <section role="tabpanel" id="libraries-panel" aria-labelledby="libraries-tab">
-    <header><h1>Libraries</h1><button id="add">＋ Add Library…</button></header>
+    <header><h1>Libraries</h1><div id="actions"></div></header>
     <main id="libraries"></main>
     <p id="note" role="status"></p>
   </section>

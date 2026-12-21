@@ -1,10 +1,26 @@
 import WebKit
 import AppKit
 
+@MainActor private var retriedPage = false
+
 @MainActor func checkTestPage(view: WKWebView, host: NSView, validURL: Bool) {
     guard CommandLine.arguments.contains("--ui-test") else { return }
     print("Loaded WebKit page at \(host.frame), parent: \(String(describing: host.superview?.bounds))")
     guard validURL, host.frame.height == host.superview?.bounds.height else { exit(1) }
+    if !retriedPage {
+        guard let page = view.navigationDelegate as? Page,
+              let stack = host.subviews.compactMap({ $0 as? NSStackView }).first,
+              let retry = stack.arrangedSubviews.compactMap({ $0 as? NSButton }).first else { exit(1) }
+        page.webView(view,didFailProvisionalNavigation:nil,withError:URLError(.cannotConnectToHost))
+        guard view.isHidden, !stack.isHidden else { print("Missing load failure UI"); exit(1) }
+        page.webViewWebContentProcessDidTerminate(view)
+        guard !stack.isHidden else { exit(1) }
+        retriedPage = true
+        retry.performClick(nil)
+        guard !view.isHidden, stack.isHidden else { exit(1) }
+        return
+    }
+    print("Reload after simulated load failure and WebContent termination verified")
     guard let parent = host.superview, let toggle = parent.subviews.compactMap({ $0 as? SidebarToggle }).first else { exit(1) }
     let width = host.frame.width
     toggle.performClick(nil)
@@ -38,6 +54,27 @@ import AppKit
     }
 }
 
+// A file-backed CSS mask can resolve in the DOM but paint no pixels in WKWebView.
+@MainActor private func checkIcon(_ web: WKWebView, _ selector: String) async {
+    let script = """
+    (() => { const {x,y,width,height} = document.querySelector('\(selector) .icon').getBoundingClientRect();
+             return [x,y,width,height]; })()
+    """
+    let config = WKSnapshotConfiguration()
+    guard let rect = try? await web.evaluateJavaScript(script) as? [Double] else { exit(1) }
+    config.rect = CGRect(x:rect[0],y:rect[1],width:rect[2],height:rect[3])
+    guard let image = try? await web.takeSnapshot(configuration:config),
+          let data = image.tiffRepresentation, let pixels = NSBitmapImageRep(data:data) else { exit(1) }
+    var low: CGFloat = 1, high: CGFloat = 0
+    for y in 0..<pixels.pixelsHigh {
+        for x in 0..<pixels.pixelsWide {
+            guard let color = pixels.colorAt(x:x,y:y)?.usingColorSpace(.deviceRGB) else { continue }
+            low = min(low,color.greenComponent); high = max(high,color.greenComponent)
+        }
+    }
+    guard high - low > 0.2 else { print("Missing icon: \(selector)"); exit(1) }
+}
+
 @MainActor func testInterface(_ sidebar: WKWebView, settings: @escaping () -> WKWebView?) {
     guard CommandLine.arguments.contains("--ui-test") else { return }
     Task { @MainActor in
@@ -45,12 +82,23 @@ import AppKit
             try? await Task.sleep(for: .milliseconds(150))
             guard let count = try? await sidebar.evaluateJavaScript("document.querySelectorAll('.app').length") as? Int, count > 0 else {continue}
             print("Sidebar rendered \(count) apps")
+            for selector in ["#search-toggle", "#refresh", "#finder", "#settings"] { await checkIcon(sidebar, selector) }
             _ = try? await sidebar.evaluateJavaScript("document.getElementById('settings').click()")
             for _ in 0..<40 {
                 try? await Task.sleep(for: .milliseconds(150))
                 guard let web = settings(), web.window?.isVisible == true,
                       let rows = try? await web.evaluateJavaScript("document.querySelectorAll('.item').length") as? Int, rows > 0 else {continue}
                 print("Settings rendered \(rows) libraries")
+                for selector in ["#libraries-tab", "#about-tab", "#add"] { await checkIcon(web, selector) }
+                let controls = "document.querySelector('.server')?.textContent === 'Running' && !!document.querySelector('.row-actions button[data-destructive]')"
+                for _ in 0..<40 {
+                    if (try? await web.evaluateJavaScript(controls) as? Bool) == true { break }
+                    try? await Task.sleep(for:.milliseconds(50))
+                }
+                guard (try? await web.evaluateJavaScript(controls) as? Bool) == true else {
+                    print("Server indicator or destructive Remove missing"); exit(1)
+                }
+                print("Running server, destructive Remove and icon pixels verified")
                 guard let panel = web.window, panel.titleVisibility == .hidden,
                       panel.titlebarAppearsTransparent, panel.styleMask.contains(.fullSizeContentView),
                       abs(web.frame.height - panel.frame.height) < 1,
@@ -58,11 +106,16 @@ import AppKit
                       let content = main.contentView, abs(content.frame.height - main.frame.height) < 1 else {
                     print("Window chrome consumed content height"); exit(1)
                 }
+                main.close()
+                guard !main.isVisible, panel.isVisible, let app = main.delegate as? Application else { exit(1) }
+                _ = app.applicationShouldHandleReopen(NSApp,hasVisibleWindows:true)
+                guard main.isVisible else { print("Main window did not reopen"); exit(1) }
+                print("Main window restored while Settings stayed open")
                 guard let settingsView = web as? SidebarWebView else { exit(1) }
                 @MainActor func drag(_ x: CGFloat, _ y: CGFloat) -> Bool {
                     settingsView.isDragPoint(NSPoint(x:x, y:web.isFlipped ? y : web.bounds.height-y))
                 }
-                guard drag(80,200), drag(80,82), drag(150,60), !drag(80,60), !drag(80,100),
+                guard drag(80,200), drag(80,82), drag(150,60), !drag(80,60), drag(80,100), !drag(80,web.bounds.height - 30),
                       !drag(220,200), !drag(2,200), !drag(16,16) else {
                     print("Incorrect settings drag region"); exit(1)
                 }
@@ -70,10 +123,32 @@ import AppKit
                 @MainActor func sideDrag(_ x: CGFloat, _ y: CGFloat) -> Bool {
                     side.isDragPoint(NSPoint(x:x, y:side.isFlipped ? y : side.bounds.height-y))
                 }
-                let gapScript = "(document.querySelector('select').getBoundingClientRect().bottom + document.querySelector('input').getBoundingClientRect().top) / 2"
+                let gapScript = "(document.querySelector('#library').getBoundingClientRect().bottom + document.querySelector('.app').getBoundingClientRect().top) / 2"
                 guard let gapY = try? await side.evaluateJavaScript(gapScript) as? Double,
-                      sideDrag(160,20), sideDrag(120,gapY), !sideDrag(85,55), !sideDrag(85,95),
+                      sideDrag(160,20), !sideDrag(220,20), sideDrag(120,gapY), !sideDrag(85,55), !sideDrag(85,95),
                       !sideDrag(80,135), !sideDrag(220,755) else { print("Incorrect main sidebar drag areas"); exit(1) }
+                guard (try? await side.evaluateJavaScript("!document.querySelector('#search')") as? Bool) == true else { exit(1) }
+                _ = try? await side.evaluateJavaScript("document.getElementById('search-toggle').click()")
+                for _ in 0..<40 {
+                    try? await Task.sleep(for:.milliseconds(50))
+                    if (try? await side.evaluateJavaScript("!!document.querySelector('.source')") as? Bool) == true { break }
+                }
+                guard (try? await side.evaluateJavaScript("!!document.querySelector('#search') && !!document.querySelector('.source')") as? Bool) == true else {
+                    print("On-demand search failed"); exit(1)
+                }
+                try? await Task.sleep(for:.milliseconds(100))
+                let icon = "document.querySelector('.lg-input-icon').getBoundingClientRect().toJSON()"
+                guard let box = try? await side.evaluateJavaScript(icon) as? [String:Double],
+                      let x = box["x"], let y = box["y"], !sideDrag(x+2,y+2) else { print("Search icon is draggable"); exit(1) }
+                _ = try? await side.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+                for _ in 0..<20 {
+                    try? await Task.sleep(for:.milliseconds(50))
+                    if (try? await side.evaluateJavaScript("document.activeElement.id") as? String) == "search-toggle" { break }
+                }
+                guard (try? await side.evaluateJavaScript("!document.querySelector('#search') && document.activeElement.id === 'search-toggle'") as? Bool) == true else {
+                    print("Search focus not restored"); exit(1)
+                }
+                print("Search, drag exclusion and focus restoration verified")
                 print("Full-height main sidebar, empty areas and interactive controls verified")
                 print("Settings drag gaps, tabs, traffic lights, content and resize edges verified")
                 let script = """
@@ -103,8 +178,8 @@ import AppKit
 }
 
 import Network
-private var listener: NWListener?
-func prepareNetworkTest() {
+@MainActor private var listener: NWListener?
+@MainActor func prepareNetworkTest() {
     let parameters = NWParameters.tcp
     parameters.requiredLocalEndpoint = .hostPort(host:"127.0.0.1",port:.any)
     do {
