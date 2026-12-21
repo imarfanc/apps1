@@ -1,0 +1,7 @@
+[package]
+name = "arfanhtml2"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "75d3641eeef9489bdac5228849dba7269639450a" }

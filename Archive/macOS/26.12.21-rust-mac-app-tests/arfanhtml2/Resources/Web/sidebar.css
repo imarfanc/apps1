@@ -1,0 +1,424 @@
+/* ArfanHtml2's sidebar. The page is see-through: the Mac's own sidebar material shows behind it. */
+:root {
+  --ink: #1d2027;
+  --muted: #5f6672;
+  --hover: #0000000d;
+  --open: #0000001a;
+  --line: #00000014;
+  --accent: #2f6fd6;
+  font:
+    13px/1.35 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #eceef2;
+    --muted: #a0a7b3;
+    --hover: #ffffff12;
+    --open: #ffffff24;
+    --line: #ffffff17;
+    --accent: #7fb0ff;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  color: var(--ink);
+}
+body {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding-top: 6px;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ── The list ── */
+#list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+h2 {
+  margin: 14px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.app {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+.app:hover {
+  background: var(--hover);
+}
+.app[aria-current="page"] {
+  background: var(--open);
+  font-weight: 550;
+}
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A tile with the app's first letter, in the colour its _app.yaml names, or one picked from its name. */
+.tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #fff;
+  background: hsl(var(--hue) 48% 42%);
+}
+
+/* ── The folder, at the bottom ── */
+footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+#folder {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+#folder:hover,
+#finder:hover {
+  color: var(--ink);
+}
+#finder {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--hover);
+}
+#finder:hover {
+  background: var(--open);
+}
+#folder svg {
+  flex: none;
+  width: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+#folder-name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#count {
+  font-variant-numeric: tabular-nums;
+}
+#empty {
+  flex: 1;
+  margin: 0;
+  padding: 4px 18px;
+  color: var(--muted);
+}
+
+/* AppKit supplies the button in the Mac window. The browser draws it beside the sidebar toggle. */
+#panel-toggle {
+  position: absolute;
+  top: 4px;
+  left: 100px;
+  width: 28px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+}
+#panel-toggle[aria-expanded="true"] {
+  background: var(--hover);
+}
+#panel-toggle:hover {
+  background: var(--open);
+}
+#panel {
+  flex: none;
+  margin: 0 9px 2px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: light-dark(#ffffff75, #ffffff09);
+  font-size: 12px;
+}
+#tools {
+  display: grid;
+  gap: 6px;
+}
+#search {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: light-dark(#fff, #0003);
+  color: var(--ink);
+  font: inherit;
+}
+#search::placeholder {
+  color: var(--muted);
+}
+#tools label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--muted);
+}
+#library,
+#mode {
+  font: inherit;
+  color: var(--ink);
+  max-width: 68%;
+}
+.shortcut {
+  padding: 2px 6px 3px 21px;
+  color: var(--muted);
+  font-size: 12px;
+  gap: 5px;
+}
+.shortcut .tile {
+  background: none;
+  color: inherit;
+  height: 16px;
+  width: 15px;
+}
+#server {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 1.2fr;
+  container-type: inline-size;
+  margin-top: 6px;
+  padding-top: 5px;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+}
+#server button {
+  text-align: center;
+  white-space: nowrap;
+  padding: 4px 0;
+  border-radius: 6px;
+  background: var(--hover);
+}
+#copyStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@container (max-width: 165px) {
+  #server button span {
+    display: none;
+  }
+  #server button:not(#startServer) {
+    font-size: 11px;
+  }
+}
+#server button:enabled:hover {
+  background: var(--open);
+}
+#server button:disabled {
+  opacity: 0.55;
+}
+#startServer {
+  grid-column: 1 / -1;
+  padding: 1px 0 3px;
+  color: var(--accent);
+}
+#server #startServer.running {
+  background: transparent;
+  color: light-dark(#12613e, #86e5b2);
+  opacity: 1;
+}
+#startServer.running::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#empty {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+#drawer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+#settings,
+#closeDrawer,
+#browse,
+#done {
+  text-align: center;
+  border-radius: 7px;
+  padding: 6px 2px;
+  margin: 3px 4px;
+  font-size: 12px;
+  color: var(--ink);
+}
+#settings:hover,
+#closeDrawer:hover,
+#browse,
+#done {
+  background: var(--open);
+}
+#preferences {
+  background: light-dark(#f5f6f9, #28292d);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  color: var(--ink);
+  padding: 20px;
+  width: min(310px, 90vw);
+  box-shadow: 0 12px 48px #0004;
+}
+#preferences::backdrop {
+  background: #0004;
+}
+#preferences h2 {
+  margin: 0 0 18px;
+  font-size: 17px;
+  color: inherit;
+}
+#preferences label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#done {
+  display: block;
+  margin: 20px 0 0 auto;
+  padding-inline: 18px;
+  background: #235fc3;
+  color: white;
+}
+body.rail {
+  align-items: flex-start;
+  background: light-dark(#eef1f6, #22252c);
+  width: 64px;
+}
+body.expanded {
+  width: min(324px, 100%);
+}
+#rail {
+  display: flex;
+  width: 64px;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 0 4px;
+}
+#browse {
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+#icons {
+  overflow-y: auto;
+  scrollbar-width: none;
+  flex: 1;
+  padding-bottom: 10px;
+}
+#icons .app {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 5px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 13px;
+}
+#icons .tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 16px;
+  background: linear-gradient(145deg, hsl(var(--hue) 60% 54%), hsl(var(--hue) 60% 36%));
+  box-shadow:
+    inset 0 1px 1px #fff4,
+    0 2px 4px #0002;
+}
+#icons img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+#icons .app[aria-current] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+#icons .app:focus-visible {
+  outline-width: 3px;
+  outline-offset: 1px;
+}
+.rail #settings {
+  width: 58px;
+  margin: 4px 3px 8px;
+  font-size: 11px;
+}
+.rail #drawer {
+  position: absolute;
+  inset: 0 0 0 64px;
+  background: light-dark(#fafbfc, #2d3037);
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+.rail #list {
+  min-height: 76px;
+}
+#closeDrawer {
+  margin-left: auto;
+  padding-inline: 9px;
+}

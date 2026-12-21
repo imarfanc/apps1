@@ -1,0 +1,9 @@
+# ArfanHtml4
+
+Build with `./build.sh --run` on macOS 14+ with Rust and Xcode Command Line Tools. `./build.sh --release --run` uses an optimized Rust build.
+
+Rune owns the main window, drag/toggle control and empty state. Rust handles catalogs, selection, library registration and confirmed Rex launches. `Sources/Interface.swift` hosts the sidebar and Library Settings as separate nonpersistent WKWebViews. Edit the independent HTML, JS and CSS in `Resources/Web/sidebar/` and `Resources/Web/settings/` and rebuild. Both windows extend content behind the traffic lights. Settings includes Libraries and About tabs; the About version comes from `Resources/Info.plist`. `Sources/PageHost.swift` embeds the selected page separately with per-app storage and no message handler. Before loading a page, WebKit installs content rules allowing the selected local HTTP and WS origin, data URLs and same-origin blobs. External website links clicked by the user open outside the app. This filter isn't an OS sandbox: use trusted libraries and only run trusted launchers.
+
+Click the sidebar icon to toggle or drag it to move the window. Use the gear or ⌘, for Settings. Add folders containing `_library.yaml` with `library.name`, `server.port` and `server.preview`. Run in Rex checks for a running server before asking to launch `uv run serve.py` (preferred) or `./serve.sh` (up to two minutes for startup). Removing an entry leaves files and running servers alone. The list is saved at `~/Library/Application Support/ArfanHtml4/libraries.json` independently of ArfanHtml3.
+
+Tests are in `tests/`. `cargo test` runs URL checks. `./build.sh --selftest` also checks html-library1. With that server running and Contrast listed, run `./build.sh --ui-test` to exercise the sidebar, settings and page views and verify cross-port fetch blocking with a temporary loopback listener. Live test commands build `build/tests/ArfanHtml4.app`; regular builds exclude those hooks.

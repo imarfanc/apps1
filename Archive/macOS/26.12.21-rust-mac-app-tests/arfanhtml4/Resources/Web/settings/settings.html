@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="settings.css">
+  <script defer src="settings.js"></script>
+  <title>Settings</title>
+</head>
+<body>
+  <aside>
+    <nav aria-label="Settings" role="tablist" aria-orientation="vertical">
+      <button role="tab" id="libraries-tab" aria-selected="true" aria-controls="libraries-panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14M9 5v14M14 5l5 14"/></svg>Libraries
+      </button>
+      <button role="tab" id="about-tab" aria-selected="false" aria-controls="about-panel" tabindex="-1">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg>About
+      </button>
+    </nav>
+  </aside>
+  <section role="tabpanel" id="libraries-panel" aria-labelledby="libraries-tab">
+    <header><h1>Libraries</h1><button id="add">＋ Add Library…</button></header>
+    <main id="libraries"></main>
+    <p id="note" role="status"></p>
+  </section>
+  <section role="tabpanel" id="about-panel" aria-labelledby="about-tab" hidden>
+    <img src="icon.png" alt="" width="98" height="98">
+    <h1>ArfanHtml4</h1>
+    <p id="version"></p>
+    <p>A native macOS viewer for your local HTML libraries.</p>
+    <p>Built with Rust, Rune and WebKit.</p>
+  </section>
+</body>
+</html>

@@ -1,0 +1,49 @@
+# ArfanEdit1 settings for this folder, applied each time it opens.
+# Delete a line to let the window remember your own choice instead.
+theme: tarball        # tarball, midnight, crimson, emerald, graphite, plum, ember, slate or paper
+# brightness: 0        # -100 (darker) to 100 (brighter)
+# accent: "#7ee0d8"        # any color, in quotes; leave out for the theme's own
+density: compact        # compact, default or comfortable
+icons: material        # lucide, material or catppuccin
+statusBar: false
+sidebar: true
+panels:                # search, changes, staged, unstaged, graph, terminal
+  - changes
+
+# Your own icons, by folder name or by file name. Icons are named as in VS Code's Material Icon Theme.
+# folderIcons:
+#   worker: server
+#   pages: views
+# fileIcons:
+#   notes.txt: readme
+#   "*.local": settings  # every file ending in .local
+
+# Terminals for the Terminal panel. Without them it has one shell.
+# The app asks before a window first runs these commands.
+# Each group is a block: settings beside its terminals (icon, color, run, start, folder)
+# apply to all of them, and a terminal can set its own instead.
+# A terminal can have: name, icon, color, command or commands, run (false only types
+# the command), start (false waits until clicked) and folder.
+# terminals:
+#   tasks:
+#     icon: rocket       # a Lucide name, or a codicon name such as smiley or hubot
+#     color: green       # red, green, yellow, blue, magenta, cyan or white
+#     terminals:
+#       # Starts with the Terminal panel and runs the dev server.
+#       - name: dev server
+#         command: deno task dev
+#       # Runs the tests in the tests folder when clicked.
+#       - name: tests
+#         icon: flask-conical
+#         command: deno test
+#         folder: tests  # a folder inside this one
+#         start: false   # wait until clicked
+#
+#   agents:
+#     color: magenta
+#     run: false         # only type the command at the prompt
+#     start: false
+#     terminals:
+#       - name: claude
+#         icon: hubot
+#         command: claude

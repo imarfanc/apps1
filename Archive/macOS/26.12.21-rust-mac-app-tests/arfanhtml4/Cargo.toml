@@ -1,0 +1,22 @@
+[package]
+name = "arfanhtml4"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "75d3641eeef9489bdac5228849dba7269639450a" }
+serde = {version="1", features=["derive"]}
+serde_json="1"
+ureq={version="3", default-features=false}
+url="2"
+percent-encoding="2"
+sha2="0.10"
+serde_yaml_ng = "0.10"
+
+# Keep the app debuggable while reducing dependency unwind data for Apple's linker.
+[profile.dev.package."*"]
+opt-level = 1
+debug = 1
+
+[features]
+live-tests = []

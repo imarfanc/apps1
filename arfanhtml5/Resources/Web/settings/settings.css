@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  font: 13px -apple-system, system-ui;
+  --line: color-mix(in srgb, CanvasText 12%, transparent);
+  --tint: color-mix(in srgb, CanvasText 6%, transparent);
+  --secondary: color-mix(in srgb, CanvasText 66%, transparent);
+  --accent: light-dark(#1468dc, #2878df);
+}
+* { box-sizing: border-box }
+body {
+  margin: 0; height: 100vh; display: grid; grid-template-columns: 158px minmax(0,1fr);
+  background: light-dark(#fbfbfd,#202023); color: CanvasText; user-select: none;
+}
+[hidden] { display: none !important }
+aside { background: light-dark(#eff0f4,#18181b); border-right: 1px solid var(--line); padding: 46px 10px 10px }
+button {
+  font: inherit; color: inherit; border: none; border-radius: 8px; background: var(--tint);
+  min-height: 30px; padding: 6px 10px; cursor: pointer;
+}
+button:disabled { opacity: .5; cursor: default }
+button:hover:not(:disabled) { background: var(--line) }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+nav button { display: flex; align-items: center; width: 100%; gap: 9px; height: 34px; margin-bottom: 4px; background: transparent }
+nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round }
+nav button[aria-selected=true], #add { background: var(--accent); color: white; font-weight: 500 }
+nav button[aria-selected=true]:hover, #add:hover { background: var(--accent); filter: brightness(1.07) }
+section { display: flex; flex-direction: column; min-height: 0; padding: 40px 20px 16px; gap: 15px }
+header,.item { display: flex; align-items: center; gap: 8px }
+h1 { font-size: 20px; letter-spacing: -.5px; margin: 0 }
+header h1 { flex: 1 }
+main { flex: 1; overflow: auto; min-height: 0; scrollbar-width: thin }
+.item { padding: 14px 12px; margin-bottom: 10px; background: light-dark(white,#2a2a2e); border: 1px solid var(--line); border-radius: 12px }
+.item div { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.item div span,p { font-size: 12px; color: var(--secondary); line-height: 1.5; overflow-wrap: anywhere }
+.item div span { display: block; margin-top: 5px; user-select: text }
+p { margin: 0 }
+#note { max-height: 70px; overflow: auto }
+.remove { color: light-dark(#b82c30,#ff8f89) }
+#about-panel { justify-content: center; align-items: center; text-align: center; gap: 7px; overflow: auto }
+#about-panel h1 { font-size: 24px }
+#version { margin-bottom: 14px; user-select: text }
