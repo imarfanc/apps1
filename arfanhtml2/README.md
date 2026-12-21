@@ -6,9 +6,14 @@ Swift and AppKit host three separate WKWebViews: the sidebar, Library Settings a
 - `./build.sh --run` builds and opens `build/ArfanHtml2.app`.
 - `./build.sh --install` installs or updates the signed, optimized app in `/Applications`, then opens it. Only an older version is replaced. Equal or newer versions open without rebuilding.
 - `./build.sh --install-only` does the same installation without opening the app. Both commands accept `APPLICATIONS_DIR` for testing in another existing folder.
+- `./build.sh --zip` builds and verifies both architecture-specific ZIPs in `build/release/`.
+- `./build.sh --zip-arm` creates only `ArfanHtml2-<version>-arm64.zip` for Apple silicon Macs.
+- `./build.sh --zip-x86` creates only `ArfanHtml2-<version>-x86_64.zip` for Intel Macs.
 - `./build.sh --release --run` enables Swift optimization.
 - `./build.sh --selftest` checks the URL policy, manifest, launcher and storage IDs offline.
 - `./build.sh --ui-test` checks the live library, three views, sidebar toggle and local network filter. Start html-library1 first; the test expects Contrast. Test code only goes into `build/tests/`.
+
+On macOS 14.5 or later, unzip the archive matching your Mac and drag `ArfanHtml2.app` into Applications. Libraries and their servers are separate. The default build is ad hoc signed, not notarized, so macOS may block it on another Mac.
 
 The preview server uses Swift and Network.framework, not Python. The first launch compiles `preview/serve.swift` into `build/preview-server`; subsequent launches reuse it until the source or launcher changes. Use `b` for Chrome, `a` for Ardia, `c` to copy the link, and `x` or Ctrl-C to stop. Run `PORT=8056 ./preview/preview.sh` to use another port.
 

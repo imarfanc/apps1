@@ -5,10 +5,11 @@ name=ArfanHtml2
 app="build/$name.app"
 flags=(-Onone)
 if [[ ${1:-} == --release ]]; then flags=(-O); shift; fi
-if (( $# > 1 )) || [[ $# == 1 && $1 != --run && $1 != --install && $1 != --install-only && $1 != --selftest && $1 != --ui-test ]]; then
-  echo "Usage: ./build.sh [--release] [--run | --install | --install-only | --selftest | --ui-test]" >&2
+usage() {
+  echo "Usage: ./build.sh [--release] [--run | --zip | --zip-arm | --zip-x86 | --install | --install-only | --selftest | --ui-test]" >&2
   exit 2
-fi
+}
+if (( $# > 1 )); then usage; fi
 action=${1:-}
 version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
 count=0
@@ -68,6 +69,18 @@ if [[ $action == --install || $action == --install-only ]]; then
 fi
 sources=(Sources/*.swift)
 case $action in
+  --zip|--zip-arm|--zip-x86)
+    flags=(-O)
+    case $action in
+      --zip) architectures=(arm64 x86_64);;
+      --zip-arm) architectures=(arm64);;
+      --zip-x86) architectures=(x86_64);;
+    esac
+    total=$((4 * ${#architectures[@]}))
+    release_dir=build/release
+    mkdir -p "$release_dir"
+    staging=$(mktemp -d "$release_dir/.package.XXXXXXXX")
+    trap 'rm -rf "$staging"' EXIT;;
   --install) total=5;;
   --install-only|--run) total=4;;
   --selftest|--ui-test)
@@ -75,50 +88,80 @@ case $action in
     app="build/tests/$name.app"
     flags+=(-D LIVE_TESTS)
     sources+=(tests/unit/*.swift tests/live/*.swift);;
+  "") ;;
+  *) usage;;
 esac
 mode=Debug
 if [[ ${flags[0]} == -O ]]; then mode=Release; fi
 if [[ -n ${installed:-} ]]; then mode="Update v$installed → v$version"; fi
 banner "v$version" "$mode"
-progress 'Compile Swift'
-c="$app/Contents"
-mkdir -p "$c/MacOS" "$c/Resources"
 minimum=$(plutil -extract LSMinimumSystemVersion raw Resources/Info.plist)
-xcrun swiftc -target "$(uname -m)-apple-macosx$minimum" -swift-version 6 -strict-concurrency=complete "${flags[@]}" -module-name "$name" "${sources[@]}" -o "$c/MacOS/$name"
-progress 'Bundle resources'
-cp Resources/Info.plist "$c/"
-rm -rf "$c/Resources/Web"
-cp -R Resources/Web "$c/Resources/"
-# WKWebView blocks file:// CSS masks. Embed the same editable SVGs as data URLs.
-{
-  echo ':root {'
-  for svg in Resources/svgs/*.svg; do
-    printf '  --icon-%s: url("data:image/svg+xml;base64,%s");\n' "$(basename "$svg" .svg)" "$(base64 < "$svg" | tr -d '\n')"
-  done
-  echo '}'
-} > build/icons.css
-mkdir -p "$c/Resources/Web/sidebar/svgs"
-cp Resources/svgs/sidebar.svg "$c/Resources/Web/sidebar/svgs/"
-for view in sidebar settings; do
-  cat build/icons.css >> "$c/Resources/Web/$view/$view.css"
-  cp Resources/vendor/ui.js "$c/Resources/Web/$view/"
-done
-cp Resources/vendor/LICENSES.txt "$c/Resources/"
-cp Resources/AppIcon.png "$c/Resources/Web/settings/icon.png"
-if [[ ! -f build/AppIcon.icns || Resources/AppIcon.png -nt build/AppIcon.icns || build.sh -nt build/AppIcon.icns ]]; then
-  mkdir -p build/AppIcon.iconset
-  for n in 16 32 128 256 512; do
-    for scale in 1 2; do
-      suffix=''; if [[ $scale == 2 ]]; then suffix=@2x; fi
-      sips -z $((n*scale)) $((n*scale)) Resources/AppIcon.png --out "build/AppIcon.iconset/icon_${n}x${n}${suffix}.png" >/dev/null
+build_app() {
+  local arch=$1 app=$2
+  local c="$app/Contents"
+  mkdir -p "$c/MacOS" "$c/Resources"
+  progress "Compile Swift ($arch)"
+  xcrun swiftc -target "$arch-apple-macosx$minimum" -swift-version 6 -strict-concurrency=complete "${flags[@]}" -module-name "$name" "${sources[@]}" -o "$c/MacOS/$name"
+  progress 'Bundle resources'
+  cp Resources/Info.plist "$c/"
+  rm -rf "$c/Resources/Web"
+  cp -R Resources/Web "$c/Resources/"
+  # WKWebView blocks file:// CSS masks. Embed the same editable SVGs as data URLs.
+  {
+    echo ':root {'
+    for svg in Resources/svgs/*.svg; do
+      printf '  --icon-%s: url("data:image/svg+xml;base64,%s");\n' "$(basename "$svg" .svg)" "$(base64 < "$svg" | tr -d '\n')"
     done
+    echo '}'
+  } > build/icons.css
+  mkdir -p "$c/Resources/Web/sidebar/svgs"
+  cp Resources/svgs/sidebar.svg "$c/Resources/Web/sidebar/svgs/"
+  for view in sidebar settings; do
+    cat build/icons.css >> "$c/Resources/Web/$view/$view.css"
+    cp Resources/vendor/ui.js "$c/Resources/Web/$view/"
   done
-  iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
+  cp Resources/vendor/LICENSES.txt "$c/Resources/"
+  cp Resources/AppIcon.png "$c/Resources/Web/settings/icon.png"
+  if [[ ! -f build/AppIcon.icns || Resources/AppIcon.png -nt build/AppIcon.icns || build.sh -nt build/AppIcon.icns ]]; then
+    mkdir -p build/AppIcon.iconset
+    for n in 16 32 128 256 512; do
+      for scale in 1 2; do
+        suffix=''; if [[ $scale == 2 ]]; then suffix=@2x; fi
+        sips -z $((n*scale)) $((n*scale)) Resources/AppIcon.png --out "build/AppIcon.iconset/icon_${n}x${n}${suffix}.png" >/dev/null
+      done
+    done
+    iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
+  fi
+  cp build/AppIcon.icns "$c/Resources/"
+  progress 'Sign and verify'
+  codesign --force --options runtime --entitlements Resources/$name.entitlements --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
+  codesign --verify --strict "$app"
+}
+
+if [[ $action == --zip* ]]; then
+  for arch in "${architectures[@]}"; do
+    bundle="$staging/$arch/$name.app"
+    archive="$staging/$name-$version-$arch.zip"
+    build_app "$arch" "$bundle"
+    progress "Package and verify $arch ZIP"
+    ditto -c -k --sequesterRsrc --keepParent "$bundle" "$archive"
+    ditto -x -k "$archive" "$staging/check-$arch"
+    extracted="$staging/check-$arch/$name.app"
+    codesign --verify --strict "$extracted"
+    if [[ $(xcrun lipo -archs "$extracted/Contents/MacOS/$name") != "$arch" ]]; then
+      echo "Unexpected executable architecture in $arch ZIP" >&2
+      exit 1
+    fi
+  done
+  # Keep previous releases intact until all requested archives pass verification.
+  for arch in "${architectures[@]}"; do
+    filename="$name-$version-$arch.zip"
+    mv -f "$staging/$filename" "$release_dir/$filename"
+    ok "Created $release_dir/$filename"
+  done
+else
+  build_app "$(uname -m)" "$app"
 fi
-cp build/AppIcon.icns "$c/Resources/"
-progress 'Sign and verify'
-codesign --force --options runtime --entitlements Resources/$name.entitlements --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
-codesign --verify --strict "$app"
 count=$((count+1))
 printf '%d\n' "$count" > build/count
 case $action in
@@ -152,7 +195,7 @@ case $action in
     if [[ $action == --install ]]; then progress 'Open installed app'; open "$destination"; fi;;
   --selftest|--ui-test)
     progress "Run ${action#--}"
-    "$c/MacOS/$name" "$action";;
+    "$app/Contents/MacOS/$name" "$action";;
 esac
 printf '\n'
 ok "Build #$count complete in ${SECONDS}s"
