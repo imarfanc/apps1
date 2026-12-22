@@ -245,7 +245,7 @@
 
   <header class="wrap intro">
     <div>
-      <p class="label">Cursor &amp; VS Code extension · v0.3.0</p>
+      <p class="label">Cursor &amp; VS Code extension · v0.4.0</p>
       <h1>From a changed file to where it lives, in one click.</h1>
       <p class="lede">Source Control lists the files you changed, but not where they sit in your project. Reveal Changed File adds a small icon to each of those rows. Click it and the Explorer sidebar opens with that file picked out.</p>
       <p class="facts"><span>3 settings</span><span>Git only</span><span>one small file</span><span>never goes online</span></p>
@@ -276,17 +276,17 @@
       <div class="head">
         <div><span class="label">01</span><h2 id="install-title">Install</h2></div>
         <div class="body">
-          <p>The install file is <code>reveal-changed-file-0.3.0.vsix</code>, in this extension’s folder: <code>t1/vscode-extensions/reveal-changed-file/</code>.</p>
+          <p>The install file is <code>reveal-changed-file-0.4.0.vsix</code>, in this extension’s folder: <code>apps1/vscode1/reveal-changed-file/release/</code>.</p>
           <ol class="steps">
             <li><span>Open Cursor on the computer where you want the icon.</span></li>
             <li><span>Open the <b>Extensions</b> panel (<span class="keys"><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>X</kbd></span>).</span></li>
             <li><span>Click the <b>···</b> menu at the top of that panel and choose <b>Install from VSIX…</b></span></li>
-            <li><span>Pick <code>reveal-changed-file-0.3.0.vsix</code> from the folder above.</span></li>
+            <li><span>Pick <code>reveal-changed-file-0.4.0.vsix</code> from the folder above.</span></li>
             <li><span>Press <span class="keys"><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>P</kbd></span>, type <b>Reload Window</b>, and press <kbd>Return</kbd>.</span></li>
           </ol>
-          <p class="or">or, from a terminal opened in that folder</p>
-          <div class="cmd"><code>cursor --install-extension reveal-changed-file-0.3.0.vsix</code><button type="button">Copy</button></div>
-          <p class="cmd-note">Then reload the window the same way. For VS Code, use <code>code</code> in place of <code>cursor</code>. Installing 0.3.0 replaces any older version you had.</p>
+          <p class="or">or, to install or force an update from a terminal</p>
+          <div class="cmd"><code>cursor --install-extension ~/Documents/GitHub/apps1/vscode1/reveal-changed-file/release/reveal-changed-file-0.4.0.vsix --force</code><button type="button">Copy</button></div>
+          <p class="cmd-note">Then reload the window the same way. For VS Code, use <code>code</code> in place of <code>cursor</code>. Installing 0.4.0 replaces any older version you had.</p>
         </div>
       </div>
     </section>
@@ -388,7 +388,7 @@
         <div><span class="label">06</span><h2 id="rebuild-title">Rebuild the install file</h2></div>
         <div class="body">
           <p>Only needed after a change to <code>extension.js</code> or <code>package.json</code>. Raise the <code>version</code> in <code>package.json</code> first, so Cursor sees it as an update. Then, from this extension’s folder:</p>
-          <div class="cmd"><code>npx --yes @vscode/vsce package --allow-missing-repository --skip-license</code><button type="button">Copy</button></div>
+          <div class="cmd"><code>npx --yes @vscode/vsce package --allow-missing-repository --skip-license --out release/</code><button type="button">Copy</button></div>
           <p class="cmd-note">That writes a new <code>.vsix</code> named after the version. Install it the same way as above. Needs Node.js.</p>
         </div>
       </div>
@@ -396,7 +396,7 @@
   </main>
 
   <footer>
-    <div class="wrap"><span>Reveal Changed File 0.3.0 · part of <a href="../../index.html#vscode-extensions">t1</a> · works in Cursor and VS Code 1.85 or later</span><a href="#top">Back to top</a></div>
+    <div class="wrap"><span>Reveal Changed File 0.4.0 · part of <a href="../../index.html#vscode-extensions">t1</a> · works in Cursor and VS Code 1.85 or later</span><a href="#top">Back to top</a></div>
   </footer>
 
   <script>

@@ -2,7 +2,7 @@
   "name": "icons2",
   "displayName": "icons 2",
   "description": "Personal file and folder icons based on Material Icon Theme.",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,

@@ -4,25 +4,25 @@ Adds an icon on each changed file in Cursor's Source Control list. The icon is t
 
 ## Install
 
-The install file in this folder is `reveal-changed-file-0.3.0.vsix`.
+The install file is `release/reveal-changed-file-0.4.0.vsix`.
 
 1. Open Cursor on the computer where you want the icon.
 2. Open the Extensions panel.
 3. Click the `...` menu at the top of that panel and choose **Install from VSIX...**
-4. Pick `reveal-changed-file-0.3.0.vsix` from this folder.
+4. Pick `reveal-changed-file-0.4.0.vsix` from the `release/` folder.
 5. Press `Cmd+Shift+P`, type `Reload Window`, and press Enter.
 
 Hover a changed file. The new icon looks like two overlapping pages, the same mark as the Explorer sidebar. It sits to the left of Open, Discard, and Stage.
 
 If Source Control is in tree view (the list/tree button at the top of the panel), folder rows get the same icon. Click it and the Explorer opens with that folder selected.
 
-From a terminal, the same install is:
+To install or force an update from a terminal:
 
 ```sh
-cursor --install-extension reveal-changed-file-0.3.0.vsix
+cursor --install-extension ~/Documents/GitHub/apps1/vscode1/reveal-changed-file/release/reveal-changed-file-0.4.0.vsix --force
 ```
 
-Run that from this folder. Then reload the window the same way.
+Then reload the window the same way. If the version in `package.json` changes, update the filename in the command.
 
 ## Settings
 
@@ -52,10 +52,10 @@ The icon only appears for Git. Other source control tools don't get it.
 Do this after a change to `extension.js` or `package.json`. From this folder:
 
 ```sh
-npx --yes @vscode/vsce package --allow-missing-repository --skip-license
+npx --yes @vscode/vsce package --allow-missing-repository --skip-license --out release/
 ```
 
-That writes a new `.vsix`. Install that file the same way as above. If the version in `package.json` changed, the file name changes with it.
+That writes a new `.vsix` to `release/`. Install that file the same way as above. If the version in `package.json` changed, the file name changes with it.
 
 ## Turn it off
 

@@ -2,7 +2,8 @@
   "name": "reveal-changed-file",
   "displayName": "Reveal Changed File",
   "description": "Adds an icon on each changed file and folder in Source Control that shows it in the Explorer sidebar.",
-  "version": "0.3.0",
+  "version": "0.4.0",
+  "icon": "icon.png",
   "publisher": "local",
   "license": "MIT",
   "engines": {
