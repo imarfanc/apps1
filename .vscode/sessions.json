@@ -34,6 +34,24 @@
                     "cd cloudflare1/backend2",
                     "freehand"
                 ]
+            },
+            {
+                "name": "rex-block",
+                "autoExecuteCommands": false,
+                "icon": "terminal",
+                "color": "terminal.ansiMagenta",
+                "commands": [
+                    "sid=$(rex new apps1 --cwd . --window apps1-tab1) && rex block rename -s \"$sid\" \"$(rex block ls -s \"$sid\" -q)\" apps1-shell1"
+                ]
+            },
+            {
+                "name": "rex",
+                "autoExecuteCommands": false,
+                "icon": "terminal",
+                "color": "terminal.ansiMagenta",
+                "commands": [
+                    "rex new apps1 --cwd . --window apps1-tab1"
+                ]
             }
         ]
     }
