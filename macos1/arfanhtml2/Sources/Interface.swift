@@ -1,6 +1,28 @@
 import AppKit
 import WebKit
 
+// WebKit supplies the native Inspect Element action, including the clicked DOM node.
+// Local inspection uses SPI; public isInspectable is for the Safari fallback only.
+extension WKWebView {
+    var localInspector: NSObject? {
+        let getter = NSSelectorFromString("_inspector")
+        guard responds(to:getter), configuration.preferences.responds(to:NSSelectorFromString("_setDeveloperExtrasEnabled:")) else { return nil }
+        return perform(getter)?.takeUnretainedValue() as? NSObject
+    }
+
+    func setDevMode(_ enabled: Bool) {
+        let preferences = configuration.preferences
+        if !enabled {
+            isInspectable = false
+            let close = NSSelectorFromString("close")
+            if let inspector = localInspector, inspector.responds(to:close) { inspector.perform(close) }
+        }
+        if preferences.responds(to:NSSelectorFromString("_setDeveloperExtrasEnabled:")) {
+            preferences.setValue(enabled,forKey:"developerExtrasEnabled")
+        }
+    }
+}
+
 // Use native window dragging only in the gaps between the HTML sidebar controls.
 final class SidebarWebView: WKWebView {
     private var sidebarWidth: CGFloat = 0
@@ -24,12 +46,13 @@ final class SidebarWebView: WKWebView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if NSApp.currentEvent?.type != .scrollWheel, isDragPoint(convert(point, from:superview)) { return self }
+        if let event = NSApp.currentEvent, event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
+           isDragPoint(convert(point, from:superview)) { return self }
         return super.hitTest(point)
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
-        guard isDragPoint(convert(event.locationInWindow, from:nil)) else { super.mouseDown(with:event); return }
+        guard !event.modifierFlags.contains(.control), isDragPoint(convert(event.locationInWindow, from:nil)) else { super.mouseDown(with:event); return }
         window?.performDrag(with:event)
     }
 }

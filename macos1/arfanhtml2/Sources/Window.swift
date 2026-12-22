@@ -62,19 +62,24 @@ extension Application {
         view.addItem(withTitle:"Refresh Catalog",action:#selector(refresh),keyEquivalent:"r").target = self
         let reload = view.addItem(withTitle:"Reload Page",action:#selector(reloadPage),keyEquivalent:"r")
         reload.target = self; reload.keyEquivalentModifierMask = [.command,.shift]
-        let dev = menu("Dev")
-        let inspect = dev.addItem(withTitle:"Inspect Current App",action:#selector(inspectCurrentApp),keyEquivalent:"i")
-        inspect.target = self; inspect.keyEquivalentModifierMask = [.command,.option]
-        let sidebar = dev.addItem(withTitle:"Inspect Sidebar",action:#selector(inspectSidebar),keyEquivalent:"i")
-        sidebar.target = self; sidebar.keyEquivalentModifierMask = [.command,.option,.shift]
-        dev.addItem(.separator())
-        dev.addItem(withTitle:"Open Rex",action:#selector(openRex),keyEquivalent:"").target = self
+        if devMode {
+            let dev = menu("Dev")
+            let inspect = dev.addItem(withTitle:"Inspect Current App",action:#selector(inspectCurrentApp),keyEquivalent:"i")
+            inspect.target = self; inspect.keyEquivalentModifierMask = [.command,.option]
+            let sidebar = dev.addItem(withTitle:"Inspect Sidebar",action:#selector(inspectSidebar),keyEquivalent:"i")
+            sidebar.target = self; sidebar.keyEquivalentModifierMask = [.command,.option,.shift]
+            dev.addItem(.separator())
+            dev.addItem(withTitle:"Open Rex",action:#selector(openRex),keyEquivalent:"").target = self
+        }
         let windows = menu("Window")
         windows.addItem(withTitle:"Show Main Window",action:#selector(showMainWindow),keyEquivalent:"1").target = self
         windows.addItem(withTitle:"Minimize",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
         let fullScreen = windows.addItem(withTitle:"Toggle Full Screen",action:#selector(NSWindow.toggleFullScreen(_:)),keyEquivalent:"f")
         fullScreen.keyEquivalentModifierMask = [.command,.control]
         NSApp.windowsMenu = windows
+        let help = menu("Help")
+        help.addItem(withTitle:"ArfanHtml2 \(version)",action:#selector(showAbout),keyEquivalent:"").target = self
+        NSApp.helpMenu = help
         NSApp.mainMenu = bar
     }
 }

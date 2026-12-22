@@ -24,7 +24,9 @@ tabs.forEach((tab, index) => {
   };
 });
 
-const send = (action,id='') => window.webkit.messageHandlers.libraryUI.postMessage({action,id});
+const send = (action, fields = {}) => window.webkit.messageHandlers.libraryUI.postMessage({action, ...fields});
+const devMode = document.getElementById('dev-mode');
+devMode.onchange = () => send('devMode', {enabled:devMode.checked});
 const {h, createRoot, useState, Button} = UI;
 const plus = h('span', {className:'icon', 'aria-hidden':true});
 
@@ -39,13 +41,15 @@ function Remove({name, busy}) {
   return h(Button, {size:'sm', destructive:true, disabled:busy,
     onBlur:() => setArmed(0),
     onKeyDown:event => { if (event.key === 'Escape') setArmed(0); },
-    onClick:() => { if (armed) { setArmed(0); send('remove', name); } else arm(); }},
+    onClick:() => { if (armed) { setArmed(0); send('remove', {id:name}); } else arm(); }},
     armed ? 'Confirm Remove' : 'Remove');
 }
 
 const actions = createRoot(document.getElementById('actions'));
 const libraries = createRoot(document.getElementById('libraries'));
 window.render = state => {
+  devMode.checked = state.devMode;
+  if (state.showAbout) selectTab(document.getElementById('about-tab'));
   document.getElementById('version').textContent = `Version ${state.version}`;
   actions.render(h(Button, {id:'add', variant:'filled', icon:plus, disabled:state.busy,
     onClick:() => send('add')}, 'Add Library…'));

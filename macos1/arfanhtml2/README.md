@@ -21,6 +21,8 @@ The build script shows the app version, step count and elapsed time. The local c
 
 Use ⌘B or click the sidebar button to toggle, or drag it to move the window. ⌘R refreshes the catalog. ⇧⌘R reloads the current page. ⌘1 brings back the main window. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
 
+**Help → ArfanHtml2** shows the running version and opens the About tab. Enable **Settings → Developer → Dev Mode** to show the Dev menu and WebKit’s right-click **Inspect Element** action in the sidebar, Settings and the open app. Dev Mode is off by default and remembered across launches.
+
 **Dev → Inspect Current App** (⌥⌘I) opens Web Inspector for the selected HTML app. **Inspect Sidebar** (⇧⌥⌘I) reveals the sidebar if needed and inspects it separately. **Open Rex** launches or activates Rex without running a command.
 
 ## Folder libraries

@@ -27,6 +27,7 @@ nav button:hover:not(:disabled) { background: var(--line) }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .icon { display:inline-block; width:18px; height:18px; background:currentColor; mask:center / contain no-repeat }
 #libraries-tab .icon { mask-image:var(--icon-libraries, url(svgs/libraries.svg)) }
+#developer-tab .icon { mask-image:var(--icon-developer, url(svgs/developer.svg)) }
 #about-tab .icon { mask-image:var(--icon-about, url(svgs/about.svg)) }
 #add .icon { mask-image:var(--icon-add, url(svgs/add.svg)) }
 nav button[aria-selected=true] { background: var(--accent); color: white; font-weight: 500 }
@@ -57,6 +58,8 @@ p { margin: 0 }
 #note { max-height: 70px; overflow: auto }
 .empty { padding: 16px 2px; border-top: 1px solid var(--line) }
 
+#developer-panel .item { border-top:1px solid var(--line); cursor:pointer }
+#dev-mode { accent-color:var(--accent); cursor:pointer }
 #about-panel { justify-content: center; align-items: center; text-align: center; gap: 7px; overflow: auto }
 #about-panel h1 { font-size: 24px }
 #version { margin-bottom: 14px; user-select: text }

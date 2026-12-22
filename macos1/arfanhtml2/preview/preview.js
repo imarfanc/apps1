@@ -8,14 +8,14 @@ const catalog = {
 let libraries = Object.keys(catalog).map((name,i)=>({name,folder:`~/Documents/GitHub/${i ? 'libraries1pr' : 'libraries1'}/${name}`,port:24385+i,serverStatus:"Running"}));
 // Strings match Application.swift so the preview reads like the app.
 const NOTE = 'ArfanHtml2 serves these folders on this Mac while it’s open.';
-let searching = false;
+let searching = false, devMode = false;
 let library = libraries[0].name, active = 'Contrast', note = NOTE, serial = 0, theme = '';
 function render() {
   const catalogs = Object.fromEntries(libraries.map(({name}) => [name,
     catalog[name].map(app => ({name:app,id:app,tags:[],links:[],group:['Cash drawer','Contrast','Daylight','Kaleidoscope'].includes(app)?'Tests':''}))]));
   $('sidebar').contentWindow.render?.({catalogs,searching,active,library,libraries,
     status:library ? `${catalogs[library].length} apps` : 'Open Settings to add a library'});
-  $('settings').contentWindow.render?.({libraries,version:'0.6.1',busy:false,note});
+  $('settings').contentWindow.render?.({libraries,version:'0.7.6',busy:false,note,devMode});
   document.querySelector('h1').textContent = active;
   document.querySelector('h1').hidden = $('sample').hidden = !active;
   $('sample').textContent = active === 'Contrast' ? 'Aa' : active.slice(0,1);
@@ -53,6 +53,7 @@ function action({action,id,enabled,library:source}) {
     case 'settings': return $('prefs').click();
     case 'finder': case 'refresh': $('feedback').textContent = `Preview only: ${action} ${library}`; break;
     case 'switch': switchTo(id); break;
+    case 'devMode': devMode = enabled; break;
     case 'search': searching = enabled; break;
     case 'open': library = source; searching = false; active = id; if (innerWidth <= 560) $('toggle').click(); break;
     case 'remove': libraries = libraries.filter(l=>l.name!==id); note = `Removed ${id} from this list only.`; if (id===library) switchTo(libraries[0]?.name || ''); break;

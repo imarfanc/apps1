@@ -4,6 +4,52 @@ import AppKit
 @MainActor private var retriedPage = false
 @MainActor private weak var testSidebar: WKWebView?
 
+@MainActor private func checkDeveloperSettings(_ web: WKWebView, sidebar: WKWebView) async {
+    guard NSApp.mainMenu?.items.contains(where:{ $0.submenu?.title == "Dev" }) == false,
+          (try? await web.evaluateJavaScript("!document.getElementById('dev-mode').checked") as? Bool) == true else {
+        print("Dev Mode should start off"); exit(1)
+    }
+    _ = try? await web.evaluateJavaScript("document.getElementById('developer-tab').click()")
+    for enabled in [true, false, true] {
+        _ = try? await web.evaluateJavaScript("document.getElementById('dev-mode').click()")
+        for _ in 0..<40 {
+            try? await Task.sleep(for:.milliseconds(50))
+            if NSApp.mainMenu?.items.contains(where:{ $0.submenu?.title == "Dev" }) == enabled { break }
+        }
+        guard NSApp.mainMenu?.items.contains(where:{ $0.submenu?.title == "Dev" }) == enabled,
+              [web,sidebar].allSatisfy({ $0.configuration.preferences.value(forKey:"_developerExtrasEnabled") as? Bool == enabled }),
+              (try? await web.evaluateJavaScript("document.getElementById('dev-mode').checked") as? Bool) == enabled else {
+            print("Dev Mode did not update menus and web views"); exit(1)
+        }
+    }
+    print("Dev Mode toggled the menu and WebKit developer extras")
+}
+
+@MainActor private func checkContextMenu(_ web: WKWebView) async {
+    guard let window = web.window else { exit(1) }
+    window.makeKeyAndOrderFront(nil)
+    @MainActor final class Probe: NSObject {
+        var inspect: Bool?
+        @objc func opened(_ note: Notification) {
+            guard let menu = note.object as? NSMenu else { return }
+            inspect = menu.items.contains { $0.identifier?.rawValue == "WKMenuItemIdentifierInspectElement" }
+            menu.cancelTracking()
+        }
+    }
+    let probe = Probe()
+    NotificationCenter.default.addObserver(probe,selector:#selector(Probe.opened(_:)),name:NSMenu.didBeginTrackingNotification,object:nil)
+    defer { NotificationCenter.default.removeObserver(probe) }
+    let point = web.convert(NSPoint(x:web.bounds.midX,y:web.bounds.midY),to:nil)
+    for type in [NSEvent.EventType.rightMouseDown,.rightMouseUp] {
+        let event = NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                                       windowNumber:window.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+        if type == .rightMouseDown { web.rightMouseDown(with:event) } else { web.rightMouseUp(with:event) }
+    }
+    for _ in 0..<40 where probe.inspect == nil { try? await Task.sleep(for:.milliseconds(50)) }
+    guard probe.inspect == true else { print("Missing Inspect Element in app context menu"); exit(1) }
+    print("Right-click Inspect Element verified on the open app")
+}
+
 @MainActor private func checkDevMenu(_ web: WKWebView, sidebar: Bool) async {
     guard let menu = NSApp.mainMenu?.items.first(where:{ $0.submenu?.title == "Dev" })?.submenu else { exit(1) }
     menu.update()
@@ -41,6 +87,7 @@ import AppKit
                 let rendered = "!!document.querySelector('#article h1') && document.styleSheets.length > 0"
                 if (try? await view.evaluateJavaScript(rendered) as? Bool) == true {
                     print("Markdown page rendered with its stylesheet, scripts and fetched document")
+                    await checkContextMenu(view)
                     await checkDevMenu(view,sidebar:false)
                     if let testSidebar { await checkCadence(testSidebar); await checkPrivateLibrary(testSidebar) }
                     exit(0)
@@ -149,7 +196,7 @@ import AppKit
                 guard let web = settings(), web.window?.isVisible == true,
                       let rows = try? await web.evaluateJavaScript("document.querySelectorAll('.item').length") as? Int, rows > 0 else {continue}
                 print("Settings rendered \(rows) libraries")
-                for selector in ["#libraries-tab", "#about-tab", "#add"] { await checkIcon(web, selector) }
+                for selector in ["#libraries-tab", "#developer-tab", "#about-tab", "#add"] { await checkIcon(web, selector) }
                 let controls = "document.querySelector('.server')?.textContent === 'Running' && !!document.querySelector('.row-actions button[data-destructive]')"
                 for _ in 0..<40 {
                     if (try? await web.evaluateJavaScript(controls) as? Bool) == true { break }
@@ -175,7 +222,7 @@ import AppKit
                 @MainActor func drag(_ x: CGFloat, _ y: CGFloat) -> Bool {
                     settingsView.isDragPoint(NSPoint(x:x, y:web.isFlipped ? y : web.bounds.height-y))
                 }
-                guard drag(80,200), drag(80,82), drag(150,60), !drag(80,60), drag(80,100), !drag(80,web.bounds.height - 30),
+                guard drag(80,200), drag(80,82), drag(150,60), !drag(80,60), !drag(80,100), !drag(80,web.bounds.height - 30),
                       !drag(220,200), !drag(2,200), !drag(16,16) else {
                     print("Incorrect settings drag region"); exit(1)
                 }
@@ -211,9 +258,12 @@ import AppKit
                 print("Search, drag exclusion and focus restoration verified")
                 print("Full-height main sidebar, empty areas and interactive controls verified")
                 print("Settings drag gaps, tabs, traffic lights, content and resize edges verified")
+                guard let help = NSApp.helpMenu, let info = help.item(withTitle:"ArfanHtml2 \(app.version)") else {
+                    print("Missing Help version item"); exit(1)
+                }
+                help.performActionForItem(at:help.index(of:info))
                 let script = """
                 (() => {
-                    document.getElementById('about-tab').click();
                     const about = document.getElementById('about-panel');
                     const libraries = document.getElementById('libraries-panel');
                     const ok = !about.hidden && libraries.hidden && about.querySelector('img').naturalWidth > 0 &&
@@ -226,6 +276,7 @@ import AppKit
                     print("About tab check failed"); exit(1)
                 }
                 print("Both windows use full-height content; About and Libraries tabs verified")
+                await checkDeveloperSettings(web,sidebar:sidebar)
                 web.window?.close()
                 await checkDevMenu(sidebar,sidebar:true)
                 _ = try? await sidebar.evaluateJavaScript("Array.from(document.querySelectorAll('.app')).find(b=>b.textContent==='Contrast').click()")

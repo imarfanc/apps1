@@ -22,6 +22,14 @@ import WebKit
     private var activeLink: Int?
     private var hidden = false
     private var picking = false
+    let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
+    #if LIVE_TESTS
+    private(set) var devMode = false // UI tests must not change the installed app’s preferences.
+    #else
+    private(set) var devMode = UserDefaults.standard.bool(forKey:"devMode") {
+        didSet { UserDefaults.standard.set(devMode,forKey:"devMode") }
+    }
+    #endif
     private var status: String {
         guard let current else { return "Open Settings to add a library" }
         if let error = errors[current.name] { return error }
@@ -35,6 +43,8 @@ import WebKit
     private var inset: CGFloat { hidden ? 0 : width }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Keep the inspector separate by default, especially for the narrow sidebar.
+        UserDefaults.standard.register(defaults:["__WebInspectorPageGroupLevel1__.WebKit2InspectorStartsAttached":false])
         installMenu()
         window = makeWindow("ArfanHtml2",size:NSSize(width:1180,height:780),minimum:NSSize(width:560,height:360))
         let root = window.contentView!
@@ -44,6 +54,7 @@ import WebKit
         empty.font = .systemFont(ofSize:15)
         root.addSubview(empty)
         sidebar = Interface("sidebar",actions:["settings","refresh","switch","finder","open","search"])
+        if devMode { sidebar.web.setDevMode(true) }
         sidebar.onAction = { [weak self] in self?.handle($0,$1) }
         page.onAppLink = { [weak self] library, path in
             guard let self, self.current == library,
@@ -108,10 +119,15 @@ import WebKit
         page.resize(inset)
     }
     @objc func toggle() { hidden.toggle(); layout() }
+    @objc func showAbout() {
+        showSettings()
+        settings?.state?["showAbout"] = true
+    }
     @objc func showSettings() {
         if let panel { panel.makeKeyAndOrderFront(nil); publishSettings(); return }
         let panel = makeWindow("Settings",size:NSSize(width:718,height:460),minimum:NSSize(width:570,height:340))
-        let ui = Interface("settings",actions:["add","remove"])
+        let ui = Interface("settings",actions:["add","remove","devMode"])
+        if devMode { ui.web.setDevMode(true) }
         ui.onAction = { [weak self] in self?.handle($0,$1) }
         self.settings = ui; self.panel = panel; panel.contentView = ui.web
         panel.delegate = self
@@ -146,7 +162,7 @@ import WebKit
             item["error"] = errors[lib.name]
             return item
         }
-        settings?.state = ["libraries":list,"busy":picking,"note":note,"version":Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""]
+        settings?.state = ["libraries":list,"busy":picking,"note":note,"version":version,"devMode":devMode]
     }
     private func publish() {
         empty.isHidden = active != nil
@@ -191,6 +207,14 @@ import WebKit
         let chosen = libraries.first { $0.name == id }
         switch action {
         case "settings": showSettings()
+        case "devMode":
+            guard let enabled = body["enabled"] as? Bool, enabled != devMode else { return }
+            devMode = enabled
+            installMenu()
+            sidebar.web.setDevMode(enabled)
+            settings?.web.setDevMode(enabled)
+            page.web?.setDevMode(enabled)
+            publishSettings()
         case "refresh": refresh()
         case "search":
             searching = body["enabled"] as? Bool == true
@@ -210,6 +234,7 @@ import WebKit
             current = source
             searching = false
             page.open(url,library:source,id:item.id,in:window.contentView!,inset:inset)
+            if devMode { page.web?.setDevMode(true) }
             active = item.id; activeLink = body["link"] as? Int; publish()
         case "add": add()
         case "remove":
@@ -254,27 +279,21 @@ extension Application: NSMenuItemValidation {
     }
 
     @objc func inspectCurrentApp() {
-        guard let web = page.web else { return }
+        guard devMode, let web = page.web else { return }
         showMainWindow()
         inspect(web)
     }
 
     @objc func inspectSidebar() {
+        guard devMode else { return }
         showMainWindow()
         if hidden { toggle() }
         inspect(sidebar.web)
     }
 
     private func inspect(_ web: WKWebView) {
-        // Default to a separate window so the inspector doesn't squeeze the sidebar.
-        UserDefaults.standard.register(defaults:["__WebInspectorPageGroupLevel1__.WebKit2InspectorStartsAttached":false])
-        // WebKit exposes Safari inspection publicly, but showing its local inspector requires SPI.
-        let getter = NSSelectorFromString("_inspector")
         let show = NSSelectorFromString("show")
-        let preferences = web.configuration.preferences
-        guard preferences.responds(to:NSSelectorFromString("_setDeveloperExtrasEnabled:")),
-              web.responds(to:getter), let inspector = web.perform(getter)?.takeUnretainedValue() as? NSObject,
-              inspector.responds(to:show) else {
+        guard let inspector = web.localInspector, inspector.responds(to:show) else {
             web.isInspectable = true
             let alert = NSAlert()
             alert.messageText = "Open Web Inspector in Safari"
@@ -282,11 +301,11 @@ extension Application: NSMenuItemValidation {
             alert.beginSheetModal(for:window)
             return
         }
-        preferences.setValue(true,forKey:"developerExtrasEnabled")
         inspector.perform(show)
     }
 
     @objc func openRex() {
+        guard devMode else { return }
         let workspace = NSWorkspace.shared
         guard let url = workspace.urlForApplication(withBundleIdentifier:"com.superlogical.rex"),
               workspace.open(url) else {

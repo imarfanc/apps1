@@ -14,6 +14,9 @@
       <button role="tab" id="libraries-tab" aria-selected="true" aria-controls="libraries-panel">
         <span class="icon" aria-hidden="true"></span>Libraries
       </button>
+      <button role="tab" id="developer-tab" aria-selected="false" aria-controls="developer-panel" tabindex="-1">
+        <span class="icon" aria-hidden="true"></span>Developer
+      </button>
       <button role="tab" id="about-tab" aria-selected="false" aria-controls="about-panel" tabindex="-1">
         <span class="icon" aria-hidden="true"></span>About
       </button>
@@ -23,6 +26,14 @@
     <header><h1>Libraries</h1><div id="actions"></div></header>
     <main id="libraries"></main>
     <p id="note" role="status"></p>
+  </section>
+  <section role="tabpanel" id="developer-panel" aria-labelledby="developer-tab" hidden>
+    <h1>Developer</h1>
+    <label class="item" for="dev-mode">
+      <span class="details"><strong>Dev Mode</strong></span>
+      <input type="checkbox" switch id="dev-mode" aria-describedby="dev-description">
+    </label>
+    <p id="dev-description">Show the Dev menu with Web Inspector and Open Rex. Right-click the sidebar, an open app, or Settings and choose Inspect Element to inspect what you clicked.</p>
   </section>
   <section role="tabpanel" id="about-panel" aria-labelledby="about-tab" hidden>
     <img src="icon.png" alt="" width="98" height="98">
