@@ -1,0 +1,19 @@
+{
+  "name": "icons2",
+  "displayName": "Icons 2",
+  "description": "Personal file and folder icons based on Material Icon Theme.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Themes"],
+  "contributes": {
+    "iconThemes": [
+      { "id": "icons2", "label": "Icons 2", "path": "./theme.json" }
+    ]
+  },
+  "scripts": {
+    "package": "mkdir -p release && npx --yes @vscode/vsce@4.1.1 package --no-dependencies --allow-missing-repository --out release/"
+  }
+}
