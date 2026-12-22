@@ -6,6 +6,7 @@ import AppKit
 
 @MainActor func checkTestPage(view: WKWebView, host: NSView, validURL: Bool) {
     guard CommandLine.arguments.contains("--ui-test") else { return }
+    if checkingCadence { cadenceView = view; return }
     if checkingPrivate { privatePage = view; return }
     print("Loaded WebKit page at \(host.frame), parent: \(String(describing: host.superview?.bounds))")
     guard validURL, host.frame.height == host.superview?.bounds.height else { exit(1) }
@@ -15,7 +16,7 @@ import AppKit
                 let rendered = "!!document.querySelector('#article h1') && document.styleSheets.length > 0"
                 if (try? await view.evaluateJavaScript(rendered) as? Bool) == true {
                     print("Markdown page rendered with its stylesheet, scripts and fetched document")
-                    if let testSidebar { await checkPrivateLibrary(testSidebar) }
+                    if let testSidebar { await checkCadence(testSidebar); await checkPrivateLibrary(testSidebar) }
                     exit(0)
                 }
                 try? await Task.sleep(for:.milliseconds(50))
@@ -103,7 +104,7 @@ import AppKit
             guard let count = try? await sidebar.evaluateJavaScript("document.querySelectorAll('.app').length") as? Int, count > 0 else {continue}
             let iconReady = "Array.from(document.querySelectorAll('.app')).find(b=>b.textContent==='Contrast')?.querySelector('img.app-icon')?.naturalWidth > 0"
             guard (try? await sidebar.evaluateJavaScript(iconReady) as? Bool) == true else { continue }
-            let grouped = "document.querySelector('#apps .source')?.textContent === 'Tests' && !!document.querySelector('[data-app=\"test1/contrast1\"]')"
+            let grouped = "Array.from(document.querySelectorAll('#apps .source')).some(el=>el.textContent === 'Tests') && !!document.querySelector('[data-app=\"test1/contrast1\"]')"
             guard (try? await sidebar.evaluateJavaScript(grouped) as? Bool) == true else {
                 print("Missing Tests group or grouped Contrast app"); exit(1)
             }
@@ -195,7 +196,7 @@ import AppKit
                 web.window?.close()
                 _ = try? await sidebar.evaluateJavaScript("Array.from(document.querySelectorAll('.app')).find(b=>b.textContent==='Contrast').click()")
                 try? await Task.sleep(for: .seconds(6))
-                if checkingPrivate { return }
+                if checkingCadence || checkingPrivate { return }
                 print("Page did not load"); exit(1)
             }
             print("No settings entries"); exit(1)

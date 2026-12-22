@@ -33,6 +33,8 @@ private final class PageHost: NSView {
     private var appPath = ""
     var onAppLink: ((Library,String) -> Void)?
     private var rulesInstalled = false
+    private var cadence = false
+    private var login: ShooLogin?
     private let failure = NSStackView()
     private let message = NSTextField(wrappingLabelWithString:"")
 
@@ -59,7 +61,24 @@ private final class PageHost: NSView {
     }
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
+        if cadence, let library, url == library.resolve(Cadence.id + "/native-google") {
+            decisionHandler(.cancel)
+            guard view === web, view.url == entryURL, action.sourceFrame.isMainFrame,
+                  action.targetFrame?.isMainFrame == true, action.navigationType == .linkActivated,
+                  !action.shouldPerformDownload, let window = view.window, login == nil else { return }
+            // A single clicked link, not a script message handler or an arbitrary URL opener.
+            let flow = ShooLogin(window:window)
+            login = flow
+            flow.start(library) { [weak self, weak view] token, error in
+                guard let self, let view, self.web === view, view.url == self.entryURL else { return }
+                self.login = nil
+                view.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('cadence-login', {detail:{token,error}}))",
+                    arguments:["token":token ?? "", "error":error ?? ""],in:nil,in:.page,completionHandler:nil)
+            }
+            return
+        }
         if valid(url), !action.shouldPerformDownload {
+            if action.targetFrame?.isMainFrame != false { login?.cancel(); login = nil }
             if action.targetFrame == nil { view.load(action.request); decisionHandler(.cancel) }
             else { decisionHandler(.allow) }
             return
@@ -142,6 +161,7 @@ private final class PageHost: NSView {
         host.needsLayout = true
     }
     func clear() {
+        login?.cancel(); login = nil; cadence = false
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
         web?.stopLoading(); web?.removeFromSuperview(); web = nil
@@ -162,6 +182,8 @@ private final class PageHost: NSView {
         parent.addSubview(page.host, positioned: .above, relativeTo: nil)
         resize(inset)
         let config = WKWebViewConfiguration()
+        cadence = Cadence.allowed(library,id:id,entry:url)
+        if cadence { config.applicationNameForUserAgent = "ArfanHtml2-Cadence/1" }
         #if LIVE_TESTS
         config.websiteDataStore = .nonPersistent()
         #else
@@ -176,11 +198,13 @@ private final class PageHost: NSView {
         let authority = port == 80 ? "127[.]0[.]0[.]1" : "127[.]0[.]0[.]1:\(port)"
         // An app may load its own data and library-wide assets, not a sibling’s private files.
         let pathFilter = appPath.map { ".+*?^$()[]{}|".contains($0) ? "[\($0)]" : String($0) }.joined()
+        let speech = cadence ? #"{"trigger":{"url-filter":"^http://localhost:26351/tts([/?].*)?$","resource-type":["raw"]},"action":{"type":"ignore-previous-rules"}},"# : ""
         let rules = """
         [
           {"trigger":{"url-filter":".*"},"action":{"type":"block"}},
           {"trigger":{"url-filter":"^http://\(authority)\(pathFilter)"},"action":{"type":"ignore-previous-rules"}},
           {"trigger":{"url-filter":"^http://\(authority)\(Library.sharedMount)"},"action":{"type":"ignore-previous-rules"}},
+          \(speech)
           {"trigger":{"url-filter":"^data:"},"action":{"type":"ignore-previous-rules"}},
           {"trigger":{"url-filter":"^blob:http://\(authority)/"},"action":{"type":"ignore-previous-rules"}}
         ]

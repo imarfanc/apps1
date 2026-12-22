@@ -98,6 +98,7 @@ func runTests() {
         }
         precondition(Library.canOpenExternally(URL(string:"https://example.com/")!))
         precondition(lib.storeID("a") == lib.storeID("a") && lib.storeID("a") != lib.storeID("b"))
+        try checkShoo(lib)
         print("Passed folder, group, manifest, asset, URL and storage checks")
     } catch { print(error); exit(1) }
 }

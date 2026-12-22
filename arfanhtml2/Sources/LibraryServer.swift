@@ -8,9 +8,10 @@ import Network
     private(set) var ready = false
     var appIDs = Set<String>()
 
-    init(_ library: Library, update: @escaping @MainActor (String?) -> Void) throws {
+    init(_ library: Library, callbackOnly: Bool = false, update: @escaping @MainActor (String?) -> Void) throws {
+        let port = callbackOnly ? Cadence.port : library.port
         let options = NWParameters.tcp
-        options.requiredLocalEndpoint = .hostPort(host:.ipv4(.loopback),port:NWEndpoint.Port(rawValue:library.port)!)
+        options.requiredLocalEndpoint = .hostPort(host:.ipv4(.loopback),port:NWEndpoint.Port(rawValue:port)!)
         listener = try NWListener(using:options)
         listener.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
@@ -18,7 +19,7 @@ import Network
                 switch state {
                 case .ready: self.ready = true; update(nil)
                 case .failed(let error), .waiting(let error):
-                    self.stop(); update("Port \(library.port): \(error.localizedDescription)")
+                    self.stop(); update("Port \(port): \(error.localizedDescription)")
                 default: break
                 }
             }
@@ -33,7 +34,7 @@ import Network
                         Task { @MainActor in self?.connections[key] = nil }
                     }
                 }
-                LibrarySite(library:library,appIDs:self.appIDs).accept(connection)
+                LibrarySite(library:library,appIDs:self.appIDs,callbackOnly:callbackOnly).accept(connection)
             }
         }
         listener.start(queue:.main)
@@ -51,6 +52,7 @@ import Network
 struct LibrarySite: Sendable {
     let library: Library
     let appIDs: Set<String>
+    var callbackOnly = false
     private static let types = ["html":"text/html; charset=utf-8", "css":"text/css; charset=utf-8",
         "js":"text/javascript; charset=utf-8", "mjs":"text/javascript; charset=utf-8", "json":"application/json",
         "md":"text/markdown; charset=utf-8", "txt":"text/plain; charset=utf-8", "csv":"text/csv",
@@ -66,6 +68,12 @@ struct LibrarySite: Sendable {
 
     func asset(_ target: String) -> Asset? {
         let target = String(target.prefix { $0 != "?" })
+        if callbackOnly {
+            guard target == Cadence.callback,
+                  let file = try? Library.regularFile(Cadence.callbackFile(library),limit:16384),
+                  let size = try? file.seekToEnd(), (try? file.seek(toOffset:0)) != nil else { return nil }
+            return Asset(type:"text/html; charset=utf-8",file:file,size:Int(size))
+        }
         let path: String
         if let shared = Library.relativePath(target,under:Library.sharedMount) {
             // Shared assets are subresources only. Never expose build tools, tests or manifests.
@@ -145,9 +153,10 @@ struct LibrarySite: Sendable {
                 Self.stream(file,remaining:length,to:connection)
             })
         }
+        let host = callbackOnly ? "localhost:\(Cadence.port)" : "127.0.0.1:\(library.port)"
         let hosts = headers.filter { $0.lowercased().hasPrefix("host:") }
         guard fields.count == 3, hosts.count == 1,
-              hosts[0].dropFirst(5).trimmingCharacters(in:.whitespaces) == "127.0.0.1:\(library.port)" else {
+              hosts[0].dropFirst(5).trimmingCharacters(in:.whitespaces) == host else {
             return send("400 Bad Request")
         }
         guard head || fields[0] == "GET" else { return send("405 Method Not Allowed") }

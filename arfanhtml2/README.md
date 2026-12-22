@@ -43,6 +43,14 @@ Shared scripts, styles, fonts and images live in `_shared/` beside `APPS/`. Refe
 
 Each app has its own WebKit data store. WebKit can load assets from that app and `_shared/`, not sibling app data. A clicked link to another app’s entry page switches to its isolated viewer. Only add trusted folders: network and navigation rules are not an OS sandbox.
 
+### Cadence · Google sign-in
+
+In `library1` → **Backend1 tests** → **Cadence**, click **Continue with Google**. Run `pnpm dev` in backend1 for the local speech API. No browser preview command is needed. macOS opens Shoo and Google in `ASWebAuthenticationSession`; sign in there, not in the library viewer. The sign-in stays in memory until the page closes, reloads, signs out or the token expires.
+
+This is a single exception for `~/Documents/GitHub/libraries1/library1/APPS/tests2/cadence/index.html`. A clicked link starts a fixed authorization request. No script message handler is installed. Only this viewer may fetch `http://localhost:26351/tts` and its subpaths. A copied manifest or another library with the same name cannot opt in.
+
+The return address is `http://localhost:26355/shoo/callback`, the same origin as the standalone preview so recordings belong to the same user. ArfanHtml2 briefly serves just `cadence/shoo/callback/index.html` there, or checks that an existing `pnpm speech` preview serves the same file. The page sends native codes to `arfanhtml2-shoo://callback`. Swift checks the per-login state and exchanges the code using PKCE. Normal browser logins still use Shoo's script. Set `TEST_LOCAL_SPEECH=1` when running `./build.sh --ui-test` with backend1 running to check the endpoint filter.
+
 Click the magnifier to search all registered libraries by name, description, group, path or tag. Results are grouped by library. Enter opens the first match, ↓ focuses the list and Escape closes search.
 
 Edit or replace the monochrome icons in `Resources/svgs/` using the same filenames and view boxes. Reload the preview or rebuild the native app to see changes. The UI uses each icon’s alpha as a mask so it follows the current theme.
