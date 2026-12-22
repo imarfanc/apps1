@@ -21,6 +21,8 @@ The build script shows the app version, step count and elapsed time. The local c
 
 Use ⌘B or click the sidebar button to toggle, or drag it to move the window. ⌘R refreshes the catalog. ⇧⌘R reloads the current page. ⌘1 brings back the main window. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
 
+**Dev → Inspect Current App** (⌥⌘I) opens Web Inspector for the selected HTML app. **Inspect Sidebar** (⇧⌥⌘I) reveals the sidebar if needed and inspects it separately. **Open Rex** launches or activates Rex without running a command.
+
 ## Folder libraries
 
 On first use, ArfanHtml2 looks for `~/Documents/GitHub/libraries1/library1` and `~/Documents/GitHub/libraries1pr/pr-library1` if present. To add another library, choose **Settings → Libraries → Add Library…** and select the folder containing `_meta` and `APPS`, not `APPS` itself. Only paths are saved in `~/Library/Application Support/ArfanHtml2/folders-v2.json`. Previous library lists are not imported or overwritten.

@@ -27,7 +27,7 @@ private final class PageHost: NSView {
 }
 @MainActor final class Page: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let host = PageHost()
-    private var web: WKWebView?
+    private(set) var web: WKWebView?
     private var library: Library?
     private var entryURL: URL?
     private var appPath = ""

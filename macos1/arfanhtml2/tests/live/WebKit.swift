@@ -4,6 +4,31 @@ import AppKit
 @MainActor private var retriedPage = false
 @MainActor private weak var testSidebar: WKWebView?
 
+@MainActor private func checkDevMenu(_ web: WKWebView, sidebar: Bool) async {
+    guard let menu = NSApp.mainMenu?.items.first(where:{ $0.submenu?.title == "Dev" })?.submenu else { exit(1) }
+    menu.update()
+    guard menu.item(withTitle:"Inspect Current App")?.isEnabled == !sidebar,
+          menu.item(withTitle:"Inspect Sidebar")?.isEnabled == true,
+          menu.item(withTitle:"Open Rex")?.action == #selector(Application.openRex) else {
+        print("Incorrect Dev menu actions"); exit(1)
+    }
+    let title = sidebar ? "Inspect Sidebar" : "Inspect Current App"
+    let frame = web.frame
+    if sidebar { (web.window?.delegate as? Application)?.toggle() }
+    menu.performActionForItem(at:menu.indexOfItem(withTitle:title))
+    guard !web.isHidden, let inspector = web.value(forKey:"_inspector") as? NSObject else { exit(1) }
+    for _ in 0..<60 {
+        try? await Task.sleep(for:.milliseconds(50))
+        if inspector.value(forKey:"isVisible") as? Bool == true {
+            inspector.perform(NSSelectorFromString("close"))
+            guard web.frame == frame else { print("Inspector changed the view size"); exit(1) }
+            print("Dev → \(title) opened Web Inspector on the intended view")
+            return
+        }
+    }
+    print("\(title) did not open Web Inspector"); exit(1)
+}
+
 @MainActor func checkTestPage(view: WKWebView, host: NSView, validURL: Bool) {
     guard CommandLine.arguments.contains("--ui-test") else { return }
     if checkingCadence { cadenceView = view; return }
@@ -16,6 +41,7 @@ import AppKit
                 let rendered = "!!document.querySelector('#article h1') && document.styleSheets.length > 0"
                 if (try? await view.evaluateJavaScript(rendered) as? Bool) == true {
                     print("Markdown page rendered with its stylesheet, scripts and fetched document")
+                    await checkDevMenu(view,sidebar:false)
                     if let testSidebar { await checkCadence(testSidebar); await checkPrivateLibrary(testSidebar) }
                     exit(0)
                 }
@@ -201,6 +227,7 @@ import AppKit
                 }
                 print("Both windows use full-height content; About and Libraries tabs verified")
                 web.window?.close()
+                await checkDevMenu(sidebar,sidebar:true)
                 _ = try? await sidebar.evaluateJavaScript("Array.from(document.querySelectorAll('.app')).find(b=>b.textContent==='Contrast').click()")
                 try? await Task.sleep(for: .seconds(6))
                 if checkingCadence || checkingPrivate { return }

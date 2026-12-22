@@ -247,3 +247,51 @@ import WebKit
         }
     }
 }
+
+extension Application: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(inspectCurrentApp) || page.web != nil
+    }
+
+    @objc func inspectCurrentApp() {
+        guard let web = page.web else { return }
+        showMainWindow()
+        inspect(web)
+    }
+
+    @objc func inspectSidebar() {
+        showMainWindow()
+        if hidden { toggle() }
+        inspect(sidebar.web)
+    }
+
+    private func inspect(_ web: WKWebView) {
+        // Default to a separate window so the inspector doesn't squeeze the sidebar.
+        UserDefaults.standard.register(defaults:["__WebInspectorPageGroupLevel1__.WebKit2InspectorStartsAttached":false])
+        // WebKit exposes Safari inspection publicly, but showing its local inspector requires SPI.
+        let getter = NSSelectorFromString("_inspector")
+        let show = NSSelectorFromString("show")
+        let preferences = web.configuration.preferences
+        guard preferences.responds(to:NSSelectorFromString("_setDeveloperExtrasEnabled:")),
+              web.responds(to:getter), let inspector = web.perform(getter)?.takeUnretainedValue() as? NSObject,
+              inspector.responds(to:show) else {
+            web.isInspectable = true
+            let alert = NSAlert()
+            alert.messageText = "Open Web Inspector in Safari"
+            alert.informativeText = "Choose Develop → This Mac → ArfanHtml2 in Safari to inspect this view."
+            alert.beginSheetModal(for:window)
+            return
+        }
+        preferences.setValue(true,forKey:"developerExtrasEnabled")
+        inspector.perform(show)
+    }
+
+    @objc func openRex() {
+        let workspace = NSWorkspace.shared
+        guard let url = workspace.urlForApplication(withBundleIdentifier:"com.superlogical.rex"),
+              workspace.open(url) else {
+            NSApp.presentError(Problem("Couldn’t open Rex. Make sure Rex is installed on this Mac."))
+            return
+        }
+    }
+}

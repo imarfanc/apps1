@@ -16,12 +16,12 @@
                 ]
             },
             {
-                "name": "hello",
+                "name": "arfanhtml2",
                 "autoExecuteCommands": true,
-                "icon": "person",
-                "color": "terminal.ansiGreen",
+                "icon": "terminal",
+                "color": "terminal.ansiBlue",
                 "commands": [
-                    "echo hello"
+                    "cd macos1/arfanhtml2"
                 ]
             }
         ]
