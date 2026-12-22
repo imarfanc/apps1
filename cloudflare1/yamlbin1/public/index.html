@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YAMLBin</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header><div class="wrap row">
+    <a class="brand row" href="#bins"><img alt="" width="32" src="/logo.svg">YAMLBin</a>
+    <nav class="row">
+      <a href="#bins"><i data-lucide="layers"></i>Bins</a>
+      <a href="#api"><i data-lucide="book-open"></i>API reference</a>
+      <a href="/admin" id="admin-link" hidden><i data-lucide="shield-check"></i>Admin</a>
+    </nav>
+    <button id="connect"><i data-lucide="key-round"></i>Connect</button>
+    <button id="disconnect" hidden><i data-lucide="log-out"></i>Disconnect</button>
+  </div></header>
+  <main class="wrap">
+    <section id="bins">
+      <div class="heading row">
+        <h1>Bins</h1><span id="count"></span>
+        <button id="reload" class="icon" title="Reload bins" aria-label="Reload bins" hidden><i data-lucide="refresh-cw"></i></button>
+        <button class="primary" id="new"><i data-lucide="plus"></i>New bin</button>
+      </div>
+      <div class="workspace">
+        <aside class="card">
+          <label class="search row"><i data-lucide="search"></i><input id="search" type="search" placeholder="Search bins" aria-label="Search bins"></label>
+          <div id="list"></div>
+          <div id="playground"><strong class="row"><i data-lucide="flask-conical"></i>Playground</strong>
+            <p>These examples reset on refresh. <button id="open-key" class="link">Connect with your API key</button> to work with saved bins.</p>
+          </div>
+          <div class="row" id="private" hidden><i data-lucide="lock-keyhole"></i>Private workspace</div>
+        </aside>
+        <section id="empty" class="card" hidden>
+          <i data-lucide="layers"></i><h2>No bins yet</h2><p>Create a bin to store your first YAML document.</p>
+          <button class="primary" id="first"><i data-lucide="plus"></i>New bin</button>
+        </section>
+        <section id="detail" class="card">
+          <div class="toolbar row">
+            <div class="title row">
+              <input id="name" maxlength="100" aria-label="Bin name" title="Edit bin name" placeholder="Bin name">
+              <button class="icon" id="rename" title="Rename bin" aria-label="Rename bin"><i data-lucide="pencil"></i></button>
+            </div>
+            <div class="actions row">
+              <button class="icon" id="copy" title="Copy YAML" aria-label="Copy YAML"><i data-lucide="copy"></i></button>
+              <button class="icon" id="download" title="Download YAML" aria-label="Download YAML"><i data-lucide="download"></i></button>
+              <button class="icon" id="delete" title="Delete bin" aria-label="Delete bin"><i data-lucide="trash-2"></i></button>
+            </div>
+          </div>
+          <div class="endpoint row" hidden><span>GET</span><code id="url"></code>
+            <button class="icon" id="copy-url" title="Copy URL" aria-label="Copy URL"><i data-lucide="copy"></i></button>
+            <button id="copy-id">Copy ID</button>
+          </div>
+          <div id="editor"></div>
+          <footer class="row">
+            <span id="valid" class="row"><i data-lucide="circle-check"></i>Valid YAML</span>
+            <span id="invalid" class="error" role="alert"></span>
+            <span id="size"></span>
+            <button id="cancel" hidden>Cancel</button>
+            <button id="save" class="primary">Save changes</button>
+          </footer>
+        </section>
+      </div>
+    </section>
+    <section id="api" hidden>
+      <h1>API reference</h1>
+      <p>All bins are private. Send your key in <code>X-Access-Key</code> or <code>Authorization: Bearer &lt;key&gt;</code>. Never put a key in a URL.</p>
+      <div class="card routes">
+        <div><b>GET</b><code>/b</code><span>List bin metadata</span></div>
+        <div><b>POST</b><code>/b</code><span>Create a bin with an optional <code>X-Bin-Name</code></span></div>
+        <div><b>GET</b><code>/b/:id</code><span>Read the original YAML</span></div>
+        <div><b>GET</b><code>/b/:id/latest</code><span>Read JSON: <code>{ record, metadata }</code></span></div>
+        <div><b>PUT</b><code>/b/:id</code><span>Replace the document and optionally rename it</span></div>
+        <div><b>DELETE</b><code>/b/:id</code><span>Remove the bin permanently</span></div>
+      </div>
+      <h2>Create a bin</h2>
+      <p>Send one YAML document up to 128 KiB. JSON bodies are converted to YAML. Both POST and PUT return <code>{ metadata }</code> including the bin ID.</p>
+      <pre>curl '<span class="origin"></span>/b' \
+  -H "X-Access-Key: $YAMLBIN_KEY" \
+  -H 'X-Bin-Name: shoo-test-todos' \
+  -H 'Content-Type: application/yaml' \
+  --data-binary 'todos: {}'</pre>
+      <h2>Read and update with JavaScript</h2>
+      <p>Use the returned ID and a server-side key. Pass the ETag in <code>If-Match</code> to avoid overwriting a newer save. On 412, fetch again and reapply your edit.</p>
+      <pre>const url = '<span class="origin"></span>/b/' + id;
+const headers = { 'X-Access-Key': key };
+const res = await fetch(url + '/latest', { headers });
+if (!res.ok) throw new Error(await res.text());
+const { record } = await res.json();
+record.todos[userId] ??= [];
+const saved = await fetch(url, {
+  method: 'PUT',
+  headers: { ...headers, 'Content-Type': 'application/json',
+             'If-Match': res.headers.get('ETag') },
+  body: JSON.stringify(record)
+});
+if (!saved.ok) throw new Error(await saved.text());</pre>
+      <p>The owner key grants access to every bin. An app key accesses only that app’s bins. For a public app, verify sign-ins on your server and return only that person’s data.</p>
+    </section>
+  </main>
+  <dialog id="login" aria-labelledby="login-title"><form id="login-form">
+    <h2 id="login-title">Connect to YAMLBin</h2>
+    <p>Use this Worker’s owner or app key to open your private bins. The key stays in this tab until you disconnect or close it.</p>
+    <label>API key<input id="key" type="password" required autocomplete="off" autofocus></label>
+    <p class="error" role="alert" id="login-error"></p>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="primary">Connect</button></div>
+  </form></dialog>
+  <dialog id="create" aria-labelledby="create-title"><form id="create-form">
+    <h2 id="create-title">New bin</h2>
+    <label>Bin name<input id="new-name" required maxlength="100" placeholder="my-bin" autofocus></label>
+    <label>Start with<select id="template">
+      <option value="{}">Empty mapping</option><option value="users: {}">Shoo users</option>
+      <option value="todos: {}">Shoo todos</option><option value="todos: []">Todo list</option>
+    </select></label>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="primary">Open editor</button></div>
+  </form></dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>

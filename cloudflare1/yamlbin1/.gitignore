@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+public/app.js
+public/app.css
+public/*.woff2
+.secrets.json
+public/admin.js

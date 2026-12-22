@@ -50,7 +50,7 @@
                 "icon": "terminal",
                 "color": "terminal.ansiMagenta",
                 "commands": [
-                    "rex new apps1 --cwd . --window apps1-tab1"
+                    "rex new apps1 --cwd \"$PWD\" --window apps1-tab1"
                 ]
             }
         ]

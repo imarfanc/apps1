@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "yamlbin1",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "build": { "command": "pnpm build", "watch_dir": "web" },
+  "assets": { "directory": "public", "run_worker_first": ["/b", "/b/*", "/admin/overview", "/admin/key"] },
+  "durable_objects": { "bindings": [{ "name": "BINS", "class_name": "BinStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BinStore"] }]
+}
