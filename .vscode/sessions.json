@@ -17,11 +17,22 @@
             },
             {
                 "name": "arfanhtml2",
-                "autoExecuteCommands": true,
+                "autoExecuteCommands": false,
                 "icon": "terminal",
                 "color": "terminal.ansiBlue",
                 "commands": [
-                    "cd macos1/arfanhtml2"
+                    "cd macos1/arfanhtml2",
+                    "freehand"
+                ]
+            },
+            {
+                "name": "backend2",
+                "autoExecuteCommands": false,
+                "icon": "server",
+                "color": "terminal.ansiYellow",
+                "commands": [
+                    "cd cloudflare1/backend2",
+                    "freehand"
                 ]
             }
         ]
