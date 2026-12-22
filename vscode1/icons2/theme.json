@@ -3,7 +3,8 @@
   "folder": "folder",
   "rootFolder": "folder-root",
   "folderNames": {
-    "yamlbin1": "custom-folder",
+    "cloudflare1": "custom-cloudflare1",
+    "yamlbin1": "custom-yamlbin1",
     "-@types": "folder-typescript",
     "-DS_Store": "folder-macos",
     "-META-INF": "folder-config",
@@ -8716,7 +8717,8 @@
     }
   },
   "iconDefinitions": {
-    "custom-folder": { "iconPath": "./icons/custom1/custom-folder.svg" },
+    "custom-cloudflare1": { "iconPath": "./icons/custom1/custom-cloudflare1.svg" },
+    "custom-yamlbin1": { "iconPath": "./icons/custom1/custom-yamlbin1.svg" },
     "3d": { "iconPath": "./icons/files/3d.svg" },
     "abap": { "iconPath": "./icons/files/abap.svg" },
     "abc": { "iconPath": "./icons/files/abc.svg" },
