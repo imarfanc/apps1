@@ -20,7 +20,9 @@ import WebKit
     private var apps: [Entry] { current.flatMap { catalogs[$0.name] } ?? [] }
     private var active: String?
     private var activeLink: Int?
-    private var hidden = false
+    private var collapsed = false
+    private var contentOnly = false
+    private var sidebarHidden: Bool { collapsed || contentOnly }
     private var picking = false
     let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
     #if LIVE_TESTS
@@ -40,7 +42,7 @@ import WebKit
     private var note = "ArfanHtml2 serves these folders on this Mac while it’s open."
     private var request: Task<Void,Never>?
     private let width: CGFloat = 244
-    private var inset: CGFloat { hidden ? 0 : width }
+    private var inset: CGFloat { sidebarHidden ? 0 : width }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Keep the inspector separate by default, especially for the narrow sidebar.
@@ -102,7 +104,11 @@ import WebKit
         guard let root = window?.contentView, let sidebar else { return }
         let size = root.bounds.size
         sidebar.web.frame = NSRect(x:0,y:0,width:width,height:size.height)
-        sidebar.web.isHidden = hidden
+        sidebar.web.isHidden = sidebarHidden
+        button.isHidden = contentOnly
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(kind)?.isHidden = contentOnly
+        }
         empty.frame = NSRect(x:inset,y:size.height/2-12,width:size.width-inset,height:24)
         var center = NSPoint(x:92,y:size.height-18)
         if !window.styleMask.contains(.fullScreen), let zoom = window.standardWindowButton(.zoomButton) {
@@ -111,14 +117,22 @@ import WebKit
         }
         button.frame = NSRect(x:center.x-15,y:center.y-13,width:30,height:26)
         let fullScreen = window.styleMask.contains(.fullScreen)
-        grip.isHidden = !hidden || fullScreen
+        grip.isHidden = !collapsed || contentOnly || fullScreen
         button.wantsLayer = true
         button.layer?.zPosition = 11
         grip.frame = NSRect(x:button.frame.maxX, y:size.height-CornerGrip.size.height,
                             width:max(0,CornerGrip.size.width-button.frame.maxX), height:CornerGrip.size.height)
         page.resize(inset)
     }
-    @objc func toggle() { hidden.toggle(); layout() }
+    @objc func toggle() {
+        collapsed = !sidebarHidden
+        contentOnly = false
+        layout()
+    }
+    @objc func toggleContentOnly() {
+        contentOnly.toggle()
+        layout()
+    }
     @objc func showAbout() {
         showSettings()
         settings?.state?["showAbout"] = true
@@ -287,7 +301,7 @@ extension Application: NSMenuItemValidation {
     @objc func inspectSidebar() {
         guard devMode else { return }
         showMainWindow()
-        if hidden { toggle() }
+        if sidebarHidden { toggle() }
         inspect(sidebar.web)
     }
 

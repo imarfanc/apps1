@@ -59,6 +59,7 @@ extension Application {
         }
         let view = menu("View")
         view.addItem(withTitle:"Toggle Sidebar",action:#selector(toggle),keyEquivalent:"b").target = self
+        view.addItem(withTitle:"Toggle Content Only",action:#selector(toggleContentOnly),keyEquivalent:"s").target = self
         view.addItem(withTitle:"Refresh Catalog",action:#selector(refresh),keyEquivalent:"r").target = self
         let reload = view.addItem(withTitle:"Reload Page",action:#selector(reloadPage),keyEquivalent:"r")
         reload.target = self; reload.keyEquivalentModifierMask = [.command,.shift]

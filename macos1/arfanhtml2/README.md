@@ -19,7 +19,9 @@ The preview server uses Swift and Network.framework, not Python. The first launc
 
 The build script shows the app version, step count and elapsed time. The local counter in `build/count` increments once per successfully signed and verified build, including test builds. Reopening an installed copy does not increment it.
 
-Use ⌘B or click the sidebar button to toggle, or drag it to move the window. ⌘R refreshes the catalog. ⇧⌘R reloads the current page. ⌘1 brings back the main window. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
+Use ⌘B or click the sidebar button to toggle the sidebar, or drag the button to move the window. ⌘S hides the sidebar, its button and the window traffic lights so the page fills the window. Press ⌘S again to restore the previous layout.
+
+⌘R refreshes the catalog. ⇧⌘R reloads the current page. ⌘1 brings back the main window. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
 
 **Help → ArfanHtml2** shows the running version and opens the About tab. Enable **Settings → Developer → Dev Mode** to show the Dev menu and WebKit’s right-click **Inspect Element** action in the sidebar, Settings and the open app. Dev Mode is off by default and remembered across launches.
 

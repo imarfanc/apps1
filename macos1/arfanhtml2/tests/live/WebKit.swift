@@ -113,20 +113,42 @@ import AppKit
     }
     print("Reload after simulated load failure and WebContent termination verified")
     guard let parent = host.superview, let toggle = parent.subviews.compactMap({ $0 as? SidebarToggle }).first else { exit(1) }
+    guard let main = parent.window, let sidebar = testSidebar,
+          let grip = parent.subviews.first(where:{ $0 is CornerGrip }) else { exit(1) }
+    let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { main.standardWindowButton($0) }
+    let point = NSPoint(x:toggle.frame.midX,y:toggle.frame.midY)
+    let gap = NSPoint(x:toggle.frame.maxX + 18,y:point.y)
+    @MainActor func commandS() {
+        let key = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:.command,timestamp:ProcessInfo.processInfo.systemUptime,
+                                   windowNumber:main.windowNumber,context:nil,characters:"s",charactersIgnoringModifiers:"s",isARepeat:false,keyCode:1)!
+        guard NSApp.mainMenu?.performKeyEquivalent(with:key) == true else { print("Missing ⌘S shortcut"); exit(1) }
+        parent.layoutSubtreeIfNeeded()
+    }
+    @MainActor func checkContentOnly() {
+        commandS()
+        guard sidebar.isHidden, toggle.isHidden, grip.isHidden, lights.count == 3, lights.allSatisfy({ $0.isHidden }),
+              host.frame == parent.bounds, host.layer?.mask == nil,
+              [point,gap].allSatisfy({ parent.hitTest($0)?.isDescendant(of:view) == true }) else {
+            print("⌘S left controls or an unusable corner over the page"); exit(1)
+        }
+        commandS()
+        guard !toggle.isHidden, lights.allSatisfy({ !$0.isHidden }) else { print("⌘S did not restore controls"); exit(1) }
+    }
     let width = host.frame.width
+    checkContentOnly()
+    guard !sidebar.isHidden, host.frame.width == width else { print("⌘S did not restore the sidebar"); exit(1) }
     toggle.performClick(nil)
     parent.layoutSubtreeIfNeeded()
-    let point = NSPoint(x: toggle.frame.midX,y: toggle.frame.midY)
-    guard host.frame.width == parent.bounds.width, parent.hitTest(point) === toggle else {
+    checkContentOnly()
+    guard sidebar.isHidden, host.layer?.mask != nil, host.frame.width == parent.bounds.width, parent.hitTest(point) === toggle else {
         print("Toggle unreachable while collapsed"); exit(1)
     }
-    let gap = NSPoint(x:toggle.frame.maxX + 18, y:point.y)
     guard parent.hitTest(gap) is CornerGrip, !(parent.hitTest(NSPoint(x:170,y:point.y)) is CornerGrip) else {
         print("Collapsed grip unavailable"); exit(1)
     }
     toggle.performClick(nil)
     guard host.frame.width == width else { exit(1) }
-    print("Sidebar collapsed and restored with the page open")
+    print("⌘S hid all controls and restored both expanded and collapsed layouts")
     guard let port = listener?.port?.rawValue else { exit(1) }
     let script = """
     const local = await fetch('data/levels.js', {cache:'no-store'});

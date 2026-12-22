@@ -4,11 +4,14 @@ import WebKit
 // Keep the sidebar toggle reachable when collapsed.
 private final class PageHost: NSView {
     override var isFlipped: Bool { true }
-    private var needsCorner: Bool { frame.minX == 0 && window?.styleMask.contains(.fullScreen) != true }
+    private var needsCorner: Bool {
+        frame.minX == 0 && superview?.subviews.contains { $0 is CornerGrip && !$0.isHidden } == true
+    }
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        if frame.minX == 0, !needsCorner,
-           let toggle = superview?.subviews.first(where: { $0 is SidebarToggle }), toggle.frame.contains(point) { return nil }
+        if frame.minX == 0, window?.styleMask.contains(.fullScreen) == true,
+           let toggle = superview?.subviews.first(where: { $0 is SidebarToggle }),
+           !toggle.isHidden, toggle.frame.contains(point) { return nil }
         if needsCorner && local.x < CornerGrip.size.width && local.y < CornerGrip.size.height { return nil }
         return super.hitTest(point)
     }
