@@ -47,18 +47,16 @@ const actions = createRoot(document.getElementById('actions'));
 const libraries = createRoot(document.getElementById('libraries'));
 window.render = state => {
   document.getElementById('version').textContent = `Version ${state.version}`;
-  actions.render(h(Button, {id:'add', variant:'filled', icon:plus, disabled:state.busy || state.libraries.some(lib=>lib.launching),
+  actions.render(h(Button, {id:'add', variant:'filled', icon:plus, disabled:state.busy,
     onClick:() => send('add')}, 'Add Library…'));
   libraries.render(state.libraries.length ? state.libraries.map(lib =>
     h('section', {key:lib.name, className:'item', 'data-library':lib.name, role:'group', 'aria-label':lib.name},
       h('div', {className:'details'},
         h('strong', null, lib.name), h('span', {className:'port'}, `Port ${lib.port}`),
         h('span', {className:'server', 'data-state':lib.serverStatus},lib.serverStatus),
-        h('p', null, lib.folder)),
+        h('p', null, lib.folder), lib.error && h('p', {role:'alert'}, lib.error)),
       h('div', {className:'row-actions'},
-        h(Button, {size:'sm', disabled:state.busy, onClick:() => send(lib.launching ? 'cancelRun' : 'run',lib.name)},
-          lib.launching ? 'Stop waiting' : 'Run in Rex'),
-        h(Remove, {name:lib.name, busy:state.busy || lib.launching})))
-  ) : h('p', {className:'empty'}, 'No libraries yet. Add a library folder to list its apps in the sidebar.'));
+        h(Remove, {name:lib.name, busy:state.busy})))
+  ) : h('p', {className:'empty'}, 'Choose a library folder containing _meta/_library.yaml and APPS/.'));
   document.getElementById('note').textContent = state.note;
 };

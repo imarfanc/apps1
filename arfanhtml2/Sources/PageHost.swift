@@ -30,6 +30,8 @@ private final class PageHost: NSView {
     private var web: WKWebView?
     private var library: Library?
     private var entryURL: URL?
+    private var appPath = ""
+    var onAppLink: ((Library,String) -> Void)?
     private var rulesInstalled = false
     private let failure = NSStackView()
     private let message = NSTextField(wrappingLabelWithString:"")
@@ -53,7 +55,7 @@ private final class PageHost: NSView {
     private var port: UInt16 { library?.port ?? 0 }
     private func valid(_ url: URL?) -> Bool {
         guard let url, let library else { return false }
-        return library.allows(url)
+        return library.allows(url) && url.path(percentEncoded:true).hasPrefix(appPath)
     }
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
@@ -63,7 +65,12 @@ private final class PageHost: NSView {
             return
         }
         if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame, let url,
-           Library.canOpenExternally(url) { NSWorkspace.shared.open(url) }
+           let library, !action.shouldPerformDownload {
+            // A clicked link to a sibling opens in that app’s own store, never in this view.
+            if library.allows(url), let path = Library.relativePath(url.path(percentEncoded:true)) {
+                onAppLink?(library,path)
+            } else if Library.canOpenExternally(url) { NSWorkspace.shared.open(url) }
+        }
         decisionHandler(.cancel)
     }
     func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
@@ -105,7 +112,7 @@ private final class PageHost: NSView {
     private func failed(_ view: WKWebView, _ error: Error) {
         let reason = error as NSError
         if reason.domain == NSURLErrorDomain && reason.code == NSURLErrorCancelled { return }
-        showFailure(view, "Couldn’t load the page. Check the server on port \(port) and try again.")
+        showFailure(view, "Couldn’t load the page. Check the library folder and try again.")
     }
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         failed(view,error)
@@ -143,8 +150,10 @@ private final class PageHost: NSView {
         host.removeFromSuperview()
     }
     func open(_ url: URL, library: Library, id: String, in parent: NSView, inset: CGFloat) {
-        guard library.allows(url) else { return }
+        guard library.allows(url), let root = library.resolve(id),
+              url.path(percentEncoded:true).hasPrefix(root.path(percentEncoded:true) + "/") else { return }
         clear()
+        appPath = root.path(percentEncoded:true) + "/"
         self.library = library
         entryURL = url
         let page = self
@@ -153,7 +162,11 @@ private final class PageHost: NSView {
         parent.addSubview(page.host, positioned: .above, relativeTo: nil)
         resize(inset)
         let config = WKWebViewConfiguration()
+        #if LIVE_TESTS
+        config.websiteDataStore = .nonPersistent()
+        #else
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier:library.storeID(id))
+        #endif
         let web = WKWebView(frame:page.host.bounds, configuration:config)
         web.uiDelegate = page
         web.navigationDelegate = page; web.allowsBackForwardNavigationGestures = true
@@ -161,11 +174,13 @@ private final class PageHost: NSView {
         page.host.addSubview(web); page.web = web
         // Install the rules before the first navigation; never fall back to an unrestricted load.
         let authority = port == 80 ? "127[.]0[.]0[.]1" : "127[.]0[.]0[.]1:\(port)"
+        // An app may load its own data and library-wide assets, not a sibling’s private files.
+        let pathFilter = appPath.map { ".+*?^$()[]{}|".contains($0) ? "[\($0)]" : String($0) }.joined()
         let rules = """
         [
           {"trigger":{"url-filter":".*"},"action":{"type":"block"}},
-          {"trigger":{"url-filter":"^http://\(authority)/"},"action":{"type":"ignore-previous-rules"}},
-          {"trigger":{"url-filter":"^ws://\(authority)/"},"action":{"type":"ignore-previous-rules"}},
+          {"trigger":{"url-filter":"^http://\(authority)\(pathFilter)"},"action":{"type":"ignore-previous-rules"}},
+          {"trigger":{"url-filter":"^http://\(authority)\(Library.sharedMount)"},"action":{"type":"ignore-previous-rules"}},
           {"trigger":{"url-filter":"^data:"},"action":{"type":"ignore-previous-rules"}},
           {"trigger":{"url-filter":"^blob:http://\(authority)/"},"action":{"type":"ignore-previous-rules"}}
         ]

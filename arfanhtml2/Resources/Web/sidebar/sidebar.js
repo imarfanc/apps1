@@ -54,8 +54,13 @@ function Library({catalogs, active, activeLink = -1, libraries, library, status,
         h('span', null, link ? link.label : app.name))));
     }
     if (!Object.hasOwn(catalogs, name)) continue;
+    let group = "";
     for (const app of catalogs[name]) {
       if (query && ![app.name,app.about,app.group,app.url,...app.tags].join(' ').toLowerCase().includes(query)) continue;
+      if (!searching && app.group && group !== app.group) {
+        group = app.group;
+        rows.push(h('li', {key:`group:${group}`, className:'source',role:'heading','aria-level':2},group));
+      }
       count++;
       row(app);
       if (!searching && active === app.id) app.links.forEach((link,i) => row(app,link,i));
@@ -84,7 +89,7 @@ function Library({catalogs, active, activeLink = -1, libraries, library, status,
             h(Button, {key:name, size:'md', title:name,
               'aria-pressed':library === name, variant:library === name ? 'filled' : 'glass',
               onClick:() => { if (library !== name) send('switch',{id:name}); }},
-              h('span',null,name.replace(/^html-library(\d.*)$/, 'Library $1')))) :
+              h('span',null,name.replace(/^library(\d.*)$/, 'Library $1')))) :
           h(Select, {'aria-label':'Library',value:library, disabled:!library,style:{width:'100%'},
             items:libraries.map(({name}) => ({value:name,label:name})), onValueChange:id => send('switch',{id})}))),
       h(SidebarContent, {id:'apps'}, groups.length ? groups : h('p',{className:'empty'},empty)),

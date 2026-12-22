@@ -17,15 +17,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.5.1</string>
+	<string>0.6.1</string>
 	<key>CFBundleVersion</key>
-	<string>0.5.1</string>
+	<string>0.6.1</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.5</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>ArfanHtml2 checks the selected library’s launcher before starting it in Rex and reveals selected pages in Finder.</string>
-	<key>NSAppleEventsUsageDescription</key>
-	<string>ArfanHtml2 asks Rex to run your local HTML library server when you choose Run in Rex.</string>
+	<string>ArfanHtml2 reads the selected library’s metadata and serves its HTML apps on this Mac.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

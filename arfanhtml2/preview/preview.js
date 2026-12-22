@@ -2,20 +2,20 @@
 const $ = id => document.getElementById(id);
 const panel = document.querySelector('dialog');
 const catalog = {
-  'html-library1':['Cash drawer','Contrast','Daylight','Grammatical person','Kaleidoscope','Loom','Markdown page','Metronome','Morse','Night windows','Orbits','Recipe scaler','Stamps'],
-  'html-library2pr':['Notebook','Sketchbook']
+  'library1':['Grammatical person','Loom','Markdown page','Metronome','Morse','Night windows','Orbits','Recipe scaler','Stamps','Cash drawer','Contrast','Daylight','Kaleidoscope'],
+  'pr-library1':['Notebook','Sketchbook']
 };
-let libraries = Object.keys(catalog).map((name,i)=>({name,folder:`~/Documents/github1/${name}`,port:8123+i,serverStatus:"Running"}));
+let libraries = Object.keys(catalog).map((name,i)=>({name,folder:`~/Documents/GitHub/${i ? 'libraries1pr' : 'libraries1'}/${name}`,port:24385+i,serverStatus:"Running"}));
 // Strings match Application.swift so the preview reads like the app.
-const NOTE = 'Removing a library leaves its files and server untouched.';
+const NOTE = 'ArfanHtml2 serves these folders on this Mac while it’s open.';
 let searching = false;
 let library = libraries[0].name, active = 'Contrast', note = NOTE, serial = 0, theme = '';
 function render() {
   const catalogs = Object.fromEntries(libraries.map(({name}) => [name,
-    catalog[name].map(app => ({name:app,id:app,tags:[],links:[]}))]));
+    catalog[name].map(app => ({name:app,id:app,tags:[],links:[],group:['Cash drawer','Contrast','Daylight','Kaleidoscope'].includes(app)?'Tests':''}))]));
   $('sidebar').contentWindow.render?.({catalogs,searching,active,library,libraries,
     status:library ? `${catalogs[library].length} apps` : 'Open Settings to add a library'});
-  $('settings').contentWindow.render?.({libraries,version:'0.5.1',busy:false,note});
+  $('settings').contentWindow.render?.({libraries,version:'0.6.1',busy:false,note});
   document.querySelector('h1').textContent = active;
   document.querySelector('h1').hidden = $('sample').hidden = !active;
   $('sample').textContent = active === 'Contrast' ? 'Aa' : active.slice(0,1);
@@ -55,13 +55,10 @@ function action({action,id,enabled,library:source}) {
     case 'switch': switchTo(id); break;
     case 'search': searching = enabled; break;
     case 'open': library = source; searching = false; active = id; if (innerWidth <= 560) $('toggle').click(); break;
-    case 'run':
-      libraries.find(lib => lib.name === id).serverStatus = 'Running';
-      note = `Preview only: Rex would start ${id}.`; break;
     case 'remove': libraries = libraries.filter(l=>l.name!==id); note = `Removed ${id} from this list only.`; if (id===library) switchTo(libraries[0]?.name || ''); break;
     case 'add': {
       const name = `Sample ${++serial}`;
-      libraries.push({name,folder:`~/Documents/${name}`,port:8200+serial,serverStatus:"Stopped"});
+      libraries.push({name,folder:`~/Documents/${name}`,port:8200+serial,serverStatus:"Running"});
       catalog[name] = ['New page'];
       note = `Added ${name}`;
       if (!library) switchTo(name);

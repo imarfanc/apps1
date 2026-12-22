@@ -134,7 +134,7 @@ build_app() {
   fi
   cp build/AppIcon.icns "$c/Resources/"
   progress 'Sign and verify'
-  codesign --force --options runtime --entitlements Resources/$name.entitlements --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
+  codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
   codesign --verify --strict "$app"
 }
 

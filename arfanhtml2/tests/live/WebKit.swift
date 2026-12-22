@@ -2,11 +2,28 @@ import WebKit
 import AppKit
 
 @MainActor private var retriedPage = false
+@MainActor private weak var testSidebar: WKWebView?
 
 @MainActor func checkTestPage(view: WKWebView, host: NSView, validURL: Bool) {
     guard CommandLine.arguments.contains("--ui-test") else { return }
+    if checkingPrivate { privatePage = view; return }
     print("Loaded WebKit page at \(host.frame), parent: \(String(describing: host.superview?.bounds))")
     guard validURL, host.frame.height == host.superview?.bounds.height else { exit(1) }
+    if view.url?.path.hasSuffix("/md-page1/index.html") == true {
+        Task { @MainActor in
+            for _ in 0..<40 {
+                let rendered = "!!document.querySelector('#article h1') && document.styleSheets.length > 0"
+                if (try? await view.evaluateJavaScript(rendered) as? Bool) == true {
+                    print("Markdown page rendered with its stylesheet, scripts and fetched document")
+                    if let testSidebar { await checkPrivateLibrary(testSidebar) }
+                    exit(0)
+                }
+                try? await Task.sleep(for:.milliseconds(50))
+            }
+            print("Markdown document did not render"); exit(1)
+        }
+        return
+    }
     if !retriedPage {
         guard let page = view.navigationDelegate as? Page,
               let stack = host.subviews.compactMap({ $0 as? NSStackView }).first,
@@ -38,8 +55,10 @@ import AppKit
     print("Sidebar collapsed and restored with the page open")
     guard let port = listener?.port?.rawValue else { exit(1) }
     let script = """
-    const local = await fetch('/catalog.json', {cache:'no-store'});
-    if (!local.ok) return false;
+    const local = await fetch('data/levels.js', {cache:'no-store'});
+    if (!local.ok || typeof LEVELS === 'undefined' || !(await local.text()).includes('const LEVELS')) return false;
+    if ((await fetch('_app.yaml')).status !== 404) return false;
+    if ((await fetch('data/levels.js', {method:'POST'})).status !== 405) return false;
     try {
       await fetch(`http://127.0.0.1:${port}/probe`, {mode:'no-cors',cache:'no-store'});
       return false;
@@ -49,8 +68,8 @@ import AppKit
         guard case .success(let value) = result, value as? Bool == true else {
             print("Network policy failed: \(result)"); exit(1)
         }
-        print("Local catalog reachable, cross-port fetch blocked")
-        exit(0)
+        print("App scripts loaded, metadata, writes and cross-port fetch blocked")
+        testSidebar?.evaluateJavaScript("document.querySelector('[data-app=md-page1]').click()")
     }
 }
 
@@ -77,12 +96,17 @@ import AppKit
 
 @MainActor func testInterface(_ sidebar: WKWebView, settings: @escaping () -> WKWebView?) {
     guard CommandLine.arguments.contains("--ui-test") else { return }
+    testSidebar = sidebar
     Task { @MainActor in
         for _ in 0..<60 {
             try? await Task.sleep(for: .milliseconds(150))
             guard let count = try? await sidebar.evaluateJavaScript("document.querySelectorAll('.app').length") as? Int, count > 0 else {continue}
             let iconReady = "Array.from(document.querySelectorAll('.app')).find(b=>b.textContent==='Contrast')?.querySelector('img.app-icon')?.naturalWidth > 0"
             guard (try? await sidebar.evaluateJavaScript(iconReady) as? Bool) == true else { continue }
+            let grouped = "document.querySelector('#apps .source')?.textContent === 'Tests' && !!document.querySelector('[data-app=\"test1/contrast1\"]')"
+            guard (try? await sidebar.evaluateJavaScript(grouped) as? Bool) == true else {
+                print("Missing Tests group or grouped Contrast app"); exit(1)
+            }
             print("Sidebar rendered \(count) apps, including the Contrast catalog icon")
             for selector in ["#search-toggle", "#refresh", "#finder", "#settings"] { await checkIcon(sidebar, selector) }
             _ = try? await sidebar.evaluateJavaScript("document.getElementById('settings').click()")
@@ -171,6 +195,7 @@ import AppKit
                 web.window?.close()
                 _ = try? await sidebar.evaluateJavaScript("Array.from(document.querySelectorAll('.app')).find(b=>b.textContent==='Contrast').click()")
                 try? await Task.sleep(for: .seconds(6))
+                if checkingPrivate { return }
                 print("Page did not load"); exit(1)
             }
             print("No settings entries"); exit(1)
@@ -189,6 +214,6 @@ import Network
         listener = probe
         probe.newConnectionHandler = { _ in print("Unexpected cross-port connection"); exit(1) }
         probe.start(queue:.main)
-        DispatchQueue.main.asyncAfter(deadline:.now()+25) { print("UI test timed out"); exit(1) }
+        DispatchQueue.main.asyncAfter(deadline:.now()+90) { print("UI test timed out"); exit(1) }
     } catch { print(error); exit(1) }
 }

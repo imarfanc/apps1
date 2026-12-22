@@ -10,10 +10,10 @@ Swift and AppKit host three separate WKWebViews: the sidebar, Library Settings a
 - `./build.sh --zip-arm` creates only `ArfanHtml2-<version>-arm64.zip` for Apple silicon Macs.
 - `./build.sh --zip-x86` creates only `ArfanHtml2-<version>-x86_64.zip` for Intel Macs.
 - `./build.sh --release --run` enables Swift optimization.
-- `./build.sh --selftest` checks the URL policy, manifest, launcher and storage IDs offline.
-- `./build.sh --ui-test` checks the live library, three views, sidebar toggle and local network filter. Start html-library1 first; the test expects Contrast. Test code only goes into `build/tests/`.
+- `./build.sh --selftest` checks folder and manifest parsing, static file access, URL policy and storage IDs offline.
+- `./build.sh --ui-test` checks the embedded server, sidebar, Settings and network rules with Contrast and Markdown page in `library1`. If `pr-library1` is present alongside it, the test also switches libraries and opens the private apps in nonpersistent WebKit views. No separate server is needed. Test code only goes into `build/tests/`.
 
-On macOS 14.5 or later, unzip the archive matching your Mac and drag `ArfanHtml2.app` into Applications. Libraries and their servers are separate. The default build is ad hoc signed, not notarized, so macOS may block it on another Mac.
+On macOS 14.5 or later, unzip the archive matching your Mac and drag `ArfanHtml2.app` into Applications. Copy the library folder separately and add it in Settings. The default build is ad hoc signed, not notarized, so macOS may block it on another Mac.
 
 The preview server uses Swift and Network.framework, not Python. The first launch compiles `preview/serve.swift` into `build/preview-server`; subsequent launches reuse it until the source or launcher changes. Use `b` for Chrome, `a` for Ardia, `c` to copy the link, and `x` or Ctrl-C to stop. Run `PORT=8056 ./preview/preview.sh` to use another port.
 
@@ -21,15 +21,31 @@ The build script shows the app version, step count and elapsed time. The local c
 
 Use ⌘B or click the sidebar button to toggle, or drag it to move the window. ⌘R refreshes the catalog. ⇧⌘R reloads the current page. ⌘1 brings back the main window. ⌘, opens Settings, including Libraries and About. ⌘Q quits.
 
-The sidebar uses each app’s embedded SVG from `/catalog.json` and falls back to its initial if the icon is missing or invalid. No separate image requests are needed.
+## Folder libraries
 
-Click the magnifier to search all registered libraries with a reachable catalog. Results are grouped by library. Enter opens the first match, ↓ focuses the list and Escape closes search. ⌘R rechecks the servers while searching.
+On first use, ArfanHtml2 looks for `~/Documents/GitHub/libraries1/library1` and `~/Documents/GitHub/libraries1pr/pr-library1` if present. To add another library, choose **Settings → Libraries → Add Library…** and select the folder containing `_meta` and `APPS`, not `APPS` itself. Only paths are saved in `~/Library/Application Support/ArfanHtml2/folders-v2.json`. Previous library lists are not imported or overwritten.
+
+```text
+library1/
+  _meta/_library.yaml          # schema_version: 2, library.name
+  APPS/
+    loom1/                     # _app.yaml, index.html, svgs/favicon.svg
+    test1/
+      _meta/_group.yaml        # schema_version: 2, group.name
+      contrast1/               # _app.yaml, index.html, svgs/favicon.svg
+```
+
+The viewer reads the simple schema-2 YAML subset used by `libraries1`: `app.name`, `app.description`, inline `catalog.tags`, `appearance.favicon`, and `runtime` fields `runs` (frame), `entry_point` (default `index.html`) and optional `secondary_links` (label/path pairs). Assets and links use relative paths. Invalid apps are skipped. The sidebar shows each app’s SVG or its initial. ⌘R rescans the folders; no generated catalog is required.
+
+Each registered folder gets a read-only Swift HTTP server bound to `127.0.0.1` while the app runs. A stable port derived from the folder path preserves browser storage across launches. If that port is occupied, Settings reports the error instead of trusting a different server. Free the port and press ⌘R. Removing a library stops its server without deleting files. Quitting stops all servers.
+
+Shared scripts, styles, fonts and images live in `_shared/` beside `APPS/`. Reference `../../_shared/` from a direct app and `../../../_shared/` from a grouped app. YAML datasets are served only under the app’s `data/` folder. Hidden paths, symlinks, manifests and directory listings are excluded. Regular resources are limited to 32 MiB. Audio and video stream in chunks and support byte ranges for seeking.
+
+Each app has its own WebKit data store. WebKit can load assets from that app and `_shared/`, not sibling app data. A clicked link to another app’s entry page switches to its isolated viewer. Only add trusted folders: network and navigation rules are not an OS sandbox.
+
+Click the magnifier to search all registered libraries by name, description, group, path or tag. Results are grouped by library. Enter opens the first match, ↓ focuses the list and Escape closes search.
 
 Edit or replace the monochrome icons in `Resources/svgs/` using the same filenames and view boxes. Reload the preview or rebuild the native app to see changes. The UI uses each icon’s alpha as a mask so it follows the current theme.
-
-By default the app looks for html-library1 and html-library2pr under `~/Documents/github1`. It reads simple indented `library.name`, `server.port` and `server.preview` scalar fields from `_library.yaml`, not arbitrary YAML. Only folder paths are saved in `~/Library/Application Support/ArfanHtml2/libraries.json`. Existing library lists are copied on first launch after the rename. The internal bundle identifier stays unchanged to preserve WebKit storage. Removing an entry never removes files or stops a server.
-
-No server runtime is bundled. The app can use a running compatible server directly. Optional Run in Rex uses macOS AppleScript to ask the separately installed Rex app to run `uv run serve.py` or `./serve.sh` after confirmation. The shell script must be executable. Stop waiting cancels the startup check, not the Rex server. Those external libraries have their own requirements. Only use trusted libraries: navigation checks and WebKit content rules are not an OS sandbox.
 
 ## Updating the web bundle
 
