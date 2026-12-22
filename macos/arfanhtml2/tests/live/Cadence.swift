@@ -28,20 +28,27 @@ import WebKit
     reply({error:'Sign-in cancelled.'});
     if (text.value !== 'draft' || !document.body.innerText.includes('Sign-in cancelled.')) return 'cancel failed';
     const original = window.fetch;
+    const profile = { name:'Zoë Test', email:'zoe@example.com' };
+    const payload = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(profile))));
+    const token = 'test.' + payload.replaceAll('+','-').replaceAll('/','_').replaceAll('=','') + '.test';
+    const byId = id => document.getElementById(id);
     let auth = false;
     window.fetch = async (url, options) => {
-        auth = url === 'http://localhost:26351/tts' && options.headers.Authorization === 'Bearer fixture';
-        return new Response(JSON.stringify({recordings:[],configured:true}));
+        auth = url === 'http://localhost:26351/tts' && options.headers.Authorization === 'Bearer ' + token;
+        return new Response(JSON.stringify({recordings:[],configured:true,provider:'gemini',model:'mock-tts'}));
     };
-    reply({token:'fixture'});
+    reply({token});
     await new Promise(resolve => setTimeout(resolve,40));
     window.fetch = original;
     if (!link.hidden || !auth || text.value !== 'draft') return 'session failed';
-    document.getElementById('out').click();
+    if (byId('account').hidden || byId('name').textContent !== profile.name || byId('email').textContent !== profile.email) return 'profile missing';
+    if (byId('engine').hidden || byId('provider').textContent !== 'Google Gemini API' || byId('model').textContent !== 'mock-tts') return 'API missing';
+    byId('out').click();
+    if (!byId('account').hidden || byId('email').textContent || byId('name').textContent || !byId('engine').hidden) return 'stale user or API';
     if (link.hidden || text.value || localStorage.length || sessionStorage.length) return 'sign out failed';
     return 'ok';
     """
     let result = try? await view.callAsyncJavaScript(test,arguments:[:],in:nil,contentWorld:.page) as? String
     guard result == "ok" else { print("Cadence UI: \(result ?? "script failed")"); exit(1) }
-    print("Cadence isolated login, cancelled draft, authenticated request and sign-out verified")
+    print("Cadence profile, TTS API, cancelled draft, authenticated request and sign-out verified")
 }
