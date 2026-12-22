@@ -1,6 +1,6 @@
 # backend2 — build plan
 
-**Register a site once. Choose how people sign in, what they can save, and which APIs they can use.** A site can be a website, an HTML page or a Mac app. All of them use backend2 over HTTPS. **Online only, including development and testing.**
+**Register a site once. Choose how people sign in, what they can save, and which APIs they can use.** A site can be a website, an HTML page or a Mac app. All of them use backend2 over HTTPS. **Backend and admin online only. The six standalone test pages run locally.**
 
 Use four words in the admin panel and developer guide:
 
@@ -22,15 +22,15 @@ A user sees **Sign in → My work → Sign out**. A developer gets a public site
 | `/store` already has named collections, pagination and version checks. | Keep those. Don't make anyone provision a database to save a second kind of thing. |
 | `src/tts.ts`, `stt.ts` and `images.ts` each combine models, limits, generation and a private library. The three apps load model choices with history. | Give each API its own inputs and provider code. Share model discovery, limits and saved results. Changing a model shouldn't require changing the admin panel. |
 
-Keep one TypeScript Cloudflare Worker, a plain HTML/JS admin page, D1 for records, and private R2 for bytes. No local Worker, emulated storage, localhost server, file-based test pages or offline fallback. Editing code on a Mac is fine; the app, test sites and checks run online.
+Keep one TypeScript Cloudflare Worker, a plain HTML/JS admin page, D1 for records, and private R2 for bytes. No local Worker, emulated storage, local server or offline fallback. Open the standalone HTML clients directly on the Mac. Only their API requests go online.
 
 ## Fast online testing
 
-**Edit → `pnpm try images` → open the link → keep or discard.** These are commands to build, not scripts that exist yet.
+**Edit → `pnpm try images` → refresh the local page → keep or discard.** Never deploy the test sites. They live in a separate repository.
 
-- **Try:** deploy the changed code and assets to one reusable Cloudflare preview. Run the relevant checks over HTTPS against that deployed build and print pass/fail, build ID and a direct link to the selected test site. Keep the URLs and registered callbacks stable so the next edit only needs a refresh. A failed build leaves the previous preview available.
-- **Check all:** `pnpm try` without a site runs the full online suite and links to all six sites and the preview admin. Use disposable test accounts and fixtures. Run checks in a hosted runner, not a local Wrangler harness. Use small test budgets for live provider checks.
-- **Discard:** `pnpm discard` restores the last good preview code and assets, clears only disposable test data and rechecks the deployed version. If a test schema changed, rebuild the disposable preview database from the matching migrations. Never reset the working tree or touch live data. A developer can then drop the unwanted source changes separately.
+- **Try:** deploy the changed Worker and its admin assets to one reusable Cloudflare preview. The separate test sites call it over HTTPS. Run the relevant checks over HTTPS against that deployed build and print pass/fail, build ID and site ID. Keep the backend URL stable so the next edit only needs a refresh. A failed build leaves the previous preview available.
+- **Check all:** `pnpm try` without a site runs the full online suite and opens the protected preview admin in Ardia when configured. Use disposable test accounts and fixtures. Check the deployed Worker over HTTPS, not a local Wrangler harness. Use small test budgets for live provider checks.
+- **Discard:** `pnpm discard` restores the last good preview code and assets and rechecks the deployed version. This does not undo migrations or database writes. Never reset the working tree or touch live data. A developer can then drop the unwanted source changes separately.
 - **Keep:** `pnpm publish:verified` releases the exact build that passed the full suite, not whatever is now in the working tree. Record the previous live version for rollback. Use backward-compatible migrations: reverting code does not undo database writes or provider charges.
 
 Set up the preview once with its own D1, R2, test secrets and site registrations. It has no access to live storage. Both preview and live are online. The link selects the deployment; users never pick a server. Mark preview pages **TEST** so it's clear their data can be discarded.
@@ -58,7 +58,7 @@ Open the admin URL → sign in through Cloudflare Access → see the site list. 
 - Protect the **entire admin hostname** (HTML, assets and admin API) on both live and online preview, with separate Access applications. Don't expose admin routes on the public API, `workers.dev` or alternate preview URLs.
 - At setup, confirm the exact verified email belonging to `imarfanc` and allow only that address in Cloudflare Access. Deny everyone else by default. Keep the address out of Git. Never authorize by display name, typed username, email domain or team membership.
 - On every admin request, verify the signed Cloudflare Access assertion against the expected team issuer, application audience, expiry and owner email. Deny access if configuration or proof is missing. Require same-origin requests and CSRF protection for changes. Record actions without credentials or user content.
-- No site can grant admin rights. Hosted tests use disposable site accounts, never an admin bypass. Verify manually that `imarfanc` can open the panel and make changes; confirm signed-out visitors, another identity and ordinary site tokens cannot read the page or call the admin API.
+- No site can grant admin rights. The test apps use disposable site accounts, never an admin bypass. Verify manually that `imarfanc` can open the panel and make changes; confirm signed-out visitors, another identity and ordinary site tokens cannot read the page or call the admin API.
 
 ### What “Turn off” means
 
@@ -76,7 +76,7 @@ Confirm **“Turn off Prism? People won't be able to sign in or open saved work.
 
 ## 2. Sign-in: what backend2 exposes to a site
 
-A site needs **one Sign in button**, not a separate integration for every login method. The button opens the site's hosted sign-in page. Changing the choices on that page doesn't change the site's code.
+A hosted site needs **one Sign in button**, not a separate integration for every login method. The button opens the site's hosted sign-in page. Changing the choices on that page doesn't change the site's code.
 
 | What the site does | What backend2 returns |
 | --- | --- |
@@ -84,6 +84,8 @@ A site needs **one Sign in button**, not a separate integration for every login 
 | Exchange the code and PKCE verifier at `POST /session` | A backend2 session token and `expiresAt`. The site uses this token for collections, APIs and saved results. |
 | Call `GET /me` | The site ID, a stable user ID within this site, whether work is personal or shared, and the features available now. |
 | Call `POST /sign-out` | The current session ends. Other devices stay signed in. |
+
+For a standalone local HTML page, opt in to direct sign-in on the site. Send a key or password over HTTPS to `POST /sites/{siteId}/local-session` and receive the same session response. Keep the token only in memory. No bundled credentials, callbacks, file uploads to a web host or local server are required.
 
 For example, `GET /me` in Prism might return:
 
@@ -176,28 +178,28 @@ The Worker handles the common steps: verify session and permission → validate 
 
 ## 5. Build order and proof it works
 
-Start with the online preview and deploy/check/discard commands. Exercise each step through a hosted standalone site and HTTPS checks. Keep online backend1 running during development. Remove it only after steps 5–7 pass.
+Start with the online preview and deploy/check/discard commands. Exercise each step through a local standalone site and HTTPS checks. Keep online backend1 running during development. Remove it only after steps 5–7 pass.
 
 | Step | Build | Done when |
 | --- | --- | --- |
-| 1. One working site | Worker, numbered D1 migrations, owner-only Cloudflare Access, site list, shared key, sessions, collections, on/off. | Create Family from the panel, save two collections from the hosted `shared-list` site, turn it off, see `site_disabled` with the existing token, turn it on and sign in again. Both collections return. A second site can't read them. |
+| 1. One working site | Worker, numbered D1 migrations, owner-only Cloudflare Access, site list, shared key, sessions, collections, on/off. | Create Family from the panel, save two collections from the local `shared-list` site, turn it off, see `site_disabled` with the existing token, turn it on and sign in again. Both collections return. A second site can't read them. |
 | 2. Personal accounts | Hosted sign-in, session exchange, `/me`, sign-out and People controls. | Two users save the same record ID independently. Change sign-in choices without editing the site. Check the same account on web and Mac, rejected code reuse and revoked access. |
 | 3. First API | `ai-image-gen1`, model discovery, private results, R2 cleanup, quotas and a Prism-style demo. | Add the ratio option without changing the old client. Two simultaneous requests for the last slot make only one paid call. Pausing mid-run can't publish output. |
 | 4. Two more APIs | `ai-tts1` and `ai-stt1`; extract only the common code the three actually share. | Replay a WAV without spending twice, edit a transcript safely, verify no source audio persists and reject another user's file ID. |
-| 5. Verify standalone sites | Run all six hosted sites against the online preview. Rehearse discarding a failed change. Publish Connect examples and `/llms.txt`. | All checks below pass without backend1. Record the results for each site and deployed build. |
+| 5. Verify standalone sites | Run all six local sites against the online preview. Rehearse discarding a failed change. Publish Connect examples and `/llms.txt`. | All checks below pass without backend1. Record the results for each site and deployed build. |
 | 6. Move existing work | Rehearse export, import and rollback, then move each retained site and its data. | Every old client is migrated or explicitly retired. Nothing still depends on backend1. |
 | 7. Verify the cutover | Stop backend1 reversibly and repeat the checks. | New sites and migrated clients still work, data matches and backups have been restored successfully in isolation. |
 | 8. Remove backend1 and all old tests | Follow the cleanup list below. | Only backend2 and its new tests remain. Repeat the smoke tests after removal. |
 
 ### Standalone test sites — build alongside steps 1–4
 
-Create fresh sites in `backend2/test-sites/`, not copies inside the old tests group. Each folder has its own `index.html`, JS/CSS, sample inputs, an HTTPS link and a short checklist. Each opens independently without a parent page, backend1 code or old callback files. Give each its own stable HTTPS origin, site registration and only the permissions it needs. Keep test origins separate from admin. No bundled secrets or fallback to backend1.
+Keep the six clients in the separate `libraries1` repository, under `library1/APPS/backend2-tests/`. Each is a standalone site. No backend2 source, files, SDK imports, shared scripts or build steps are needed. The backend does not read or deploy that folder. Each folder has its own `index.html` with inline JS and CSS, manifest and icon. Each opens independently without a parent page, backend1 code or old callback files. Give each its own registration and only the permissions it needs. No bundled secrets or fallback to backend1.
 
 | New site | Try it as a user |
 | --- | --- |
 | `shared-list` | Enter a key or passphrase on two devices. Save tasks and settings separately, see shared edits, then rotate the secret. |
-| `private-notes` | Open the hosted page, create two password accounts and verify that notes stay separate. Try a conflicting edit in two tabs. |
-| `sign-in` | Open the same HTTPS link in a browser and the Mac viewer. Sign in to the same account on both, compare `/me`, then sign out on one and check that the other still works. |
+| `private-notes` | Open the local page, use two test accounts and verify that notes stay separate. Try a conflicting edit in two tabs. |
+| `sign-in` | Open the same HTML file in a browser and the Mac viewer. Sign in to the same account on both, compare `/me`, then sign out on one and check that the other still works. |
 | `speech` | Choose a model and voice, generate speech, replay, download and delete it. Check that reuse doesn't spend twice. |
 | `transcribe` | Record or select a clip, transcribe, edit, reload and delete. Verify only the transcript was saved. |
 | `images` | Switch models, check when aspect ratio appears, generate with and without it, reopen and delete an image. |
@@ -216,4 +218,4 @@ Rehearse on an isolated online copy, separate from the disposable preview. Pause
 
 1. Remove the old Backend1 tests group in `libraries1/library1/APPS/tests2` (`test`, `test2`, `test3-neocities`, `test5`, `cadence`, `spool`, `prism`, old guides and group metadata), its hosted test copies, launchers and obsolete callbacks. Keep the new standalone sites and any migrated work outside that group.
 2. Remove backend1's Worker, routes, old admin panel, test registrations and dedicated secrets. Remove its D1, KV and R2 resources only after verifying their IDs are exclusive to backend1 and the restore check passed. Don't delete shared domains, provider accounts or backend2 resources.
-3. Remove the old `~/Documents/github1/backend1` project, including its automated tests and local state. Remove stale references in active docs, scripts and menus. Verify old endpoints are retired and rerun the online backend2 suite and hosted standalone sites.
+3. Remove the old `~/Documents/github1/backend1` project, including its automated tests and local state. Remove stale references in active docs, scripts and menus. Verify old endpoints are retired and rerun the online backend2 suite and local standalone sites.

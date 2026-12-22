@@ -1,0 +1,25 @@
+Backend2 — import {connect} from the /client.js module on this HTTPS origin.
+Register your exact HTTPS return URL with the owner first. No secret in your code.
+const app = connect('your-site-id');
+const me = await app.me(); // call on page load, including after a redirect
+// Attach app.signIn and app.signOut to buttons. If me is null, sign in first.
+const {request} = app;
+await request('PUT','/collections/notes/first',{data:{title:'Hello'}});
+const row = await request('GET','/collections/notes/first');
+await request('PUT','/collections/notes/first',{data:{title:'Edited'},version:row.version});
+// GET /collections and /collections/notes?after=...; DELETE /collections/notes/first?version=2
+// A 409 means keep your edits, reload and reconcile before saving again.
+const info = await request('GET','/apis/ai-image-gen1');
+const result = await request('POST','/apis/ai-image-gen1',{model:info.defaultModel,prompt:'A red kite'});
+const blob = await request('GET',result.file);
+// GET /results?api=ai-image-gen1, GET or DELETE /results/{id}; use next as after.
+// Read each enabled /apis/{id} for its available models, options and limits.
+// ai-tts1: POST {model,text,voice,style} using supported options only.
+// ai-stt1: POST an audio/wav Blob (16 kHz mono PCM16, <=120s) with ?model=...
+// PUT /results/{id} with {version,text} to edit transcripts. Never send user IDs.
+// Native clients: open /sites/{siteId}/sign-in?redirect_uri=...&state=...&code_challenge=...
+// Use independent 32-byte random state and PKCE verifier (base64url, no padding); S256 challenge.
+// Verify returned state. POST /session JSON {code,verifier}. Keep token in Keychain.
+// Authorization: Bearer <token> on /me and features. POST /sign-out revokes it.
+// Errors: {error:{code,message}}. 401 sign_in_required; 403 site_disabled: show message, stop retries.
+// 403 api_disabled; 429 limit_reached includes retryAfter seconds. Never auto-retry a paid request.

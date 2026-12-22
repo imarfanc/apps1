@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Backend2</title>
+<style>body{margin:0;background:#edf1eb;color:#172b2c;font:16px/1.5 system-ui;display:grid;place-items:center;min-height:100dvh}main{width:min(80vw,380px);padding:32px;border-radius:22px;background:white;box-shadow:0 14px 48px #15272110}h1{margin:.35em 0}small{letter-spacing:.12em;color:#29675a;font-weight:700}input,button,select{display:block;border:1px solid #c7d6d2;border-radius:10px;font:inherit;padding:13px;width:100%;box-sizing:border-box;margin:10px 0}button{background:#12594b;color:white;cursor:pointer}button+button{background:#e6f4eb;color:#12594b}p{overflow-wrap:anywhere}#msg{color:#94331b}[hidden]{display:none}</style>
+<main><small>BACKEND2 / SIGN IN</small><h1></h1><p id="dest"></p><select aria-label="Sign in with"></select><form><input name="username" autocomplete="username"><input name="secret" type="password" autocomplete="current-password"><p id="note"></p><button>Continue</button><button value="create">Create account</button></form><p role="status" id="msg"></p></main>
+<script type="module">
+const config=/*SETTINGS*/, $=s=>document.querySelector(s), form=$('form'), method=$('select'), msg=$('#msg');
+const labels={shared:'Shared key or passphrase',password:'Username and password',email:'Email me a link',google:'Continue with Google'};
+$('h1').textContent=config.name; $('#dest').textContent='Return to '+config.host;
+for(const id of config.methods)method.add(new Option(labels[id],id));method.hidden=method.length===1;
+method.onchange=()=>{const m=method.value;form.username.hidden=!['email','password'].includes(m);form.username.placeholder=m==='email'?'Email':'Username';form.secret.hidden=!['shared','password'].includes(m);form.secret.placeholder=m==='shared'?'Key or passphrase':'Password (10+ characters)';form.secret.value='';$('button').textContent=['email','google'].includes(m)?labels[m]:'Continue';$('button+button').hidden=!(m==='password'&&config.signup);$('#note').textContent=m==='shared'?'Everyone with this sign-in can see and change the same work.':'';msg.textContent=''};method.onchange();
+form.onsubmit=async event=>{event.preventDefault();msg.textContent='Signing in…';try{
+ const m=method.value;let secret=form.secret.value;
+ if(m==='google'){
+  if(!window.Shoo)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://shoo.dev/shoo.js';script.dataset.shooScope='profile email';script.onload=resolve;script.onerror=()=>reject(Error('Google sign-in unavailable.'));document.head.append(script)});
+  secret=Shoo.getIdentity()?.token;if(!secret){Shoo.startSignIn();return}
+ }
+ const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:m,username:form.username.value,secret,create:event.submitter.value==='create'})});
+ const data=await res.json();if(data.redirect)location.replace(data.redirect);else msg.textContent=data.error?.message||data.message;
+}catch(err){msg.textContent=err.message}};
+</script></html>

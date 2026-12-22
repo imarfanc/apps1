@@ -1,0 +1,4 @@
+{
+  "compilerOptions":{"target":"ESNext", "module":"nodenext", "strict":true, "noEmit":true, "allowImportingTsExtensions":true, "skipLibCheck":true,"types":["@cloudflare/workers-types"]},
+  "include":["src"]
+}

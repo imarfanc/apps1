@@ -1,0 +1,36 @@
+// Import from your backend2 host. No provider SDK or site secret is needed.
+export function connect(siteId,callback=location.origin+location.pathname){
+  const host=new URL(import.meta.url).origin, store=`backend2:${host}:${siteId}:`;
+  const b64=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+  const random=()=>b64(crypto.getRandomValues(new Uint8Array(32)));
+  async function request(method,path,data){
+    if(!path.startsWith('/')||new URL(host+path).origin!==host)throw Error('Invalid request path.');
+    const headers={},token=sessionStorage.getItem(store+'token');
+    if(token&&path!=='/session')headers.Authorization='Bearer '+token;
+    if(data!==undefined&&!(data instanceof Blob)){headers['Content-Type']='application/json';data=JSON.stringify(data)}
+    const r=await fetch(host+path,{method,headers,body:data,redirect:'error',credentials:'omit'});
+    if(!r.ok){const err=(await r.json().catch(()=>null))?.error;if(r.status===401)sessionStorage.removeItem(store+'token');throw Object.assign(Error(err?.message||'Request failed.'),err,{status:r.status})}
+    return r.headers.get('content-type')?.includes('application/json')?r.json():r.blob();
+  }
+  return { request,
+    async signIn(){
+      const verifier=random(),state=random(),code_challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+      localStorage.setItem(store+'pending',JSON.stringify({verifier,state,expires:Date.now()+15*60000}));
+      location.assign(`${host}/sites/${encodeURIComponent(siteId)}/sign-in?`+new URLSearchParams({code_challenge,state,redirect_uri:callback}));
+    },
+    async me(){
+      const q=new URLSearchParams(location.search);
+      if(q.has('code')&&q.has('state')){
+        const pending=JSON.parse(localStorage.getItem(store+'pending')||'null');
+        history.replaceState(null,'',location.pathname);
+        if(!pending||q.get('state')!==pending.state||pending.expires<Date.now())throw Error('Start sign-in again in this browser.');
+        localStorage.removeItem(store+'pending');
+        const {token}=await request('POST','/session',{code:q.get('code'),verifier:pending.verifier});
+        sessionStorage.setItem(store+'token',token);
+      }
+      if(!sessionStorage.getItem(store+'token'))return null;
+      const user=await request('GET','/me');if(user.siteId!==siteId)throw Error('Wrong site.');return user;
+    },
+    async signOut(){try{await request('POST','/sign-out')}finally{sessionStorage.removeItem(store+'token')}}
+  };
+}

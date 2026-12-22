@@ -1,0 +1,4 @@
+# Packages allowed to run their own install step. Wrangler needs both.
+allowBuilds:
+  esbuild: true
+  workerd: true
