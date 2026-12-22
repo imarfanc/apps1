@@ -4,12 +4,15 @@ import CryptoKit
 
 // Fixed, separate OAuth audiences and API permissions. Library manifests cannot opt in.
 enum SpeechApp: String, Sendable, CaseIterable {
-    case cadence, spool
+    case cadence, spool, prism
     var id: String { "tests2/" + rawValue }
-    var port: UInt16 { self == .cadence ? 26355 : 26359 }
+    var port: UInt16 { switch self { case .cadence: 26355; case .spool: 26359; case .prism: 26360 } }
     var origin: String { "http://localhost:\(port)" }
-    var agent: String { self == .cadence ? "ArfanHtml2-Cadence/1" : "ArfanHtml2-Spool/1" }
-    var apiPattern: String { self == .cadence ? "tts([/?].*)?" : "stt" }
+    var agent: String { "ArfanHtml2-\(rawValue.capitalized)/1" }
+    var apiPattern: String {
+        let route = switch self { case .cadence: "tts"; case .spool: "stt"; case .prism: "images" }
+        return route + "([/?].*)?"
+    }
     static let callback = "/shoo/callback"
     static let scheme = "arfanhtml2-shoo"
     static func trusted(_ library: Library, id: String, entry: URL) -> Self? {

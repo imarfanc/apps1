@@ -17,7 +17,7 @@ func checkShoo(_ fixture: Library) throws {
 
 private func checkSpeechApp(_ app: SpeechApp, _ fixture: Library) throws {
     let flow = ShooRequest(app:app)
-    let origin = app == .cadence ? "http://localhost:26355" : "http://localhost:26359"
+    let origin = switch app { case .cadence: "http://localhost:26355"; case .spool: "http://localhost:26359"; case .prism: "http://localhost:26360" }
     let fields = URLComponents(url:flow.authorize,resolvingAgainstBaseURL:false)!.queryItems!
     func value(_ name: String) -> String? { fields.first { $0.name == name }?.value }
     precondition(flow.authorize.host == "shoo.dev" && flow.authorize.path == "/authorize")

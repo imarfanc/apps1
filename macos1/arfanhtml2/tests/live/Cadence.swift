@@ -56,6 +56,8 @@ import WebKit
     print("Cadence profile, TTS API, cancelled draft, authenticated request and sign-out verified")
     cadenceView = nil
     await checkSpool(sidebar)
+    cadenceView = nil
+    await checkPrism(sidebar)
 }
 
 @MainActor private func checkSpeechTheme(_ view: WKWebView) async {
@@ -95,12 +97,14 @@ import WebKit
     const original = window.fetch;
     let valid = false;
     window.fetch = async (url, options) => {
+        if (options.method === 'GET') return Response.json({transcripts:[],models:[{model:'@cf/openai/whisper-large-v3-turbo',configured:true,label:'Whisper'}]});
         const wav = new DataView(await options.body.arrayBuffer());
         valid = url === 'https://backend1.arfanc.com/stt' && options.headers.Authorization === 'Bearer fixture'
              && wav.getUint32(24,true) === 16000 && wav.getUint16(22,true) === 1 && wav.byteLength > 32000;
-        return new Response(JSON.stringify({text:'Example sentence',language:'en',model:'mock'}));
+        return new Response(JSON.stringify({id:'abc',created:new Date().toISOString(),version:1,text:'Example sentence',language:'en',model:'mock'}));
     };
     window.dispatchEvent(new CustomEvent('spool-login',{detail:{token:'fixture'}}));
+    for(let i=0; i<60 && el('submit').disabled; i++) await wait();
     el('submit').click();
     for(let i=0; i<60 && el('submit').disabled; i++) await wait();
     window.fetch = original;
@@ -118,10 +122,13 @@ import WebKit
 @MainActor private func checkReload(_ view: WKWebView, app: SpeechApp) async {
     guard let page = view.navigationDelegate as? Page else { exit(1) }
     let scripts = view.configuration.userContentController
-    if app == .cadence {
-        let mock = "window.fetch = async () => new Response(JSON.stringify({recordings:[],configured:true,provider:'gemini',model:'mock-tts'}));"
-        scripts.addUserScript(WKUserScript(source:mock,injectionTime:.atDocumentStart,forMainFrameOnly:true))
-    }
+    let mock = """
+    const realFetch = window.fetch;
+    window.fetch = async (url,opts) => String(url).startsWith('https://backend1.arfanc.com/')
+        ? Response.json({recordings:[],transcripts:[],images:[],models:[],configured:true,provider:'gemini',model:'mock-tts'})
+        : realFetch(url,opts);
+    """
+    scripts.addUserScript(WKUserScript(source:mock,injectionTime:.atDocumentStart,forMainFrameOnly:true))
     func reload(signedIn: Bool) async {
         cadenceView = nil
         page.reload()
@@ -171,4 +178,50 @@ import WebKit
         guard result == "ok" else { print("Spool recorder: \(result ?? "missing result")"); exit(1) }
         print("Spool permission guidance, WebKit recording, stop and local decode verified with a synthetic tone")
     } catch { print("Spool recorder test: \(error)"); exit(1) }
+}
+
+@MainActor private func checkPrism(_ sidebar: WKWebView) async {
+    _ = try? await sidebar.evaluateJavaScript("document.querySelector('[data-app=\"tests2/prism\"]').click()")
+    for _ in 0..<80 where cadenceView == nil { try? await Task.sleep(for:.milliseconds(50)) }
+    guard let view = cadenceView else { print("Prism did not load"); exit(1) }
+    await checkSpeechTheme(view)
+    if ProcessInfo.processInfo.environment["TEST_LIVE_SPEECH"] == "1" {
+        let probe = """
+        const status = path => fetch('https://backend1.arfanc.com/'+path).then(r=>r.status,()=>0);
+        return Promise.all(['images','images/fixture','images?after=test','imagesOther','tts','stt','admin'].map(status));
+        """
+        let codes = try? await view.callAsyncJavaScript(probe,arguments:[:],in:nil,contentWorld:.page) as? [Int]
+        guard codes == [401,401,401,0,0,0,0] else { print("Prism endpoint filter: \(codes ?? [])"); exit(1) }
+    }
+    (view.navigationDelegate as? Page)?.sessions.set(SpeechSession(token:"first",lifetime:60),for:.prism)
+    let test = """
+    const el = id => document.getElementById(id);
+    if (el('native').hidden || window.Shoo) return 'native link missing';
+    const original = window.fetch, img = await (await fetch('poster.jpg')).blob();
+    let images = [], posted = false;
+    window.fetch = async (url, opts) => {
+        if (!url.startsWith('https://backend1.arfanc.com/images') || opts.headers.Authorization !== 'Bearer fixture') throw Error();
+        if (opts.method === 'POST') {
+            const input = JSON.parse(opts.body);
+            posted = input.model === 'mock' && !!input.prompt;
+            images = [{...input, id:'sample', mime:'image/jpeg', size:img.size}];
+            return Response.json(images[0]);
+        }
+        if (url.endsWith('/sample')) return new Response(img);
+        return Response.json({images,models:[{model:'mock',configured:true,label:'Test'}]});
+    };
+    const wait = () => new Promise(r => setTimeout(r,40));
+    window.dispatchEvent(new CustomEvent('prism-login',{detail:{token:'fixture'}}));
+    for (let i=0;i<80 && el('fields').disabled;i++) await wait();
+    el('sample').click(); el('submit').click();
+    for (let i=0;i<80 && (el('fields').disabled || !el('preview').naturalWidth);i++) await wait();
+    if (!posted || !el('preview').src.startsWith('blob:') || !el('preview').naturalWidth || !el('list').children.length) return 'generate: '+el('status').textContent;
+    el('out').click(); window.fetch = original;
+    if (el('list').children.length || el('prompt').value || !el('gallery').hidden) return 'stale data';
+    return 'ok';
+    """
+    let result = try? await view.callAsyncJavaScript(test,arguments:[:],in:nil,contentWorld:.page) as? String
+    guard result == "ok" else { print("Prism UI: \(result ?? "script failed")"); exit(1) }
+    await checkReload(view, app:.prism)
+    print("Prism login, image request, private preview, gallery, sign-out and theme verified")
 }
