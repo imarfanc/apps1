@@ -17,11 +17,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.7.1</string>
+	<string>0.7.4</string>
 	<key>CFBundleVersion</key>
-	<string>0.7.1</string>
+	<string>0.7.4</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.5</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Spool records a short audio clip for you to review before transcribing.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>ArfanHtml2 reads the selected library’s metadata and serves its HTML apps on this Mac.</string>
 	<key>NSHighResolutionCapable</key>

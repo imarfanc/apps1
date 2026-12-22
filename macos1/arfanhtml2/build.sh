@@ -134,8 +134,12 @@ build_app() {
   fi
   cp build/AppIcon.icns "$c/Resources/"
   progress 'Sign and verify'
-  codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
+  codesign --force --options runtime --entitlements Resources/ArfanHtml2.entitlements --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
   codesign --verify --strict "$app"
+  if [[ $(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -extract 'com\.apple\.security\.device\.audio-input' raw -) != true ]]; then
+    echo "Missing microphone entitlement in signed app" >&2
+    exit 1
+  fi
 }
 
 if [[ $action == --zip* ]]; then

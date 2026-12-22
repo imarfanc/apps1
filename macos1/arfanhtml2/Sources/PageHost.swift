@@ -33,8 +33,9 @@ private final class PageHost: NSView {
     private var appPath = ""
     var onAppLink: ((Library,String) -> Void)?
     private var rulesInstalled = false
-    private var cadence = false
+    private var speechApp: SpeechApp?
     private var login: ShooLogin?
+    var sessions = SpeechSessions()
     private let failure = NSStackView()
     private let message = NSTextField(wrappingLabelWithString:"")
 
@@ -61,19 +62,28 @@ private final class PageHost: NSView {
     }
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
-        if cadence, let library, url == library.resolve(Cadence.id + "/native-google") {
+        // A sign-out or rejected token only clears the current trusted app's session.
+        if let speechApp, let library, url == library.resolve(speechApp.id + "/native-signout") {
+            if view === web, view.url == entryURL, action.sourceFrame.isMainFrame, action.targetFrame?.isMainFrame == true {
+                login?.cancel(); login = nil
+                sessions.set(nil, for:speechApp)
+            }
+            decisionHandler(.cancel)
+            return
+        }
+        if let speechApp, let library, url == library.resolve(speechApp.id + "/native-google") {
             decisionHandler(.cancel)
             guard view === web, view.url == entryURL, action.sourceFrame.isMainFrame,
                   action.targetFrame?.isMainFrame == true, action.navigationType == .linkActivated,
                   !action.shouldPerformDownload, let window = view.window, login == nil else { return }
             // A single clicked link, not a script message handler or an arbitrary URL opener.
-            let flow = ShooLogin(window:window)
+            let flow = ShooLogin(window:window,app:speechApp)
             login = flow
-            flow.start(library) { [weak self, weak view] token, error in
+            flow.start(library) { [weak self, weak view] identity, error in
                 guard let self, let view, self.web === view, view.url == self.entryURL else { return }
                 self.login = nil
-                view.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('cadence-login', {detail:{token,error}}))",
-                    arguments:["token":token ?? "", "error":error ?? ""],in:nil,in:.page,completionHandler:nil)
+                self.sessions.set(identity, for:speechApp)
+                self.deliverLogin(to:view, error:error)
             }
             return
         }
@@ -94,6 +104,16 @@ private final class PageHost: NSView {
     }
     func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         decisionHandler(valid(response.response.url) && response.canShowMIMEType ? .allow : .cancel)
+    }
+    // Only the trusted recorder's top-level page may ask the user for microphone access.
+    func webView(_ view: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        guard speechApp == .spool, type == .microphone, frame.isMainFrame, view === web,
+              view.url == entryURL, origin.host == "127.0.0.1", origin.port == Int(port) else {
+            decisionHandler(.deny); return
+        }
+        decisionHandler(.prompt)
     }
     func webView(_ view: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
         guard let window = view.window, window.attachedSheet == nil else { completionHandler(); return }
@@ -150,18 +170,28 @@ private final class PageHost: NSView {
         if valid(web.url), web.reload() != nil { return }
         web.load(URLRequest(url:entryURL))
     }
-    #if LIVE_TESTS
-    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        checkTestPage(view: view, host: host, validURL: valid(view.url))
+    private func deliverLogin(to view: WKWebView, error: String? = nil) {
+        guard view === web, let entryURL, view.url == entryURL, let speechApp else { return }
+        let token = sessions.token(for:speechApp)
+        guard token != nil || error != nil else { return }
+        view.callAsyncJavaScript("""
+            if (location.href === entry) window.dispatchEvent(new CustomEvent('\(speechApp.rawValue)-login', {detail:{token,error}}));
+            """, arguments:["entry":entryURL.absoluteString, "token":token ?? "", "error":error ?? ""],
+            in:nil,in:.page,completionHandler:nil)
     }
-    #endif
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+        deliverLogin(to:view)
+        #if LIVE_TESTS
+        checkTestPage(view: view, host: host, validURL: valid(view.url))
+        #endif
+    }
     func resize(_ inset: CGFloat) {
         guard let parent = host.superview else { return }
         host.frame = NSRect(x:inset, y:0, width:max(0,parent.bounds.width-inset), height:parent.bounds.height)
         host.needsLayout = true
     }
     func clear() {
-        login?.cancel(); login = nil; cadence = false
+        login?.cancel(); login = nil; speechApp = nil
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
         web?.stopLoading(); web?.removeFromSuperview(); web = nil
@@ -182,8 +212,8 @@ private final class PageHost: NSView {
         parent.addSubview(page.host, positioned: .above, relativeTo: nil)
         resize(inset)
         let config = WKWebViewConfiguration()
-        cadence = Cadence.allowed(library,id:id,entry:url)
-        if cadence { config.applicationNameForUserAgent = "ArfanHtml2-Cadence/1" }
+        speechApp = SpeechApp.trusted(library,id:id,entry:url)
+        if let speechApp { config.applicationNameForUserAgent = speechApp.agent + " ArfanHtml2-Session/1" }
         #if LIVE_TESTS
         config.websiteDataStore = .nonPersistent()
         #else
@@ -198,7 +228,7 @@ private final class PageHost: NSView {
         let authority = port == 80 ? "127[.]0[.]0[.]1" : "127[.]0[.]0[.]1:\(port)"
         // An app may load its own data and library-wide assets, not a sibling’s private files.
         let pathFilter = appPath.map { ".+*?^$()[]{}|".contains($0) ? "[\($0)]" : String($0) }.joined()
-        let speech = cadence ? #"{"trigger":{"url-filter":"^http://localhost:26351/tts([/?].*)?$","resource-type":["raw"]},"action":{"type":"ignore-previous-rules"}},"# : ""
+        let speech = speechApp.map { #"{"trigger":{"url-filter":"^https://backend1[.]arfanc[.]com/\#($0.apiPattern)$","resource-type":["raw"]},"action":{"type":"ignore-previous-rules"}},"# } ?? ""
         let rules = """
         [
           {"trigger":{"url-filter":".*"},"action":{"type":"block"}},

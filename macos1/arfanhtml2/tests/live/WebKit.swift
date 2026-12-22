@@ -108,6 +108,13 @@ import AppKit
             guard (try? await sidebar.evaluateJavaScript(grouped) as? Bool) == true else {
                 print("Missing Tests group or grouped Contrast app"); exit(1)
             }
+            if ProcessInfo.processInfo.environment["TEST_SPEECH_ONLY"] == "1" {
+                guard (try? await sidebar.evaluateJavaScript("!!document.querySelector('[data-app=\"tests2/cadence\"]')") as? Bool) == true else {
+                    print("Speech catalog not found"); exit(1)
+                }
+                await checkCadence(sidebar)
+                exit(0)
+            }
             print("Sidebar rendered \(count) apps, including the Contrast catalog icon")
             for selector in ["#search-toggle", "#refresh", "#finder", "#settings"] { await checkIcon(sidebar, selector) }
             _ = try? await sidebar.evaluateJavaScript("document.getElementById('settings').click()")
