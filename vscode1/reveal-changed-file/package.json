@@ -1,0 +1,237 @@
+{
+  "name": "reveal-changed-file",
+  "displayName": "Reveal Changed File",
+  "description": "Adds an icon on each changed file and folder in Source Control that shows it in the Explorer sidebar.",
+  "version": "0.3.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "Reveal Changed File",
+      "properties": {
+        "revealChangedFile.icon": {
+          "type": "string",
+          "default": "files",
+          "order": 1,
+          "enum": [
+            "files",
+            "folder-opened",
+            "list-tree",
+            "target",
+            "location",
+            "eye"
+          ],
+          "enumDescriptions": [
+            "Two overlapping pages, like the Explorer's own icon (default)",
+            "An open folder",
+            "A small tree, like the Explorer's file tree",
+            "A target",
+            "A map pin",
+            "An eye"
+          ],
+          "description": "Which picture the Reveal in Explorer icon uses on Source Control rows."
+        },
+        "revealChangedFile.showOnFolders": {
+          "type": "boolean",
+          "default": true,
+          "order": 2,
+          "description": "Also show the icon on folder rows when Source Control is in tree view."
+        },
+        "revealChangedFile.hideOpenFileIcon": {
+          "type": "boolean",
+          "default": false,
+          "order": 3,
+          "markdownDescription": "Hide Git's own **Open File** icon on changed files. This flips Cursor's `#git.showInlineOpenFileAction#` setting for you, so either one works."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "revealChangedFile.revealInExplorer",
+        "title": "Reveal in Explorer",
+        "icon": "$(files)"
+      },
+      {
+        "command": "revealChangedFile.revealInExplorer.folder-opened",
+        "title": "Reveal in Explorer",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "revealChangedFile.revealInExplorer.list-tree",
+        "title": "Reveal in Explorer",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "revealChangedFile.revealInExplorer.target",
+        "title": "Reveal in Explorer",
+        "icon": "$(target)"
+      },
+      {
+        "command": "revealChangedFile.revealInExplorer.location",
+        "title": "Reveal in Explorer",
+        "icon": "$(location)"
+      },
+      {
+        "command": "revealChangedFile.revealInExplorer.eye",
+        "title": "Reveal in Explorer",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "revealChangedFile.revealFolderInExplorer",
+        "title": "Reveal Folder in Explorer",
+        "icon": "$(files)"
+      },
+      {
+        "command": "revealChangedFile.revealFolderInExplorer.folder-opened",
+        "title": "Reveal Folder in Explorer",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "revealChangedFile.revealFolderInExplorer.list-tree",
+        "title": "Reveal Folder in Explorer",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "revealChangedFile.revealFolderInExplorer.target",
+        "title": "Reveal Folder in Explorer",
+        "icon": "$(target)"
+      },
+      {
+        "command": "revealChangedFile.revealFolderInExplorer.location",
+        "title": "Reveal Folder in Explorer",
+        "icon": "$(location)"
+      },
+      {
+        "command": "revealChangedFile.revealFolderInExplorer.eye",
+        "title": "Reveal Folder in Explorer",
+        "icon": "$(eye)"
+      }
+    ],
+    "menus": {
+      "scm/resourceState/context": [
+        {
+          "command": "revealChangedFile.revealInExplorer",
+          "when": "scmProvider == git && config.revealChangedFile.icon != 'folder-opened' && config.revealChangedFile.icon != 'list-tree' && config.revealChangedFile.icon != 'target' && config.revealChangedFile.icon != 'location' && config.revealChangedFile.icon != 'eye'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.folder-opened",
+          "when": "scmProvider == git && config.revealChangedFile.icon == 'folder-opened'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.list-tree",
+          "when": "scmProvider == git && config.revealChangedFile.icon == 'list-tree'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.target",
+          "when": "scmProvider == git && config.revealChangedFile.icon == 'target'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.location",
+          "when": "scmProvider == git && config.revealChangedFile.icon == 'location'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.eye",
+          "when": "scmProvider == git && config.revealChangedFile.icon == 'eye'",
+          "group": "inline@-1"
+        }
+      ],
+      "scm/resourceFolder/context": [
+        {
+          "command": "revealChangedFile.revealFolderInExplorer",
+          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon != 'folder-opened' && config.revealChangedFile.icon != 'list-tree' && config.revealChangedFile.icon != 'target' && config.revealChangedFile.icon != 'location' && config.revealChangedFile.icon != 'eye'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.folder-opened",
+          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'folder-opened'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.list-tree",
+          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'list-tree'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.target",
+          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'target'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.location",
+          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'location'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.eye",
+          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'eye'",
+          "group": "inline@-1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "revealChangedFile.revealInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.folder-opened",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.list-tree",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.target",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.location",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.eye",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.folder-opened",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.list-tree",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.target",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.location",
+          "when": "false"
+        },
+        {
+          "command": "revealChangedFile.revealFolderInExplorer.eye",
+          "when": "false"
+        }
+      ]
+    }
+  }
+}
