@@ -7,6 +7,8 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 const session = 'yamlbin-key';
 let bins = [];
 let scopes = [];
+let names = new Map();
+const scopeLabel = id => names.get(id) ?? id ?? 'Owner only';
 let timer;
 
 async function request(key, app) {
@@ -46,7 +48,7 @@ function renderBins() {
     open.href = name.href;
     open.className = 'row';
     open.append('Open', createElement(ArrowRight));
-    row('bins-table', label, bin.scope ?? 'Owner only', `v${bin.version}`,
+    row('bins-table', label, scopeLabel(bin.scope), `v${bin.version}`,
       `${bin.bytes.toLocaleString()} B`, date.format(new Date(bin.updatedAt)), open);
   }
 }
@@ -55,10 +57,14 @@ function renderKeys(apps) {
   $('key-count').textContent = apps.length;
   $('empty-keys').hidden = !!apps.length;
   $('keys-table').replaceChildren();
-  for (const { name, suffix } of apps) {
+  for (const { id, name, url, suffix } of apps) {
     const label = document.createElement('strong');
     label.className = 'row';
     label.append(createElement(KeyRound), name);
+    const link = document.createElement('a');
+    link.href = link.textContent = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
     const masked = document.createElement('code');
     masked.textContent = `••••••••${suffix}`;
     const button = document.createElement('button');
@@ -67,7 +73,7 @@ function renderKeys(apps) {
     button.onclick = async () => {
       button.disabled = true;
       try {
-        const { key } = await request(sessionStorage.getItem(session), name);
+        const { key } = await request(sessionStorage.getItem(session), id);
         if (document.hidden || !button.isConnected) return;
         $('key-title').textContent = `${name} app key`;
         $('value').textContent = key;
@@ -79,7 +85,7 @@ function renderKeys(apps) {
         setTimeout(() => $('notice').hidden = true, 3500);
       } finally { button.disabled = false; }
     };
-    row('keys-table', label, masked, bins.filter(bin => bin.scope === name).length, button);
+    row('keys-table', label, link, masked, bins.filter(bin => bin.scope === id).length, button);
   }
 }
 
@@ -89,8 +95,9 @@ async function connect(key) {
     const data = await request(key);
     sessionStorage.setItem(session, key);
     bins = data.bins;
-    scopes = [...new Set([...data.apps.map(app => app.name), ...bins.map(bin => bin.scope)])];
-    $('filter').replaceChildren(new Option('All apps'), ...scopes.map(scope => new Option(scope ?? 'Owner only')));
+    names = new Map(data.apps.map(app => [app.id, app.name]));
+    scopes = [...new Set([...names.keys(), ...bins.map(bin => bin.scope)])];
+    $('filter').replaceChildren(new Option('All apps'), ...scopes.map(scope => new Option(scopeLabel(scope))));
     renderBins();
     renderKeys(data.apps);
     $('signin').hidden = true;

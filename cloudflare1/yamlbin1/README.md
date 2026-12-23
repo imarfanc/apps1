@@ -25,25 +25,25 @@ Click **Connect** and paste the value from `.dev.vars`. Local bins are separate 
    ```json
    {
      "YAMLBIN_KEY": "<owner key>",
-     "YAMLBIN_APPS": "{\"test1\":\"<first app key>\",\"test2\":\"<second app key>\"}"
+     "YAMLBIN_APPS": "{\"todos\":{\"name\":\"My todos\",\"url\":\"https://example.com/todos/\",\"key\":\"<app key>\"}}"
    }
    ```
 
 3. Run `pnpm exec wrangler deploy --secrets-file .secrets.json`. Subsequent code-only deploys use `pnpm run deploy`. Keep this file outside the asset directory; never commit it. Without the owner secret, the API fails closed.
 
-The owner sees and edits all bins. Each app key can create, list, read, update and delete **only bins created for that app**. Create a bin using the key that will access it, not the owner key. To rotate a key, keep its app name and change the value. To revoke an app, remove its entry and redeploy the secret map (use the string `"{}"` for none). The dashboard remembers the connected key in tab session storage; **Disconnect** removes it.
+The owner sees and edits all bins. Each app key can create, list, read, update and delete **only bins created for that app**. Create a bin using the key that will access it, not the owner key. Each entry has a stable scope ID (e.g. `todos`), a display name, a URL and a distinct key. Keep the ID when changing the name, URL or key to preserve access to the same bins. Old key-only entries are ignored. To revoke an app, remove its entry and redeploy the secret map (use the string `"{}"` for none). The dashboard remembers the connected key in tab session storage; **Disconnect** removes it.
 
 ## Owner console (`/admin`)
 
-Open `/admin` and enter `YAMLBIN_KEY`, or click **Admin** from an owner-connected dashboard. The sign-in form is public, but the Worker checks the owner key on every admin request. An app key cannot list other apps, view the overview or reveal keys.
+Go directly to `/admin` and enter `YAMLBIN_KEY`. There is no navigation link to this page. The sign-in form is public, but the Worker checks the owner key on every admin request. An app key cannot list other apps, view the overview or reveal keys.
 
 - **All bins** shows the app, ID, size, version and last update. Filter by app or open a bin in the editor. Bins created with the owner key are marked **Owner only**.
-- **App keys** lists the configured apps, masked keys and bin counts. **Reveal** fetches just the chosen app key. The dialog hides it after 30 seconds or when you switch tabs. The owner key is never returned.
+- **App keys** lists the registered names and URLs, masked keys and bin counts. **Reveal** fetches just the chosen app key. The dialog hides it after 30 seconds or when you switch tabs. The owner key is never returned.
 - **Disconnect** clears the current tab’s session. Use separate tabs if you want to work as an app and the owner at the same time.
 
 ## HTTP contract
 
-Send `X-Access-Key: <key>` or `Authorization: Bearer <key>` on every request. `X-Master-Key` is accepted for compatibility. No cookies or URL keys. CORS supports browser clients. All bins are private; JSONBin privacy and version-history flags are not needed.
+Only `X-Access-Key: <key>` is needed to authenticate. YAMLBin looks up the registered app and its scope from the key. The app name and URL are owner-managed metadata, not request headers. Send neither the key nor any credentials in a URL. Browser clients can use CORS.
 
 | Request | Result |
 | --- | --- |

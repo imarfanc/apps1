@@ -6,7 +6,12 @@ let worker;
 before(async () => {
   worker = await unstable_dev('src/index.ts', {
     config: 'wrangler.jsonc', persist: false, local: true, logLevel: 'error',
-    vars: { YAMLBIN_KEY: 'owner', YAMLBIN_APPS: '{"demo":"demo-key","other":"other-key"}' },
+    vars: { YAMLBIN_KEY: 'owner', YAMLBIN_APPS: JSON.stringify({
+      demo: { key: 'demo-key', name: 'Demo', url: 'https://example.com/demo/' },
+      other: { key: 'other-key', name: 'Other', url: 'https://example.com/other/' },
+      legacy: 'legacy-key',
+      invalid: { key: 'invalid-key', name: 'Invalid', url: 'javascript:alert(1)' },
+    }) },
     experimental: { disableExperimentalWarning: true, watch: false },
   });
 });
@@ -16,12 +21,16 @@ const send = (method, path, body, headers = {}) => worker.fetch('/b' + path, {
 });
 
 test('dashboard and preflight are public, bins are not', async () => {
-  assert.match(await (await worker.fetch('/')).text(), /YAMLBin/);
+  const page = await (await worker.fetch('/')).text();
+  assert.match(page, /YAMLBin/);
+  assert.doesNotMatch(page, /href="\/admin|id="app-name"|id="app-url"/);
   assert.equal((await worker.fetch('/b')).status, 401);
   assert.equal((await send('GET', '', undefined, { 'X-Access-Key': 'wrong' })).status, 401);
   const preflight = await worker.fetch('/b/id', { method: 'OPTIONS' });
   assert.equal(preflight.status, 204);
-  assert.match(preflight.headers.get('Access-Control-Allow-Headers'), /If-Match/);
+  for (const name of ['If-Match', 'X-Access-Key']) {
+    assert.ok(preflight.headers.get('Access-Control-Allow-Headers').includes(name));
+  }
 });
 
 test('private YAML, JSONBin interop, scoped access and atomic updates', async () => {
@@ -89,7 +98,8 @@ test('admin overview lists scopes without exposing documents or keys; reveal ret
     assert.match(res.headers.get('Cache-Control'), /no-store/);
     const overview = await res.json();
     assert.doesNotMatch(JSON.stringify(overview), /demo-key|other-key|private-example|owner/);
-    assert.deepEqual(overview.apps.map(app => app.name), ['demo', 'other']);
+    assert.deepEqual(overview.apps.map(app => app.name), ['Demo', 'Other']);
+    assert.equal(overview.apps[0].url, 'https://example.com/demo/');
     assert.deepEqual(overview.bins, [{ ...metadata, scope: 'demo', bytes: 22 }]);
     const reveal = app => worker.fetch('/admin/key', { method: 'POST', headers, body: JSON.stringify({ app }) });
     assert.equal((await reveal('unknown')).status, 404);
@@ -97,7 +107,22 @@ test('admin overview lists scopes without exposing documents or keys; reveal ret
     const key = await reveal('demo');
     assert.match(key.headers.get('Cache-Control'), /no-store/);
     assert.deepEqual(await key.json(), { key: 'demo-key' });
-    assert.equal((await send('GET', '')).headers.get('X-YAMLBin-Role'), 'app');
-    assert.equal((await send('GET', '', undefined, headers)).headers.get('X-YAMLBin-Role'), 'owner');
   } finally { await send('DELETE', '/' + metadata.id); }
+});
+
+test('the key alone selects the app; client-supplied metadata cannot change scope', async () => {
+  const headers = { 'X-Access-Key': 'demo-key' };
+  const created = await worker.fetch('/b', { method: 'POST', headers, body: 'todos: []' });
+  assert.equal(created.status, 201);
+  const { metadata } = await created.json();
+  try {
+    const spoof = { 'X-App-Name': 'Other', 'X-App-URL': 'https://example.com/other/' };
+    assert.deepEqual((await (await send('GET', '', undefined, spoof)).json()).bins, [metadata]);
+    assert.equal((await worker.fetch('/b', { headers: spoof })).status, 401);
+    for (const key of ['legacy-key', 'invalid-key']) {
+      assert.equal((await send('GET', '', undefined, { 'X-Access-Key': key })).status, 401);
+    }
+  } finally {
+    await worker.fetch('/b/' + metadata.id, { method: 'DELETE', headers });
+  }
 });

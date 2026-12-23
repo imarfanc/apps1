@@ -20,7 +20,9 @@
 
 | Term | Meaning |
 | --- | --- |
-| **App key** | A key that grants access only to one app’s bins, never the admin page. For example, `test2` can use its users and todos bins but cannot read `test1`’s list. |
+| **App name** | The registered display name, such as `YAMLBin todo`. The owner sets it once, not on each request. |
+| **App URL** | The registered page address, including its path. It is shown in the owner console, not required to connect. |
+| **App key** | Send this in `X-Access-Key` to access one app’s bins, never the admin page. For example, `test2` can use its users and todos bins but cannot read `test1`’s list. |
 | **Playground** | The examples you see before connecting. Edits stay in the browser tab and disappear on refresh. |
 | **Worker** | The Cloudflare app that serves the dashboard and handles API requests. |
 | **Durable Object** | The part of YAMLBin that stores saved bins in SQLite on Cloudflare. |

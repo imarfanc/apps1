@@ -49,7 +49,6 @@ export function client(key) {
   return {
     async list() {
       const res = await request('');
-      this.owner = res.headers.get('X-YAMLBin-Role') === 'owner';
       return (await res.json()).bins;
     },
     async read(id) {

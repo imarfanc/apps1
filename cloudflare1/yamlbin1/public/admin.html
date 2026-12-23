@@ -15,7 +15,6 @@
     <nav class="row">
       <a href="/"><i data-lucide="layers"></i>Bins</a>
       <a href="/#api"><i data-lucide="book-open"></i>API reference</a>
-      <a href="/admin" class="active" aria-current="page"><i data-lucide="shield-check"></i>Admin</a>
     </nav>
     <button id="disconnect" hidden><i data-lucide="log-out"></i>Disconnect</button>
   </div></header>
@@ -47,7 +46,7 @@
       <section class="card">
         <div class="toolbar row"><h2 class="row">App keys <span id="key-count"></span></h2><span class="row quiet"><i data-lucide="lock-keyhole"></i>Scoped to one app</span></div>
         <div class="scroll"><table>
-          <thead><tr><th>App</th><th>Key</th><th>Bins</th><th><span class="visually-hidden">Key actions</span></th></tr></thead>
+          <thead><tr><th>App name</th><th>App URL</th><th>Key</th><th>Bins</th><th><span class="visually-hidden">Key actions</span></th></tr></thead>
           <tbody id="keys-table"></tbody>
         </table></div>
         <p id="empty-keys" hidden>No app keys configured.</p>

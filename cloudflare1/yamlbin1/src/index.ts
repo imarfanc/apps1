@@ -11,25 +11,37 @@ interface Env {
 const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-Match, X-Access-Key, X-Master-Key, X-Bin-Name, X-Bin-Private, X-Bin-Versioning',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-Match, X-Access-Key, X-Master-Key, X-App-Name, X-App-URL, X-Bin-Name, X-Bin-Private, X-Bin-Versioning',
   'Access-Control-Expose-Headers': 'ETag, X-Bin-Name, Location',
   'Cache-Control': 'no-store, no-transform',
   'X-Content-Type-Options': 'nosniff',
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
 };
 
-function appKeys(env: Env) {
-  const apps = new Map<string, string>();
-  for (const [name, value] of Object.entries(JSON.parse(env.YAMLBIN_APPS || '{}'))) {
-    if (typeof value === 'string' && value && value !== env.YAMLBIN_KEY) apps.set(name, value);
+type App = { id: string; name: string; url: string; key: string };
+
+// A stable scope ID keeps bins attached when the app moves or changes its display name.
+function registeredApps(env: Env): App[] {
+  const apps: App[] = [];
+  for (const [id, value] of Object.entries(JSON.parse(env.YAMLBIN_APPS || '{}'))) {
+    if (!id || !value || typeof value !== 'object') continue;
+    const { name, url, key } = value as Partial<App>;
+    if (!key || typeof key !== 'string' || key === env.YAMLBIN_KEY) continue;
+    if (!name || typeof name !== 'string' || name !== name.trim() || !/^[ -~]{1,100}$/.test(name)) continue;
+    if (typeof url !== 'string' || !URL.canParse(url)) continue;
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password ||
+        parsed.search || parsed.hash || parsed.href !== url) continue;
+    apps.push({ id, name, url, key });
   }
   return apps;
 }
 
-// null = owner, string = this app only, undefined = unauthorized.
+// null = owner, App = scoped access, undefined = unauthorized.
 function authenticate(request: Request, env: Env) {
-  const supplied = request.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1]
-    ?? request.headers.get('X-Access-Key') ?? request.headers.get('X-Master-Key') ?? '';
+  const supplied = request.headers.get('X-Access-Key')
+    ?? request.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1]
+    ?? request.headers.get('X-Master-Key') ?? '';
   const encoder = new TextEncoder();
   const a = encoder.encode(supplied);
   function matches(key: unknown) {
@@ -38,9 +50,7 @@ function authenticate(request: Request, env: Env) {
     return a.length === b.length && crypto.subtle.timingSafeEqual(a, b);
   }
   if (matches(env.YAMLBIN_KEY)) return null;
-  for (const [app, key] of appKeys(env)) {
-    if (matches(key)) return app;
-  }
+  return registeredApps(env).find(app => matches(app.key));
 }
 
 function error(status: number, message: string) {
@@ -59,15 +69,16 @@ async function admin(request: Request, env: Env, path: string) {
   if (!env.YAMLBIN_KEY || scope !== null) {
     return reply({ message: 'An owner key is required.' }, scope === undefined ? 401 : 403);
   }
-  const keys = appKeys(env);
+  const apps = registeredApps(env);
   if (path === '/admin/overview' && request.method === 'GET') {
     const bins = await env.BINS.getByName('workspace').overview();
-    const apps = Array.from(keys, ([name, key]) => ({ name, suffix: key.length >= 12 ? key.slice(-4) : '' }));
-    return reply({ bins, apps });
+    return reply({ bins, apps: apps.map(({ id, name, url, key }) => ({
+      id, name, url, suffix: key.length >= 12 ? key.slice(-4) : '',
+    })) });
   }
   if (path === '/admin/key' && request.method === 'POST') {
     const body = await request.json<{ app?: string }>().catch(() => null);
-    const key = typeof body?.app === 'string' && keys.get(body.app);
+    const key = apps.find(app => app.id === body?.app)?.key;
     return key ? reply({ key }) : reply({ message: 'App not found.' }, 404);
   }
   return reply({ message: 'Method not allowed.' }, 405);
@@ -82,14 +93,13 @@ async function api(request: Request, env: Env) {
   const { method } = request;
   if (method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (!env.YAMLBIN_KEY) return error(503, 'Set the YAMLBIN_KEY Worker secret first.');
-  const scope = authenticate(request, env);
-  if (scope === undefined) return error(401, 'Missing or incorrect API key.');
+  const app = authenticate(request, env);
+  if (app === undefined) return error(401, 'Missing or incorrect API key.');
+  const scope = app?.id ?? null;
 
   const bins = env.BINS.getByName('workspace');
   if (method === 'GET') {
-    if (!id) return Response.json({ bins: await bins.list(scope) }, {
-      headers: { ...headers, 'X-YAMLBin-Role': scope === null ? 'owner' : 'app' },
-    });
+    if (!id) return Response.json({ bins: await bins.list(scope) }, { headers });
     const bin = await bins.read(id, scope);
     if (!bin) return error(404, 'Bin not found.');
     const { yaml, ...metadata } = bin;

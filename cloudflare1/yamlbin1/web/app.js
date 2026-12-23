@@ -1,13 +1,13 @@
 import './style.css';
 import { createIcons, createElement, BookOpen, CircleCheck, Copy, Download, FileCode,
-  FlaskConical, KeyRound, Layers, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide';
+  FlaskConical, KeyRound, Layers, LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide';
 import { parseYaml } from '../src/document.ts';
 import { openEditor } from './editor';
 import { client, examples } from './bins';
 
 const $ = id => document.getElementById(id);
 createIcons({ icons: { BookOpen, CircleCheck, Copy, Download, FlaskConical, KeyRound, Layers,
-  LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2 } });
+  LockKeyhole, LogOut, Pencil, Plus, RefreshCw, Search, Trash2 } });
 let api, current, editor, noticeTimer, validationTimer;
 let bins = examples;
 let dirty = false;
@@ -111,7 +111,6 @@ async function refresh(connection, id) {
   const bin = selected && await connection.read(selected.id);
   bins = rows;
   api = connection;
-  $('admin-link').hidden = !api.owner;
   $('connect').hidden = $('playground').hidden = true;
   $('disconnect').hidden = $('reload').hidden = $('private').hidden = false;
   $('search').value = '';
