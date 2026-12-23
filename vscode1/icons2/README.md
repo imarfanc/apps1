@@ -10,7 +10,7 @@ A personal file icon theme for Cursor and VS Code. No extension code runs in the
 To install or force an update from a terminal:
 
 ```sh
-cursor --install-extension ~/Documents/GitHub/apps1/vscode1/icons2/release/icons2-0.2.0.vsix --force
+cursor --install-extension ~/Documents/GitHub/apps1/vscode1/icons2/release/icons2-0.2.1.vsix --force
 ```
 
 Then run **Developer: Reload Window**. If the version in `package.json` changes, update the filename in the command.
