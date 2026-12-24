@@ -11,6 +11,7 @@
   .field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
   input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font: 15px -apple-system, system-ui; }
   input::placeholder { color: var(--soft); opacity: .85; }
+  input:focus-visible { outline: 0; } /* The whole field shows the focus. */
   #problem { margin: 8px 2px 0; color: var(--bad); overflow-wrap: anywhere; }
   #choose { height: 46px; padding: 0 15px 0 13px; border-radius: 13px; box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
   #choose svg { color: var(--soft); }
@@ -23,8 +24,8 @@
   li[aria-selected=true] { background: var(--accent-soft); }
   ul:focus li[aria-selected=true] { background: var(--accent); color: #fff; }
   ul:focus li[aria-selected=true] :is(small, .remove) { color: rgb(255 255 255 / .8); }
-  /* A light tile keeps dark and light favicons both readable. */
   .tile { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 9px; background: light-dark(#fff, #e9eef6); border: 1px solid var(--line); color: #586779; }
+  .tile.dark { background: #232f42; border-color: transparent; } /* For white icons. */
   .tile img { width: 22px; height: 22px; object-fit: contain; border-radius: 4px; }
   .tile svg { width: 18px; height: 18px; stroke-width: 1.4; }
   .words { flex: 1; min-width: 0; }
@@ -62,6 +63,15 @@ function drawing(path) {
   svg.setAttribute('viewBox', '0 0 16 16'); line.setAttribute('d', path); svg.append(line); return svg;
 }
 
+// True when an icon is nearly all white, which a light tile would hide.
+function isPale(image) {
+  const canvas = document.createElement('canvas'), size = canvas.width = canvas.height = 24, draw = canvas.getContext('2d');
+  draw.drawImage(image, 0, 0, size, size);
+  const data = draw.getImageData(0, 0, size, size).data;
+  let light = 0, seen = 0;
+  for (let i = 0; i < data.length; i += 4) { const a = data[i + 3]; seen += a; light += a * Math.min(data[i], data[i + 1], data[i + 2]) / 255; }
+  return seen > 0 && light / seen > .85;
+}
 let items = [], selected = -1;
 const rows = () => [...$('list').children];
 function select(index) {
@@ -77,7 +87,7 @@ function render(state) {
     const row = make('li'), tile = make('div'), words = make('div'), remove = make('button');
     row.id = 'row' + i; row.title = item.place; row.setAttribute('role', 'option');
     tile.className = 'tile';
-    if (item.icon) { const image = make('img'); image.src = item.icon; image.alt = ''; tile.append(image); } else tile.append(drawing(item.file ? PAGE : GLOBE));
+    if (item.icon) { const image = make('img'); image.onload = () => tile.classList.toggle('dark', isPale(image)); image.src = item.icon; image.alt = ''; tile.append(image); } else tile.append(drawing(item.file ? PAGE : GLOBE));
     words.className = 'words'; words.append(make('strong', item.title));
     const cut = item.place.replace(/\/[^/]*\/?$/, '').lastIndexOf('/') + 1, place = make('small');
     place.append(make('span', item.place.slice(0, cut)), make('span', item.place.slice(cut)));
