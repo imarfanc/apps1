@@ -1,0 +1,40 @@
+.surface-switcher { background: transparent; }
+#switcher-apps {
+  display: flex; gap: var(--switcher-spacing, 8px); padding: var(--switcher-padding, 8px);
+  height: 100%; width: 100%; overflow: auto; align-items: center;
+  scrollbar-width: thin;
+}
+#switcher-apps.vertical { flex-direction: column; }
+.switcher-tile {
+  position: relative; flex: 0 0 auto; display: grid; place-items: center;
+  width: var(--switcher-icon, 40px); height: var(--switcher-icon, 40px);
+  padding: 0; border: 0; border-radius: 25%; background: transparent; color: var(--ink);
+}
+/* Scale the icon outline at every size; older WebKit keeps rounded corners. */
+@supports (corner-shape: squircle) {
+  .switcher-tile { border-radius: 50%; corner-shape: squircle; }
+}
+.switcher-tile:hover { background: var(--fill-strong); }
+#switcher-apps:not(.hide-active-indicator) .switcher-tile[aria-pressed="true"] { background: var(--plot-fill); box-shadow: inset 0 0 0 1.5px var(--plot); }
+.switcher-tile:focus-visible { outline: 2px solid var(--plot); outline-offset: -2px; }
+.switcher-tile.file-drop-target { outline: 3px solid var(--plot); outline-offset: -3px; background: var(--plot-fill); }
+.switcher-tile img { width: var(--switcher-icon); height: var(--switcher-icon); pointer-events: none; }
+.switcher-tile.hidden-app img { opacity: 0.55; }
+.switcher-tile.missing { color: var(--warn); }
+.switcher-running { position: absolute; bottom: -2px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.switcher-fallback { font-size: 22px; }
+#switcher-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Match the explicitly selected native NSAppearance, independent of app theme. */
+:root[data-appearance="light"] {
+  color-scheme: light; --ink: #000; --muted: rgba(0,0,0,.5); --rule: rgba(0,0,0,.1);
+  --fill-strong: rgba(120,120,128,.2); --plot: #007aff; --plot-fill: rgba(0,122,255,.12); --warn: #b1500b;
+}
+:root[data-appearance="dark"] {
+  color-scheme: dark; --ink: rgba(255,255,255,.92); --muted: rgba(255,255,255,.55); --rule: rgba(255,255,255,.1);
+  --fill-strong: rgba(120,120,128,.36); --plot: #0a84ff; --plot-fill: rgba(10,132,255,.2); --warn: #ffb340;
+}
+
+.switcher-separator { flex: 0 0 1px; width: 1px; height: calc(var(--switcher-icon) * .65); background: var(--muted); opacity: .4; }
+.vertical .switcher-separator { width: calc(var(--switcher-icon) * .65); height: 1px; }
+.switcher-count { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }

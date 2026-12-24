@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Screenshot editor</title>
+    <link rel="icon" href="../Resources/AppIcon.png">
+    <style>
+      /* A copy of the native screenshot editor (Sources/Features/Screenshots/ScreenshotEditor.swift) over a
+         pretend desktop. The panel, toolbar and tools match ScreenshotEditor.open; the marks are drawn with
+         ScreenshotMarkRenderer's numbers (ScreenshotInk's five colours, 4 pt lines, 22 pt bold text, the same
+         arrow head), and the crop dim matches EditorCanvas.draw. Copy plays ScreenshotSound's Copy tick. Closing it leaves the corner card (ScreenshotThumbnail.swift),
+         which opens the editor again, as in the app. */
+      :root { --accent: #0a84ff; --mark: #ff3b30;
+        --bar-bg: #f6f6f6; --bar-text: #1d1d1f; --bar-muted: #6e6e73; --bar-border: #d2d2d7;
+        --hud: rgb(236 236 238 / .82); --hud-text: #1d1d1f; --hud-muted: #6e6e73; --hud-line: rgb(0 0 0 / .12);
+        --seg-bg: rgb(0 0 0 / .07); --seg-on: #fff; --seg-on-text: #1d1d1f; --btn: rgb(255 255 255 / .85); --btn-line: rgb(0 0 0 / .14); }
+      @media (prefers-color-scheme: dark) { :root { --mark: #ff453a; --bar-bg: #1c1c1e; --bar-text: #f5f5f7; --bar-muted: #98989d; --bar-border: #38383a;
+        --hud: rgb(40 40 44 / .8); --hud-text: #f5f5f7; --hud-muted: #98989d; --hud-line: rgb(255 255 255 / .1);
+        --seg-bg: rgb(255 255 255 / .08); --seg-on: rgb(255 255 255 / .26); --seg-on-text: #fff; --btn: rgb(255 255 255 / .14); --btn-line: rgb(255 255 255 / .08); } }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; background: var(--bar-bg); color: var(--bar-text); font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+
+      .caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; border-bottom: 1px solid var(--bar-border); }
+      .caption p { margin: 0; color: var(--bar-muted); font-size: 12px; flex: 1 1 320px; }
+      .caption button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--bar-border); background: transparent; color: inherit; cursor: pointer; }
+      .caption button:hover { border-color: var(--accent); }
+      kbd { font: 11px ui-monospace, SFMono-Regular, monospace; padding: 0 4px; border: 1px solid var(--bar-border); border-radius: 4px; }
+
+      /* The pretend display, the same as the picker page's. */
+      .screen { position: relative; flex: 1; min-height: 460px; overflow: hidden; user-select: none;
+        background: radial-gradient(120% 90% at 20% 10%, #6a8fd8, transparent 60%), radial-gradient(90% 90% at 90% 90%, #c46a8a, transparent 55%), linear-gradient(160deg, #2b3f73, #1b2238); }
+      .menubar { position: absolute; inset: 0 0 auto; height: 24px; display: flex; gap: 18px; align-items: center; padding: 0 14px; font-size: 13px; color: #fff; background: rgb(30 30 40 / .35); backdrop-filter: blur(20px); z-index: 1; }
+
+      /* The editor panel: a HUD material, only the close light, the toolbar on top and the shot under it. */
+      #panel { position: absolute; border-radius: 12px; background: var(--hud); color: var(--hud-text); backdrop-filter: blur(30px) saturate(1.6);
+        box-shadow: 0 22px 60px rgb(0 0 0 / .45), 0 0 0 .5px rgb(0 0 0 / .35), inset 0 0 0 .5px rgb(255 255 255 / .18); z-index: 2; }
+      #close { position: absolute; left: 14px; top: 18px; width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; background: #ff5f57; cursor: default;
+        display: grid; place-items: center; color: transparent; font: 700 9px/1 system-ui; }
+      #panel:hover #close { color: rgb(0 0 0 / .55); }
+      /* On the close button's row, just right of it, reaching the right edge (bar.centerY = close's centre). */
+      #bar { position: absolute; left: 0; right: 0; top: 4px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 40px; }
+      #undo { margin-right: 6px; }
+      .inks button { width: 24px; }
+      .inks i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .35); }
+      .icon:disabled { opacity: .4; }
+      .seg { display: flex; padding: 2px; gap: 1px; border-radius: 7px; background: var(--seg-bg); }
+      .seg button, .icon { width: 30px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 5px; padding: 0; background: transparent; color: var(--hud-text); cursor: default; }
+      .seg button[aria-pressed="true"] { background: var(--seg-on); color: var(--seg-on-text); box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+      .icon { width: 32px; background: var(--btn); box-shadow: 0 0 0 .5px var(--btn-line), 0 1px 1px rgb(0 0 0 / .08); }
+      .icon:active, .text:active { filter: brightness(.9); }
+      svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .aa { font: 600 13px/1 -apple-system, system-ui, sans-serif; letter-spacing: -.3px; }
+      #note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hud-muted); font-size: 12.5px; }
+      .spacer { flex: 1 1 0; }
+      .text { height: 24px; padding: 0 12px; border: 0; border-radius: 6px; font: 13px -apple-system, system-ui, sans-serif; color: var(--hud-text); background: var(--btn);
+        box-shadow: 0 0 0 .5px var(--btn-line), 0 1px 1px rgb(0 0 0 / .08); cursor: default; }
+      .text.primary { background: var(--accent); color: #fff; }
+      .tip { position: relative; }
+      .tip:hover::after { content: attr(data-tip); position: absolute; top: 30px; left: 50%; transform: translateX(-50%); z-index: 5; white-space: nowrap; pointer-events: none;
+        padding: 3px 7px; border-radius: 5px; font: 11.5px -apple-system, system-ui, sans-serif; color: var(--hud-text); background: var(--bar-bg); box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+
+      #canvas-wrap { position: absolute; border-radius: 6px; overflow: hidden; }
+      #canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+      #canvas.text-tool { cursor: text; }
+      #field { position: absolute; border: 0; outline: 0; background: transparent; padding: 0; margin: 0; font-weight: 700; font-family: -apple-system, system-ui, sans-serif; }
+      #field::placeholder { color: color-mix(in srgb, currentColor 45%, transparent); }
+
+      /* The corner card, after Escape or ✕. */
+      #card { position: absolute; right: 20px; bottom: 20px; border-radius: 10px; overflow: hidden; cursor: pointer; z-index: 2;
+        box-shadow: 0 12px 30px rgb(0 0 0 / .45), 0 0 0 .5px rgb(255 255 255 / .3); }
+      #card img { display: block; width: 100%; }
+      /* Copy above Save in the card's bottom-right corner, shown with ✕ on hover (ThumbnailView's CardButtons). */
+      #card .buttons { position: absolute; right: 7px; bottom: 7px; display: none; flex-direction: column; gap: 5px; }
+      #card:hover .buttons { display: flex; }
+      /* The countdown (CardCountdown): seconds left in a dark circle with a ring that empties; hidden on hover. */
+      #card .countdown { position: absolute; right: 7px; bottom: 7px; width: 24px; height: 24px; }
+      #card:hover .countdown { display: none; }
+      #card .buttons button { width: 58px; height: 22px; border-radius: 11px; border: 1px solid rgb(255 255 255 / .22); font: 600 12px -apple-system, system-ui, sans-serif;
+        color: #fff; background: rgb(0 0 0 / .62); cursor: default; }
+      #card .buttons button.primary { background: var(--accent); border: 0; }
+      #info { position: absolute; left: 12px; right: 12px; bottom: 4px; height: 16px; text-align: center; font-size: 11.5px; color: var(--hud-muted);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #trash { color: #ff453a; }
+      #card .x { position: absolute; left: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; display: none; place-items: center; color: #fff; background: rgb(0 0 0 / .6); font-size: 12px; }
+      #card:hover .x { display: grid; }
+
+      /* What Save or Reveal would have done. */
+      #result { position: absolute; left: 16px; bottom: 16px; width: 260px; padding: 10px 12px; border-radius: 12px; color: #fff; background: rgb(28 28 30 / .9); box-shadow: 0 12px 30px rgb(0 0 0 / .45); font-size: 12px; z-index: 3; }
+      #result strong { display: block; font-size: 13px; margin-bottom: 2px; overflow-wrap: anywhere; }
+      #result img { display: block; margin-top: 8px; max-width: 100%; max-height: 180px; border-radius: 6px; }
+      #result .row { display: flex; gap: 6px; margin-top: 8px; }
+      #result button, #result a { font: inherit; padding: 3px 10px; border-radius: 6px; border: 0; background: rgb(255 255 255 / .14); color: #fff; cursor: pointer; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div class="caption">
+      <p><strong>Screenshot editor</strong> · a browser copy of the native editor a click on the shot's corner card opens. Pick a tool and drag on the shot; <kbd>⌘Z</kbd> undoes, <kbd>⌘C</kbd> copies, <kbd>⌘S</kbd> saves, <kbd>⌘⌫</kbd> throws the shot away, <kbd>Esc</kbd> closes. With Crop, drag a crop's edges or inside it to change it. The shot isn't a file until you save it or close the editor; the card's Copy and Save do the same. The shot is a drawn sample.</p>
+      <button id="reopen" type="button">Open editor again</button>
+    </div>
+    <div class="screen" id="screen">
+      <div class="menubar"><b></b><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span></div>
+
+      <div id="panel" role="dialog" aria-label="Screenshot editor">
+        <button id="close" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+        <div id="bar">
+          <div class="seg" id="crop-tool" role="group" aria-label="Crop"></div>
+          <div class="seg" id="tools" role="group" aria-label="Tools"></div>
+          <div class="seg inks" id="inks" role="group" aria-label="Colour"></div>
+          <button class="icon tip" id="undo" type="button" data-tip="Undo (⌘Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+          <span id="note"></span>
+          <span class="spacer"></span>
+          <button class="icon tip" id="trash" type="button" data-tip="Move the shot to the Trash (⌘⌫)" aria-label="Move to Trash"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+          <button class="icon tip" id="reveal" type="button" data-tip="Show the saved shot in Finder" aria-label="Show in Finder"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></button>
+          <button class="text" id="save" type="button">Save</button>
+          <button class="text primary" id="copy" type="button">Copy</button>
+        </div>
+        <div id="canvas-wrap"><canvas id="canvas"></canvas></div>
+        <div id="info"></div>
+      </div>
+
+      <div id="card" hidden title="Click to edit"><img alt="The shot"><span class="x">✕</span><svg class="countdown" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="rgb(0 0 0 / .62)"/><circle class="ring" cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" transform="rotate(-90 12 12)" pathLength="100" stroke-dasharray="100 100"/><text x="12" y="15.6" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600" font-family="-apple-system, system-ui, sans-serif" style="font-variant-numeric: tabular-nums">6</text></svg><div class="buttons"><button type="button" class="primary" data-card="copy">Copy</button><button type="button" data-card="save">Save</button></div></div>
+      <div id="result" hidden><strong></strong><span class="detail"></span><img alt="" hidden><div class="row"><a id="download" download hidden>Download</a><button type="button" id="dismiss">OK</button></div></div>
+    </div>
+
+    <script type="module">
+      // ── Numbers copied from the Swift ────────────────────────────────────────────────────────────
+      const LINE_WIDTH = 4, TEXT_SIZE = 22;           // ScreenshotMarkRenderer, in points
+      const TOOLBAR = 46, PADDING = 12, FOOTER = 24, MIN_WIDTH = 690, GRIP = 7; // ScreenshotEditor.open (the toolbar follows the close button)
+      const INKS = [["red", "Red", "#ff3b30"], ["yellow", "Yellow", "#ffcc00"], ["green", "Green", "#34c759"], ["blue", "Blue", "#007aff"], ["black", "Black", "#000000"]]; // ScreenshotInk
+      const SCALE = 2;                                 // a Retina shot: 2 pixels per point
+      const SHOT_PT = { w: 760, h: 470 };              // the sample shot's size in points
+      const FILE = "ArfanMenu3-Screenshot-26.11.26 at 10.42.15"; // ScreenshotFiles.baseName's default pattern
+
+      const TOOLS = [
+        ["pen", "Pen", '<svg viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg>'],
+        ["arrow", "Arrow", '<svg viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>'],
+        ["box", "Box", '<svg viewBox="0 0 24 24"><rect width="18" height="14" x="3" y="5" rx="1.5"/></svg>'],
+        ["text", "Text", '<span class="aa">Aa</span>'],
+        ["crop", "Crop", '<svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>'],
+      ];
+
+      const $ = (id) => document.getElementById(id);
+      const screen = $("screen"), panel = $("panel"), wrap = $("canvas-wrap"), canvas = $("canvas"), note = $("note");
+      let ink = "#ff3b30"; // the colour new marks take; the last one picked, as in the app
+      const FONT = (px) => `700 ${px}px -apple-system, BlinkMacSystemFont, system-ui, sans-serif`;
+
+      // ── The sample shot: a pretend Safari window, drawn once at 2× ───────────────────────────────
+      const shot = document.createElement("canvas");
+      shot.width = SHOT_PT.w * SCALE; shot.height = SHOT_PT.h * SCALE;
+      {
+        const g = shot.getContext("2d"); g.scale(SCALE, SCALE);
+        const W = SHOT_PT.w, H = SHOT_PT.h;
+        g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#ececec"; g.fillRect(0, 0, W, 34); g.fillStyle = "#d6d6d6"; g.fillRect(0, 34, W, 1);
+        ["#ff5f57", "#febc2e", "#28c840"].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(16 + i * 18, 17, 6, 0, 7); g.fill(); });
+        g.fillStyle = "#fff"; g.beginPath(); g.roundRect(W / 2 - 170, 8, 340, 19, 6); g.fill();
+        g.fillStyle = "#6e6e73"; g.font = "12px -apple-system, system-ui, sans-serif"; g.textAlign = "center"; g.fillText("thelongread.example/how-the-river-moved", W / 2, 21.5);
+        g.fillStyle = "#1d1d1f"; g.fillRect(0, 35, W, 34); g.fillStyle = "#fff"; g.textAlign = "left"; g.font = "600 13px -apple-system, system-ui, sans-serif"; g.fillText("The Long Read", 22, 56);
+        g.fillStyle = "#1d1d1f"; g.font = "700 24px -apple-system, system-ui, sans-serif"; g.fillText("How the river moved its bed", 28, 108);
+        g.fillStyle = "#6e6e73"; g.font = "12px -apple-system, system-ui, sans-serif"; g.fillText("Nov 26, 2026 · 8 minute read", 28, 130);
+        const grad = g.createLinearGradient(28, 0, 420, 0); grad.addColorStop(0, "#5b8def"); grad.addColorStop(1, "#b26ad9");
+        g.fillStyle = grad; g.beginPath(); g.roundRect(28, 148, 392, 170, 8); g.fill();
+        g.fillStyle = "#fff"; g.font = "700 15px -apple-system, system-ui, sans-serif"; g.fillText("Figure 1 · the old course", 46, 300);
+        const lines = [[440, 156, 290], [440, 176, 270], [440, 196, 285], [440, 216, 240], [440, 246, 280], [440, 266, 290], [440, 286, 210], [28, 346, 700], [28, 366, 680], [28, 386, 704], [28, 406, 520], [28, 436, 690], [28, 456, 400]];
+        g.fillStyle = "#d9d9de"; for (const [x, y, w] of lines) { g.beginPath(); g.roundRect(x, y - 8, w, 9, 4.5); g.fill(); }
+        g.fillStyle = "#0a84ff"; g.beginPath(); g.roundRect(440, 312, 120, 30, 7); g.fill();
+        g.fillStyle = "#fff"; g.font = "600 13px -apple-system, system-ui, sans-serif"; g.fillText("Subscribe", 470, 331);
+      }
+      const shotURL = shot.toDataURL("image/png");
+
+      // ── State: marks in the shot's pixels, top-left origin (the Swift keeps bottom-left; same shapes) ─
+      let field = null, fieldAt = null; // the text being typed, and where
+      let tool = "arrow", marks = [], crop = null, drawing = null, cropDrag = null, cropGrab = null, history = [], savedFile = null, open = false;
+      // The shot isn't a file yet (Settings › Save each shot: when I save it or the card goes), and wasn't copied.
+      let saved = false, copied = false;
+      let ratio = 1; // view points per shot pixel
+
+      const toolsEl = $("tools"), cropEl = $("crop-tool"), inksEl = $("inks");
+      for (const [key, title, icon] of TOOLS) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "tip"; b.dataset.tool = key; b.dataset.tip = title; b.setAttribute("aria-label", title); b.innerHTML = icon;
+        b.addEventListener("click", () => { commitText(); setTool(key); draw(); });
+        (key === "crop" ? cropEl : toolsEl).append(b);
+      }
+      function setTool(key) {
+        tool = key;
+        for (const b of [...cropEl.children, ...toolsEl.children]) b.setAttribute("aria-pressed", String(b.dataset.tool === key));
+        canvas.classList.toggle("text-tool", key === "text");
+      }
+      for (const [key, title, hex] of INKS) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "tip"; b.dataset.tip = title; b.dataset.ink = hex; b.setAttribute("aria-label", title);
+        b.innerHTML = `<i style="background:${hex}"></i>`;
+        b.addEventListener("click", () => setInk(hex));
+        inksEl.append(b);
+      }
+      function setInk(hex) {
+        ink = hex;
+        for (const b of inksEl.children) b.setAttribute("aria-pressed", String(b.dataset.ink === hex));
+        if (field) field.style.color = hex;
+      }
+      setInk(ink);
+
+      // ── Layout: ScreenshotEditor.open's sizes, inside the pretend display ────────────────────────
+      function layout(center) {
+        const visible = { w: screen.clientWidth, h: screen.clientHeight - 24 };
+        const room = { w: visible.w * 0.8 - PADDING * 2, h: visible.h * 0.8 - TOOLBAR - FOOTER - PADDING };
+        const fit = Math.min(room.w / SHOT_PT.w, room.h / SHOT_PT.h, 1);
+        const img = { w: Math.round(SHOT_PT.w * fit), h: Math.round(SHOT_PT.h * fit) };
+        const size = { w: Math.max(MIN_WIDTH, img.w + PADDING * 2), h: img.h + TOOLBAR + FOOTER };
+        panel.style.width = size.w + "px"; panel.style.height = size.h + "px";
+        Object.assign(wrap.style, { left: (size.w - img.w) / 2 + "px", top: TOOLBAR + "px", width: img.w + "px", height: img.h + "px" });
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(img.w * dpr); canvas.height = Math.round(img.h * dpr);
+        ratio = img.w / shot.width;
+        if (center) {
+          panel.style.left = Math.max(0, (visible.w - size.w) / 2) + "px";
+          panel.style.top = 24 + Math.max(0, (visible.h - size.h) / 2) + "px";
+        }
+        draw();
+      }
+
+      // ── Drawing: ScreenshotMarkRenderer.draw and EditorCanvas.draw ───────────────────────────────
+      function drawMarks(g, list, scale) {
+        g.save();
+        g.lineWidth = LINE_WIDTH * scale; g.lineCap = "round"; g.lineJoin = "round";
+        for (const m of list) {
+          g.strokeStyle = g.fillStyle = m.ink;
+          if (m.kind === "pen") {
+            g.beginPath(); g.moveTo(m.points[0].x, m.points[0].y);
+            for (const p of m.points.slice(1)) g.lineTo(p.x, p.y);
+            if (m.points.length === 1) g.lineTo(m.points[0].x, m.points[0].y);
+            g.stroke();
+          } else if (m.kind === "arrow") {
+            // ScreenshotMarkRenderer.arrowPath: filled, then stroked thinly with round joins to soften every corner.
+            const points = arrowPoints(m.from, m.to, scale);
+            if (!points) continue;
+            g.beginPath(); points.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+            g.fill(); g.lineWidth = LINE_WIDTH * scale * 0.5; g.stroke(); g.lineWidth = LINE_WIDTH * scale;
+          } else if (m.kind === "box") {
+            g.strokeRect(m.x, m.y, m.w, m.h);
+          } else if (m.kind === "text") {
+            g.font = FONT(TEXT_SIZE * scale); g.textBaseline = "top"; g.fillText(m.text, m.x, m.y);
+          }
+        }
+        g.restore();
+      }
+      function arrowPoints(from, to, scale) {
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        if (!length) return null;
+        const width = LINE_WIDTH * scale, head = Math.min(width * 6, length * 0.5), halfHead = head * 0.62, sweep = head * 0.18;
+        const tail = width * 0.25, neck = Math.min(width * 1.1, halfHead * 0.45);
+        const ux = (to.x - from.x) / length, uy = (to.y - from.y) / length, nx = -uy, ny = ux;
+        const at = (along, side) => ({ x: from.x + ux * along + nx * side, y: from.y + uy * along + ny * side });
+        const tip = length - width * 0.25, base = tip - head;
+        return [at(0, tail), at(base + sweep * 0.5, neck), at(base, halfHead), at(tip, 0), at(base, -halfHead), at(base + sweep * 0.5, -neck), at(0, -tail)];
+      }
+      const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
+
+      function draw() {
+        const g = canvas.getContext("2d"), k = canvas.width / shot.width;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.imageSmoothingQuality = "high";
+        g.drawImage(shot, 0, 0, canvas.width, canvas.height);
+        g.setTransform(k, 0, 0, k, 0, 0);
+        drawMarks(g, drawing ? [...marks, { ...drawing, ink }] : marks, SCALE);
+        const shown = cropDrag ? rectOf(cropDrag[0], cropDrag[1]) : crop;
+        if (shown) {
+          g.fillStyle = "rgb(0 0 0 / .55)";
+          g.beginPath(); g.rect(0, 0, shot.width, shot.height); g.rect(shown.x + shown.w, shown.y, -shown.w, shown.h); g.fill("evenodd");
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          const d = window.devicePixelRatio || 1, r = { x: shown.x * k, y: shown.y * k, w: shown.w * k, h: shown.h * k };
+          g.strokeStyle = "#fff"; g.lineWidth = d; g.setLineDash([5 * d, 3 * d]);
+          g.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1); g.setLineDash([]);
+          // Handles on a finished crop while Crop is the tool: drag an edge or corner to resize, inside to move.
+          if (!cropDrag && tool === "crop") {
+            for (const x of [r.x, r.x + r.w / 2, r.x + r.w]) for (const y of [r.y, r.y + r.h / 2, r.y + r.h]) {
+              if (x === r.x + r.w / 2 && y === r.y + r.h / 2) continue;
+              g.beginPath(); g.arc(x, y, 4.5 * d, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = d; g.strokeStyle = "rgb(0 0 0 / .45)"; g.stroke();
+            }
+          }
+        }
+        updateInfo();
+      }
+
+      // What a press grabs of the crop: edges, the middle (to move it), or nothing (a new crop). EditorCanvas.grab.
+      function grabAt(e) {
+        if (!crop) return null;
+        const box = canvas.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+        const r = { x: crop.x * ratio, y: crop.y * ratio, w: crop.w * ratio, h: crop.h * ratio };
+        if (px < r.x - GRIP || px > r.x + r.w + GRIP || py < r.y - GRIP || py > r.y + r.h + GRIP) return null;
+        const left = Math.abs(px - r.x) <= GRIP, top = Math.abs(py - r.y) <= GRIP;
+        return { left, right: !left && Math.abs(px - r.x - r.w) <= GRIP, top, bottom: !top && Math.abs(py - r.y - r.h) <= GRIP, start: pixel(e), original: { ...crop } };
+      }
+      function movedCrop(grab, at) {
+        const dx = at.x - grab.start.x, dy = at.y - grab.start.y, W = shot.width, H = shot.height, smallest = 12 * SCALE, o = grab.original;
+        if (!grab.left && !grab.right && !grab.top && !grab.bottom)
+          return { ...o, x: Math.round(Math.min(Math.max(0, o.x + dx), W - o.w)), y: Math.round(Math.min(Math.max(0, o.y + dy), H - o.h)) };
+        let x0 = o.x, x1 = o.x + o.w, y0 = o.y, y1 = o.y + o.h;
+        if (grab.left) x0 = Math.min(Math.max(0, x0 + dx), x1 - smallest);
+        if (grab.right) x1 = Math.max(Math.min(W, x1 + dx), x0 + smallest);
+        if (grab.top) y0 = Math.min(Math.max(0, y0 + dy), y1 - smallest);
+        if (grab.bottom) y1 = Math.max(Math.min(H, y1 + dy), y0 + smallest);
+        return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+      }
+      function cursorFor(grab) {
+        if (!grab) return "";
+        if ((grab.left || grab.right) && (grab.top || grab.bottom)) return grab.left === grab.top ? "nwse-resize" : "nesw-resize";
+        if (grab.left || grab.right) return "ew-resize";
+        if (grab.top || grab.bottom) return "ns-resize";
+        return "grab";
+      }
+
+      // The info line under the picture: name, pixels after the crop, and the file's size (worked out a moment after a change).
+      let infoTimer = null;
+      function updateInfo() {
+        const name = saved ? (savedFile ?? FILE + ".png") : FILE + ".png";
+        const w = crop ? crop.w : shot.width, h = crop ? crop.h : shot.height;
+        const head = `${name} · ${w} × ${h} px`, tail = saved ? "" : " · not saved yet";
+        const info = $("info");
+        if (!info.textContent.startsWith(head)) info.textContent = head + tail;
+        clearTimeout(infoTimer);
+        infoTimer = setTimeout(() => edited(false).toBlob((blob) => { if (blob) info.textContent = `${head} · ${formatBytes(blob.size)}${tail}`; }, "image/png"), 350);
+      }
+      const formatBytes = (n) => n < 1e6 ? `${Math.round(n / 1e3)} KB` : `${(n / 1e6).toFixed(1)} MB`;
+
+      // ── Mouse: EditorCanvas.mouseDown / Dragged / Up ──────────────────────────────────────────────
+      const pixel = (e) => {
+        const box = canvas.getBoundingClientRect();
+        const x = Math.min(Math.max(e.clientX - box.left, 0), box.width), y = Math.min(Math.max(e.clientY - box.top, 0), box.height);
+        return { x: x / ratio, y: y / ratio };
+      };
+      const remember = () => { history.push([structuredClone(marks), crop && { ...crop }]); note.textContent = ""; };
+
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        commitText();
+        const at = pixel(e);
+        if (tool === "pen") drawing = { kind: "pen", points: [at] };
+        else if (tool === "arrow") drawing = { kind: "arrow", from: at, to: at };
+        else if (tool === "box") drawing = { kind: "box", x: at.x, y: at.y, w: 0, h: 0 };
+        else if (tool === "crop") { const grab = grabAt(e); if (grab) { remember(); cropGrab = grab; canvas.style.cursor = grab.left || grab.right || grab.top || grab.bottom ? cursorFor(grab) : "grabbing"; } else cropDrag = [at, at]; }
+        else if (tool === "text") { beginText(e); return; }
+        canvas.setPointerCapture(e.pointerId);
+        draw();
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (cropGrab) { crop = movedCrop(cropGrab, pixel(e)); draw(); return; }
+        if (!drawing && !cropDrag) { canvas.style.cursor = tool === "crop" ? cursorFor(grabAt(e)) : ""; return; }
+        const at = pixel(e);
+        if (drawing?.kind === "pen") drawing.points.push(at);
+        else if (drawing?.kind === "arrow") drawing.to = at;
+        else if (drawing?.kind === "box") { drawing.w = at.x - drawing.x; drawing.h = at.y - drawing.y; }
+        if (cropDrag) cropDrag[1] = at;
+        draw();
+      });
+      canvas.addEventListener("pointerup", () => {
+        const minimum = 6 * SCALE; // a click with no drag makes no arrow or box
+        if (drawing) {
+          let keep = true;
+          if (drawing.kind === "arrow") keep = Math.hypot(drawing.to.x - drawing.from.x, drawing.to.y - drawing.from.y) >= minimum;
+          if (drawing.kind === "box") keep = Math.abs(drawing.w) >= minimum && Math.abs(drawing.h) >= minimum;
+          if (keep) {
+            remember();
+            if (drawing.kind === "box") { const r = rectOf({ x: drawing.x, y: drawing.y }, { x: drawing.x + drawing.w, y: drawing.y + drawing.h }); marks.push({ kind: "box", ...r, ink }); }
+            else marks.push({ ...drawing, ink });
+          }
+        }
+        if (cropDrag) {
+          const r = rectOf(cropDrag[0], cropDrag[1]);
+          remember();
+          // A click clears the crop.
+          crop = r.w >= minimum && r.h >= minimum ? { x: Math.floor(r.x), y: Math.floor(r.y), w: Math.ceil(r.w), h: Math.ceil(r.h) } : null;
+        }
+        drawing = null; cropDrag = null; cropGrab = null; canvas.style.cursor = "";
+        draw();
+      });
+
+      // ── Text: a borderless red field where you click; Return or Escape keeps it ──────────────────
+      function beginText(e) {
+        const box = canvas.getBoundingClientRect(), wrapBox = wrap.getBoundingClientRect();
+        const px = TEXT_SIZE * SCALE * ratio;
+        field = document.createElement("input");
+        field.id = "field"; field.placeholder = "Text"; field.spellcheck = false;
+        Object.assign(field.style, { color: ink, left: e.clientX - wrapBox.left + "px", top: e.clientY - wrapBox.top + "px", fontSize: px + "px", height: px * 1.3 + "px", lineHeight: px + "px",
+          width: Math.max(120, box.right - e.clientX) + "px" });
+        fieldAt = pixel(e);
+        field.addEventListener("keydown", (k) => { if (k.key === "Enter" || k.key === "Escape") { k.preventDefault(); k.stopPropagation(); commitText(); } });
+        field.addEventListener("blur", () => setTimeout(commitText));
+        wrap.append(field);
+        field.focus();
+      }
+      // The click that made the field ends on the canvas; give the field the keyboard again then.
+      canvas.addEventListener("click", () => { if (field && document.activeElement !== field) field.focus(); });
+      function commitText() {
+        if (!field) return;
+        const f = field; field = null;
+        const text = f.value.trim();
+        f.remove();
+        if (text) { remember(); marks.push({ kind: "text", x: fieldAt.x, y: fieldAt.y, text, ink }); }
+        draw();
+      }
+
+      function undo() {
+        commitText();
+        const last = history.pop();
+        if (!last) return;
+        [marks, crop] = last;
+        draw();
+      }
+
+      // ── Copy, Save, Reveal: ScreenshotMarkRenderer.render, then what the app would do ───────────
+      function edited(commit = true) {
+        if (commit) commitText();
+        const out = document.createElement("canvas");
+        out.width = shot.width; out.height = shot.height;
+        const g = out.getContext("2d");
+        g.drawImage(shot, 0, 0); drawMarks(g, marks, SCALE);
+        if (!crop) return out;
+        const cut = document.createElement("canvas");
+        cut.width = crop.w; cut.height = crop.h;
+        cut.getContext("2d").drawImage(out, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+        return cut;
+      }
+      const resultEl = $("result");
+      function showResult(title, detail, picture) {
+        resultEl.querySelector("strong").textContent = title;
+        resultEl.querySelector(".detail").textContent = detail;
+        const img = resultEl.querySelector("img"), link = $("download");
+        img.hidden = link.hidden = !picture;
+        if (picture) { img.src = link.href = picture; link.download = savedFile; }
+        resultEl.hidden = false;
+      }
+      $("dismiss").addEventListener("click", () => { resultEl.hidden = true; });
+
+      async function copyShot() {
+        const out = edited();
+        note.textContent = "Copied";
+        playTick();
+        copied = true; // Copy also saves is off: closing the editor now leaves no file
+        try {
+          const blob = await new Promise((done) => out.toBlob(done, "image/png"));
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        } catch {
+          showResult("Copied (in the app)", "This browser wouldn't let the preview put a picture on the clipboard. The app always can.");
+        }
+      }
+      function saveShot() {
+        const out = edited();
+        // Not saved yet: saved under its own name. Saved already: the edits go in a new file beside it.
+        const first = !saved;
+        savedFile = first ? FILE + ".png" : FILE + " edited.png";
+        saved = true;
+        playSound("save");
+        note.textContent = "Saved " + savedFile;
+        showResult("Saved " + savedFile, first ? `On the Desktop: ${out.width} × ${out.height} px, with your marks.`
+          : `Beside the first file, on the Desktop: ${out.width} × ${out.height} px. The first file is left as it was.`, out.toDataURL("image/png"));
+        draw();
+      }
+      function revealShot() {
+        commitText();
+        if (!savedFile) { note.textContent = "Not saved yet"; return; }
+        showResult("Finder would open", `with ${savedFile} selected.`);
+      }
+      // ScreenshotSound's Copy, Save and Discard sounds (same notes, lengths, fades and volumes), through Web Audio.
+      const SOUNDS = {
+        copy: { notes: [[1567.98, 0]], length: 0.16, fade: 0.035, volume: 0.22 },
+        save: { notes: [[659.25, 0], [987.77, 0.06]], length: 0.32, fade: 0.08, volume: 0.28 },
+        discard: { notes: [[587.33, 0], [392.0, 0.06]], length: 0.32, fade: 0.08, volume: 0.26 },
+      };
+      let audio = null;
+      function playSound(kind) {
+        const Type = globalThis.AudioContext || globalThis.webkitAudioContext, sound = SOUNDS[kind];
+        if (!Type || !sound) return;
+        audio ??= new Type();
+        const rate = audio.sampleRate, count = Math.round(sound.length * rate), fade = sound.fade, tail = Math.round(0.03 * rate);
+        const buffer = audio.createBuffer(1, count, rate), data = buffer.getChannelData(0);
+        for (const [hz, start] of sound.notes) {
+          for (let i = Math.round(start * rate); i < count; i++) {
+            const t = i / rate - start, rise = Math.min(1, t / 0.004);
+            data[i] += rise * (Math.sin(2 * Math.PI * hz * t) * Math.exp(-t / fade) + 0.3 * Math.sin(4 * Math.PI * hz * t) * Math.exp(-t / (fade / 2)) + 0.08 * Math.sin(6 * Math.PI * hz * t) * Math.exp(-t / (fade / 3)));
+          }
+        }
+        for (let i = count - tail; i < count; i++) data[i] *= (count - i) / tail;
+        const peak = data.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+        for (let i = 0; i < count; i++) data[i] = data[i] / peak * 0.8 * sound.volume;
+        const source = audio.createBufferSource();
+        source.buffer = buffer; source.connect(audio.destination); source.start();
+      }
+      const playTick = () => playSound("copy");
+      function trashShot() {
+        const wasSaved = saved;
+        playSound("discard");
+        saved = true; copied = false; // thrown away: closing must not save it
+        closeEditor(true);
+        showResult(wasSaved ? "Moved to the Trash" : "Thrown away", wasSaved ? `${FILE}.png is in the Trash; Finder's Put Back restores it. A copy made with Save stays.`
+          : "It was never saved, so there is no file. (The card here stands for your next shot.)");
+      }
+      $("trash").addEventListener("click", trashShot);
+      $("undo").addEventListener("click", undo);
+      $("copy").addEventListener("click", copyShot);
+      $("save").addEventListener("click", saveShot);
+      $("reveal").addEventListener("click", revealShot);
+
+      // ── Open and close: Escape or ✕ closes; the corner card opens it again ───────────────────────
+      const card = $("card");
+      card.querySelector("img").src = shotURL;
+      card.style.width = Math.round(Math.min(220, 220 * SHOT_PT.w / SHOT_PT.h)) + "px";
+      function openEditor() {
+        open = true;
+        marks = []; crop = null; history = []; drawing = null; cropDrag = null; cropGrab = null;
+        note.textContent = ""; resultEl.hidden = true;
+        panel.hidden = false; card.hidden = true;
+        setTool("arrow");
+        layout(true);
+      }
+      // Closing settles the shot as the app does: saved, unless it was copied (and Copy doesn't save) or thrown away.
+      // The card that comes back stands for your next shot, not yet saved.
+      function closeEditor(quiet = false) {
+        commitText();
+        open = false;
+        panel.hidden = true; resultEl.hidden = true;
+        if (!quiet && !saved) showResult(copied ? "Not saved" : "Saved " + FILE + ".png", copied ? "It was copied, and Copy also saves is off, so closing left no file."
+          : "Closing the editor keeps the shot: it is saved as it was taken (marks not saved with Save are left out).");
+        newShot();
+      }
+      function newShot() { saved = false; copied = false; savedFile = null; card.hidden = false; startCountdown(); }
+
+      // The card leaves on its own after 6 seconds (Settings › Stays for) while the pointer is away; the ring counts them down.
+      const CARD_SECONDS = 6;
+      let leaveAt = 0, ticker = null;
+      function startCountdown() {
+        leaveAt = performance.now() + CARD_SECONDS * 1000;
+        clearInterval(ticker);
+        ticker = setInterval(() => {
+          if (card.hidden) { clearInterval(ticker); return; }
+          if (card.matches(":hover")) { leaveAt = performance.now() + CARD_SECONDS * 1000; return; }
+          const left = Math.max(0, leaveAt - performance.now()) / 1000;
+          card.querySelector(".countdown .ring").setAttribute("stroke-dasharray", `${(left / CARD_SECONDS) * 100} 100`);
+          card.querySelector(".countdown text").textContent = String(Math.ceil(left));
+          if (left <= 0) {
+            clearInterval(ticker); card.hidden = true;
+            showResult("Saved " + FILE + ".png", "The card went away on its own, so the shot was kept: saved as it was taken.");
+          }
+        }, 100);
+      }
+      $("close").addEventListener("click", closeEditor);
+      $("reopen").addEventListener("click", () => { newShot(); openEditor(); });
+      card.addEventListener("click", (e) => {
+        const which = e.target.dataset?.card;
+        if (e.target.classList.contains("x")) { card.hidden = true; showResult("Saved " + FILE + ".png", "✕ keeps the shot (Settings › When you click ✕), so it was saved as the card closed."); return; }
+        if (which === "copy") { playTick(); card.hidden = true; showResult("Copied", "On the clipboard, and no file was made (Settings › Copy also saves is off)."); return; }
+        if (which === "save") { playSound("save"); card.hidden = true; showResult("Saved " + FILE + ".png", "On the Desktop. The card closes once the shot is saved."); return; }
+        openEditor();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (!open || e.target === field) return;
+        if (e.key === "Escape") { e.preventDefault(); closeEditor(); return; }
+        const cmd = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
+        if (cmd && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+        else if (cmd && e.key.toLowerCase() === "c") { e.preventDefault(); copyShot(); }
+        else if (cmd && e.key.toLowerCase() === "s") { e.preventDefault(); saveShot(); }
+        else if (cmd && e.key === "Backspace") { e.preventDefault(); trashShot(); }
+      });
+
+      // The panel moves by its background, like isMovableByWindowBackground.
+      panel.addEventListener("pointerdown", (e) => {
+        if (e.target !== panel && e.target !== $("bar") && e.target !== note && !e.target.classList.contains("spacer")) return;
+        const start = { x: e.clientX - panel.offsetLeft, y: e.clientY - panel.offsetTop };
+        const move = (m) => { panel.style.left = m.clientX - start.x + "px"; panel.style.top = Math.max(24, m.clientY - start.y) + "px"; };
+        const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+        addEventListener("pointermove", move); addEventListener("pointerup", up);
+      });
+
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+      new ResizeObserver(() => { if (open) layout(true); }).observe(screen);
+      openEditor();
+      document.documentElement.dataset.preview = "ready";
+    </script>
+  </body>
+</html>

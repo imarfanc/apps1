@@ -1,0 +1,360 @@
+/* One Clipboard History card (clipboard-card.js). Shared by the Clipboard
+ * History panel and the Settings window's live preview, so it sizes itself
+ * from its own --card-w / --card-h and the panel overrides that per layout.
+ * Uses app.css's tokens, with its own card ground for light and dark. */
+
+.clip-card {
+  --clip-card-ground: #ffffff;
+  --clip-card-ink: #1d1d1f;
+  --clip-card-muted: rgba(0, 0, 0, 0.5);
+  --clip-card-rule: rgba(0, 0, 0, 0.08);
+  --clip-card-edge: 0 1px 3px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  --clip-select: var(--plot, #007aff);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: var(--card-w, 220px);
+  height: var(--card-h, 230px);
+  overflow: hidden;
+  border-radius: var(--card-radius, 14px);
+  font-family: var(--font-body, -apple-system, BlinkMacSystemFont, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--clip-card-ink);
+  background: var(--clip-card-ground);
+  box-shadow: var(--clip-card-edge);
+  outline: 3px solid transparent;
+  outline-offset: 1px;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: outline-color 0.12s;
+}
+
+@media (prefers-color-scheme: dark) {
+  .clip-card {
+    --clip-card-ground: #2c2c2e;
+    --clip-card-ink: rgba(255, 255, 255, 0.92);
+    --clip-card-muted: rgba(255, 255, 255, 0.55);
+    --clip-card-rule: rgba(255, 255, 255, 0.1);
+    --clip-card-edge: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  }
+}
+
+.clip-card[aria-selected="true"] {
+  outline-color: var(--clip-select);
+}
+
+/* --- header band ---------------------------------------------------------- */
+
+.clip-card-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 7px 10px;
+  color: #ffffff;
+  background: var(--head);
+}
+
+.clip-card[data-header="plain"] .clip-card-head {
+  color: var(--clip-card-ink);
+  background: transparent;
+  box-shadow: inset 0 -0.5px 0 var(--clip-card-rule);
+}
+
+.clip-card-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.clip-card-what strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.clip-card-what small {
+  display: block;
+  overflow: hidden;
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
+.clip-card-pin {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 2.5l6.5 6.5-2 1.2-3.3 3.3.3 4.5-2 2-4.2-4.2L5 21l-1.5.5L4 20l5.2-5.3L5 10.5l2-2 4.5.3 3.3-3.3z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 2.5l6.5 6.5-2 1.2-3.3 3.3.3 4.5-2 2-4.2-4.2L5 21l-1.5.5L4 20l5.2-5.3L5 10.5l2-2 4.5.3 3.3-3.3z' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.clip-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.clip-card-icon img {
+  width: 30px;
+  height: 30px;
+  -webkit-user-drag: none;
+}
+
+.clip-card-letter {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+/* Large: the icon is a square as tall as the band, flush with the card's top
+   and side, and the card's own rounded corner clips it. Larger also scales the
+   picture past the padding every Mac icon has, so its shape meets the band's
+   top, right and bottom, and lays a faded copy behind, fading out leftwards. */
+.clip-card[data-icon="corner"] .clip-card-head,
+.clip-card[data-icon="larger"] .clip-card-head {
+  position: relative;
+  overflow: hidden;
+  padding-right: calc(var(--corner-icon, 46px) + 8px);
+}
+
+.clip-card[data-icon="corner"] .clip-card-icon,
+.clip-card[data-icon="larger"] .clip-card-icon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0;
+  box-shadow: none !important;
+}
+
+.clip-card[data-icon="corner"] .clip-card-icon img,
+.clip-card[data-icon="larger"] .clip-card-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.clip-card[data-icon="larger"] .clip-card-icon img {
+  transform: scale(1.24);
+}
+
+.clip-card[data-icon="corner"] .clip-card-letter,
+.clip-card[data-icon="larger"] .clip-card-letter {
+  font-size: 20px;
+}
+
+.clip-card[data-icon="larger"] .clip-card-what {
+  position: relative;
+  z-index: 1;
+}
+
+.clip-card[data-icon="larger"] .clip-card-icon {
+  z-index: 1;
+}
+
+.clip-card-ghost {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: auto;
+  height: 230%;
+  aspect-ratio: 1;
+  opacity: 0.3;
+  transform: translate(18%, -50%);
+  pointer-events: none;
+  -webkit-user-drag: none;
+  -webkit-mask-image: linear-gradient(to left, #000 35%, transparent 85%);
+  mask-image: linear-gradient(to left, #000 35%, transparent 85%);
+}
+
+.clip-card[data-header="plain"] .clip-card-ghost {
+  opacity: 0.18;
+}
+
+.clip-card[data-header="app"] .clip-card-icon:has(.clip-card-letter),
+.clip-card[data-header="kind"] .clip-card-icon:has(.clip-card-letter) {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+}
+
+/* --- body ----------------------------------------------------------------- */
+
+.clip-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 9px 11px;
+}
+
+.clip-card-body p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--card-lines, 6);
+}
+
+.clip-card-body pre {
+  margin: 0;
+  max-height: calc(var(--card-lines, 6) * 1.45em);
+  overflow: hidden;
+  font: 11.5px/1.45 var(--font-data, ui-monospace, monospace);
+  white-space: pre;
+}
+
+.clip-card-body[data-kind="link"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 22%, transparent), transparent 75%);
+}
+
+/* A YouTube thumbnail, picture or video link: the picture fills the body, the words sit on a dark fade. */
+.clip-card-body[data-kind="link"] {
+  position: relative;
+}
+
+.clip-card-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.clip-card-body.has-media .clip-card-media {
+  opacity: 1;
+}
+
+.clip-card-body.has-media::after {
+  content: "";
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.78));
+  pointer-events: none;
+}
+
+.clip-card-body.has-media .clip-card-host,
+.clip-card-body.has-media .clip-card-url {
+  position: relative;
+  z-index: 1;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* The footer already shows the address, so a link card shows only the site. */
+.clip-card-body .clip-card-url {
+  display: none;
+}
+
+.clip-card-host {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--tint) 70%, var(--clip-card-ink));
+}
+
+.clip-card-url {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--clip-card-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-card-body[data-kind="image"],
+.clip-card-body[data-kind="file"],
+.clip-card-body[data-kind="color"] {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+
+.clip-card-thumb {
+  max-width: 88%;
+  max-height: 100%;
+  border-radius: 6px;
+  object-fit: contain;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  -webkit-user-drag: none;
+}
+
+/* A file with no picture: a page with its extension on it. */
+.clip-card-doc {
+  display: grid;
+  place-items: end center;
+  width: 54px;
+  height: 68px;
+  padding-bottom: 10px;
+  border-radius: 4px 14px 4px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--clip-card-muted);
+  background: var(--fill, rgba(120, 120, 128, 0.12));
+  box-shadow: inset 0 0 0 1px var(--clip-card-rule);
+}
+
+.clip-card-swatch {
+  width: 70%;
+  height: 70%;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+/* --- details line and ⌘ number --------------------------------------------- */
+
+.clip-card-foot {
+  flex: none;
+  padding: 0 34px 9px 11px;
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--clip-card-muted);
+  white-space: nowrap;
+}
+
+.clip-card-foot b,
+.clip-card-foot span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clip-card-foot b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--clip-card-ink);
+}
+
+.clip-card-key {
+  position: absolute;
+  right: 9px;
+  bottom: 8px;
+  font: 600 10.5px var(--font-data, ui-monospace, monospace);
+  color: var(--clip-card-muted);
+}

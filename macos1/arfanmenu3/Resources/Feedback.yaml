@@ -1,0 +1,14 @@
+# Where the Feedback window (Menu Panel › Feedback…) sends messages.
+#
+# endpoint: the app's address on cf4's Mac App Feedback (cf4 APPS/app_feedback1,
+#   worker/app-feedback.ts), which replaced the arfanmenu1 val on Nov 22, 2026.
+#   The app adds /feedback to it: it POSTs {id, message, name} there, and
+#   "View public feedback" opens the same address in your browser.
+#   Allowed values: an https:// address, or nothing (endpoint:) to build a copy
+#   that can never send feedback; the window then says feedback is turned off.
+#   Anything else (http://, a typo) is treated as nothing, so it can't send
+#   somewhere unexpected.
+#
+# Feedback is public: anyone can read what is sent. The app sends nothing else
+# here, no usage counts and no settings.
+endpoint: https://cf4.arfanc.workers.dev/api/app_feedback1/arfanmenu3

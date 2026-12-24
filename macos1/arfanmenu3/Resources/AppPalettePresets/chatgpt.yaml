@@ -1,0 +1,18 @@
+# The ChatGPT desktop app has shipped under both bundle ids.
+name: ChatGPT
+bundleIDs:
+  - com.openai.chat
+  - com.openai.codex
+actions:
+  - title: New Chat
+    symbol: square.and.pencil
+    keys: cmd+n
+  - title: Settings
+    symbol: gearshape
+    keys: cmd+,
+  - title: Hide
+    symbol: eye.slash
+    keys: cmd+h
+  - title: Quit
+    symbol: power
+    keys: cmd+q

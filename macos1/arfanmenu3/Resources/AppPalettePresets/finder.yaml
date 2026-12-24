@@ -1,0 +1,23 @@
+# Finder cannot be quit, so Close Window takes Quit's place.
+name: Finder
+bundleIDs:
+  - com.apple.finder
+actions:
+  - title: New Window
+    symbol: macwindow.badge.plus
+    keys: cmd+n
+  - title: New Folder
+    symbol: folder.badge.plus
+    keys: shift+cmd+n
+  - title: New Tab
+    symbol: plus.square.on.square
+    keys: cmd+t
+  - title: Go to Folder
+    symbol: arrow.right.circle
+    keys: shift+cmd+g
+  - title: Hide
+    symbol: eye.slash
+    keys: cmd+h
+  - title: Close Window
+    symbol: xmark.square
+    keys: cmd+w

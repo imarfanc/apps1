@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AppReleaseChannel</key>
+	<string>Beta</string>
+	<key>CFBundleDisplayName</key>
+	<string>ArfanMenu3</string>
+	<key>CFBundleExecutable</key>
+	<string>ArfanMenu3</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.imarfanc.arfanmenu3</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>ArfanMenu3</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.20.10</string>
+	<key>CFBundleVersion</key>
+	<string>1.20.10</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>ArfanMenu3 sends Apple Events when a shortcut or preset you set up controls another app.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>ArfanMenu3 takes the sound of each app you turn down or mute in its Sound &amp; display tab and plays it back quieter. The sound stays on your Mac and is never recorded.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>

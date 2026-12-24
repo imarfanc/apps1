@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>ArfanMenu3</title>
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="liquid.css" id="liquid-theme" />
+    <style>
+      /* The popover's material, arrow, and shadow are AppKit's. This page
+         paints rows onto it and nothing else. */
+      /* Sized by content, not by the popover: the page measures itself and
+         asks AppKit for that height, so a short tab gets a short panel. */
+      html,
+      body {
+        height: auto;
+        overflow: hidden;
+      }
+
+      .panel {
+        display: flex;
+        flex-direction: column;
+        padding: 12px 12px 10px;
+        gap: 10px;
+      }
+
+      .crest {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px 0 2px;
+      }
+
+      /* The app's own mark, the same symbol as the Menu Bar Icon, so the
+         panel is visibly attached to the thing that opened it. */
+      .crest .sym {
+        width: 34px;
+        height: 34px;
+        color: var(--plot);
+        font-size: 34px;
+      }
+
+      .tabs {
+        display: grid;
+        grid-auto-columns: 1fr;
+        grid-auto-flow: column;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 9px;
+        background: var(--fill);
+      }
+
+      .tabs button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 0;
+        border: 0;
+        border-radius: 7px;
+        font-size: 14px;
+        color: var(--muted);
+        background: transparent;
+      }
+
+      .tabs button[aria-selected="true"] {
+        color: var(--plot);
+        background: var(--sheet);
+        box-shadow:
+          0 0 0 0.5px var(--rule),
+          0 0.5px 1.5px rgba(0, 0, 0, 0.14);
+      }
+
+      /* Each tab is grouped, so the list is runs of tiles under quiet
+         labels rather than one undifferentiated column. */
+      .tile-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .tile-group + .tile-group {
+        margin-top: 10px;
+      }
+
+      .group-label {
+        margin: 0 2px 1px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+
+      /* The way into the window: icons only, because their titles are the
+         group names the Sidebar already shows. Ruled off from the tiles above
+         it — this row leaves the Popover, and the tiles do not. */
+      .jump {
+        display: flex;
+        gap: 8px;
+        margin-top: 2px;
+        padding-top: 12px;
+        border-top: 1px solid var(--rule);
+      }
+
+      /* One button height for both rows: the icons read as the same kind of
+         control as Restart and Quit, which they sit directly above. */
+      .jump .btn.icon { width: 34px; flex: 0 0 34px; }
+
+      .jump .btn.icon,
+      .footer .btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 30px;
+        padding: 0;
+      }
+
+      /* The mark, the tabs and the tiles scroll as one, so a long tab gives
+         the tiles the whole height. Past this the column scrolls instead of
+         the popover growing: 440px of tiles, as before, plus the mark and tabs. */
+      .scroll {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: 530px;
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      /* One tile per action: icon, title, one line of consequence, control. */
+      .tile {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        width: 100%;
+        padding: 9px 11px;
+        border: 0;
+        border-radius: 9px;
+        font: inherit;
+        color: var(--ink);
+        text-align: left;
+        background: var(--fill);
+      }
+
+      button.tile:hover {
+        background: var(--fill-strong);
+      }
+
+      .tile .glyph {
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
+        color: var(--plot);
+        font-size: 20px;
+      }
+
+      .tile .text {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .tile .text strong {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      /* Wraps rather than truncating: a clipped sentence stops explaining
+         what the switch beside it does. */
+      .tile .text span {
+        display: block;
+        font-size: 11.5px;
+        line-height: 1.3;
+        color: var(--muted);
+      }
+
+      .tile .chev {
+        flex-shrink: 0;
+        color: var(--faint);
+        font-size: 12px;
+      }
+
+      .tile.running .glyph {
+        opacity: 0.5;
+      }
+
+      .footer {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding-top: 2px;
+      }
+
+      .footer .btn {
+        gap: 6px;
+      }
+
+      /* The default browser switcher: one icon per browser, the current one
+         ringed in the accent color. Wraps if there are more than fit. */
+      .browser-switch {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px;
+        border-radius: 9px;
+        background: var(--fill);
+      }
+
+      .browser-options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        gap: 4px;
+      }
+
+      .browser-options button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        padding: 7px 4px 6px;
+        border: 0;
+        border-radius: 10px;
+        font: inherit;
+        font-size: 11px;
+        color: var(--ink);
+        background: transparent;
+      }
+
+      .browser-options button:hover:not(:disabled) {
+        background: var(--fill-strong);
+      }
+
+      .browser-options button[aria-checked="true"] {
+        background: var(--plot-fill);
+        box-shadow: inset 0 0 0 1.5px var(--plot);
+      }
+
+      .browser-options button:disabled:not(.pending):not([aria-checked="true"]) {
+        opacity: 0.45;
+      }
+
+      .browser-options button.pending {
+        box-shadow: inset 0 0 0 1.5px var(--rule);
+      }
+
+      .browser-options img {
+        width: 28px;
+        height: 28px;
+      }
+
+      .browser-options span {
+        overflow: hidden;
+        width: 100%;
+        text-align: center;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .browser-switch .caption {
+        margin: 0 4px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .browser-switch .caption.warn {
+        color: var(--warn);
+      }
+
+      /* App volume: the apps using sound reuse the browser grid; a dot marks
+         one that is playing. Each saved app is a card: name, then a slider. */
+      .audio-apps button {
+        position: relative;
+      }
+
+      .audio-apps button.playing::after {
+        content: "";
+        position: absolute;
+        top: 6px;
+        right: calc(50% - 20px);
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--plot);
+        box-shadow: 0 0 0 1.5px var(--sheet);
+      }
+
+      .volume-controls .display-switch-space {
+        display: none;
+      }
+
+      /* The Mac's speaker lines up with the apps' mute buttons below it. */
+      .volume-controls > .display-control > span:first-child {
+        justify-content: center;
+        width: 24px;
+      }
+
+      .volume-controls output {
+        width: 44px;
+      }
+
+      .app-volume {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 4px;
+        padding-top: 8px;
+        border-top: 1px solid var(--rule);
+      }
+
+      .app-volume.idle .app-volume-head img {
+        opacity: 0.55;
+      }
+
+      .app-volume-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .app-volume-head img {
+        width: 22px;
+        height: 22px;
+        flex: none;
+      }
+
+      .app-volume-head .text {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .app-volume-head .text strong {
+        display: block;
+        overflow: hidden;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .app-volume-head .text span {
+        display: block;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .app-volume .display-control {
+        min-width: 0;
+      }
+
+      /* The level is kept while muted, so unmuting returns to it; dim it meanwhile. */
+      .app-volume.muted input[type="range"] {
+        opacity: 0.4;
+      }
+
+      .icon-btn {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        color: var(--muted);
+        background: transparent;
+      }
+
+      .icon-btn:hover {
+        color: var(--ink);
+        background: var(--fill-strong);
+      }
+
+      .icon-btn.on {
+        color: var(--warn);
+      }
+
+      .list > .caption,
+      .tile-group > .caption {
+        margin: 0 4px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .status-line {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 9px 11px;
+        border-radius: 9px;
+        background: var(--fill);
+      }
+
+      .status-line .text {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .status-line .text strong {
+        display: block;
+        font-weight: 600;
+      }
+
+      .status-line .text span {
+        display: block;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body class="surface-popover">
+    <div class="panel">
+      <div class="scroll" id="scroll">
+        <div class="crest" id="crest"></div>
+        <div class="tabs" id="tabs" role="tablist"></div>
+        <div class="list" id="list"></div>
+      </div>
+      <div class="jump" id="jump"></div>
+      <div class="footer" id="footer"></div>
+    </div>
+
+    <script src="bridge.js"></script>
+    <script src="popover.js"></script>
+  </body>
+</html>

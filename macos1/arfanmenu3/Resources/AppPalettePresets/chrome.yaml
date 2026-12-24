@@ -1,0 +1,25 @@
+name: Google Chrome
+bundleIDs:
+  - com.google.Chrome
+  - com.google.Chrome.beta
+  - com.google.Chrome.dev
+  - com.google.Chrome.canary
+actions:
+  - title: New Tab
+    symbol: plus.square
+    keys: cmd+t
+  - title: New Window
+    symbol: macwindow.badge.plus
+    keys: cmd+n
+  - title: New Incognito Window
+    symbol: eyeglasses
+    keys: shift+cmd+n
+  - title: Reopen Closed Tab
+    symbol: arrow.uturn.backward.square
+    keys: shift+cmd+t
+  - title: Hide
+    symbol: eye.slash
+    keys: cmd+h
+  - title: Quit
+    symbol: power
+    keys: cmd+q

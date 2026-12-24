@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Screenshot picker</title>
+    <link rel="icon" href="../Resources/AppIcon.png">
+    <style>
+      /* A copy of the native picker (Sources/Features/Screenshots/ScreenshotPicker.swift) over a pretend
+         desktop. The dim, border, size label and hint match PickerView.draw; scrolling capture (S) copies
+         ScrollingCapture.swift's frame, bar and strip. L (last areas), P (precise: handles and Done) and
+         T (timer) copy ScreenshotPicker and ScreenshotCountdown.swift. */
+      :root { --accent: #0a84ff; --dim: rgb(0 0 0 / .28); --pill: rgb(0 0 0 / .72); --proposal: #ff9f0a;
+        --bar-bg: #f6f6f6; --bar-text: #1d1d1f; --bar-muted: #6e6e73; --bar-border: #d2d2d7; }
+      @media (prefers-color-scheme: dark) { :root { --bar-bg: #1c1c1e; --bar-text: #f5f5f7; --bar-muted: #98989d; --bar-border: #38383a; } }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; background: var(--bar-bg); color: var(--bar-text); font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+
+      .caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; border-bottom: 1px solid var(--bar-border); }
+      .caption p { margin: 0; color: var(--bar-muted); font-size: 12px; flex: 1 1 320px; }
+      .caption button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--bar-border); background: transparent; color: inherit; cursor: pointer; }
+      .caption button:hover { border-color: var(--accent); }
+      kbd { font: 11px ui-monospace, SFMono-Regular, monospace; padding: 0 4px; border: 1px solid var(--bar-border); border-radius: 4px; }
+      .tag { color: var(--proposal); font-weight: 600; }
+
+      /* The pretend display. */
+      .screen { position: relative; flex: 1; min-height: 460px; overflow: hidden; user-select: none;
+        background: radial-gradient(120% 90% at 20% 10%, #6a8fd8, transparent 60%), radial-gradient(90% 90% at 90% 90%, #c46a8a, transparent 55%), linear-gradient(160deg, #2b3f73, #1b2238); }
+      .menubar { position: absolute; inset: 0 0 auto; height: 24px; display: flex; gap: 18px; align-items: center; padding: 0 14px; font-size: 13px; color: #fff; background: rgb(30 30 40 / .35); backdrop-filter: blur(20px); }
+      .menubar b { font-weight: 700; }
+      .win { position: absolute; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: #fff; color: #1d1d1f; box-shadow: 0 18px 40px rgb(0 0 0 / .35), 0 0 0 .5px rgb(0 0 0 / .3); }
+      .win header { flex: none; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #ececec; border-bottom: 1px solid #d6d6d6; font-size: 12px; color: #4a4a4a; }
+      .lights { display: flex; gap: 6px; } .lights i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; } .lights i + i { background: #febc2e; } .lights i + i + i { background: #28c840; }
+      .win header span { flex: 1; text-align: center; margin-right: 46px; }
+      #browser { left: 4%; top: 44px; width: 52%; height: calc(100% - 70px); }
+      #notes { right: 4%; top: 52px; width: 34%; height: 40%; }
+      #finder { right: 7%; bottom: 26px; width: 30%; height: 34%; }
+      .page { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+      .site { position: sticky; top: 0; z-index: 1; padding: 10px 18px; background: #1d1d1f; color: #fff; font-weight: 600; font-size: 13px; }
+      .article { padding: 14px 22px 40px; font-size: 13px; line-height: 1.55; }
+      .article h2 { font-size: 18px; margin: 18px 0 6px; } .article p { margin: 0 0 10px; color: #333; }
+      .figure { height: 110px; border-radius: 8px; margin: 12px 0; display: grid; place-items: center; color: #fff; font-weight: 700; }
+      .notes-body { padding: 12px 14px; font-size: 13px; } .notes-body li { margin: 4px 0; }
+      .finder-body { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 14px; font-size: 11px; text-align: center; color: #333; }
+      .finder-body div::before { content: ""; display: block; height: 34px; margin: 0 auto 4px; width: 42px; border-radius: 4px; background: #74b3f2; }
+
+      /* The picker. */
+      #picker { position: absolute; inset: 0; cursor: crosshair; }
+      #picker[hidden] { display: none; }
+      #picker.dimmed { background: var(--dim); }
+      #picker.has-selection { background: transparent; }
+      /* The dim around a picked area: one layer with the area cut out, as PickerView fills it. (A huge
+         box-shadow did the same but Chrome painted the area white.) */
+      #cutout { position: absolute; inset: 0; background: var(--dim); pointer-events: none; }
+      #selection { position: absolute; outline: 1px solid #fff; pointer-events: none; }
+      #selection.scrolling { outline: 2px dashed var(--proposal); outline-offset: 1px; }
+      /* Picking an area in scrolling capture: the border is orange and dashed, as drawArea does it. */
+      #selection.scroll-pick { outline: 1px dashed var(--proposal); }
+      /* A chosen area (P or L): eight round handles, a Done button under it and, from L, which last area it is. */
+      .knob { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; border: 1px solid rgb(0 0 0 / .45); pointer-events: none; }
+      #shoot { position: absolute; width: 78px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; }
+      #recent { font-size: 11.5px; font-weight: 600; color: #ffd60a; padding: 2px 6px; border-radius: 5px; background: rgb(0 0 0 / .7); }
+      #hover { position: absolute; border-radius: 10px; background: color-mix(in srgb, var(--accent) 28%, transparent); pointer-events: none; }
+      .pill { position: absolute; color: #fff; background: var(--pill); pointer-events: none; white-space: nowrap; }
+      #size { font: 500 11px ui-monospace, SFMono-Regular, monospace; padding: 2px 6px; border-radius: 5px; background: rgb(0 0 0 / .7); }
+      /* The help card: PickerView.drawHint, from PickerHint's words. */
+      #hint { left: 50%; bottom: 48px; transform: translateX(-50%); padding: 13px 22px; border-radius: 14px; text-align: center;
+        background: rgb(0 0 0 / .74); border: 1px solid rgb(255 255 255 / .12); max-width: calc(100% - 24px); white-space: normal; }
+      #hint .title { font-size: 15px; font-weight: 600; } #hint .title.accent { color: var(--proposal); }
+      #hint .line { font-size: 12.5px; margin-top: 5px; }
+      #hint .detail { color: rgb(255 255 255 / .78); }
+      #hint .status { font-weight: 600; color: #ffd60a; }
+      #hint .note { font-weight: 600; color: var(--proposal); }
+      #hint .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; color: rgb(255 255 255 / .9); }
+      #hint .cap { display: inline-block; min-width: 20px; height: 20px; line-height: 18px; padding: 0 6px; margin-right: 5px; border-radius: 5px;
+        font-size: 11.5px; font-weight: 700; color: #ffd60a; background: rgb(255 255 255 / .14); border: 1px solid rgb(255 255 255 / .28); }
+
+      /* Proposal: the bar under a scrolling area and the stitched strip beside it. */
+      #scrollbar-ui { position: absolute; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 10px; color: #fff; background: rgb(20 20 22 / .86); box-shadow: 0 8px 24px rgb(0 0 0 / .4); cursor: default; font-size: 12px; }
+      #scrollbar-ui button { font: inherit; padding: 3px 10px; border-radius: 6px; border: 0; cursor: pointer; color: #fff; background: rgb(255 255 255 / .14); }
+      #scrollbar-ui button.primary { background: var(--accent); }
+      #scrollbar-ui .count { font: 500 11px ui-monospace, monospace; color: #ffcc66; }
+      #strip { position: absolute; width: 110px; overflow: hidden; border-radius: 6px; background: #fff; outline: 2px solid var(--proposal); box-shadow: 0 8px 24px rgb(0 0 0 / .4); pointer-events: none; }
+      #strip .clone { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+      /* The timer's countdown (ScreenshotCountdown.swift): a dark rounded square with a big number. */
+      #countdown { position: absolute; width: 150px; height: 150px; border-radius: 28px; color: #fff; background: rgb(30 30 32 / .82);
+        backdrop-filter: blur(20px); box-shadow: 0 12px 30px rgb(0 0 0 / .45); text-align: center; pointer-events: none; }
+      #countdown .number { position: absolute; left: 0; right: 0; top: 20px; height: 90px; line-height: 90px; font-size: 72px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      #countdown .esc { position: absolute; left: 0; right: 0; top: 114px; font-size: 12px; font-weight: 500; color: rgb(255 255 255 / .7); }
+
+      /* What a shot would have been: a stand-in for the corner card. */
+      #result { position: absolute; right: 16px; bottom: 16px; width: 260px; padding: 10px 12px; border-radius: 12px; color: #fff; background: rgb(28 28 30 / .9); box-shadow: 0 12px 30px rgb(0 0 0 / .45); font-size: 12px; }
+      #result[hidden] { display: none; }
+      #result strong { display: block; font-size: 13px; margin-bottom: 2px; }
+      #result .thumb { margin-top: 8px; max-height: 220px; overflow: hidden; border-radius: 6px; background: #fff; position: relative; }
+      #result .thumb .clone { transform-origin: 0 0; }
+      #result button { margin-top: 8px; font: inherit; padding: 3px 10px; border-radius: 6px; border: 0; background: rgb(255 255 255 / .14); color: #fff; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="caption">
+      <p><strong>Screenshot picker</strong> · a browser copy of the native picker. Drag for an area, click for the whole display, <kbd>Space</kbd> for a window, <kbd>S</kbd> for <span class="tag">scrolling capture</span>, <kbd>L</kbd> for the last area, <kbd>P</kbd> to adjust an area before shooting, <kbd>T</kbd> for a timer, <kbd>Esc</kbd> to cancel.</p>
+      <button id="open" type="button">Open picker again</button>
+    </div>
+    <div class="screen" id="screen" tabindex="-1">
+      <div class="menubar"><b></b><b>Safari</b><span>File</span><span>Edit</span><span>View</span><span>History</span></div>
+
+      <section class="win" id="browser" data-name="Safari">
+        <header><div class="lights"><i></i><i></i><i></i></div><span>A long article: Safari</span></header>
+        <div class="page" id="page">
+          <div class="site">The Long Read · sticky site header</div>
+          <div class="article" id="article"></div>
+        </div>
+      </section>
+      <section class="win" id="notes" data-name="Notes">
+        <header><div class="lights"><i></i><i></i><i></i></div><span>Notes</span></header>
+        <div class="notes-body"><strong>Scrolling capture</strong><ul><li>Press S in the picker</li><li>Drag over the page</li><li>Scroll down</li><li>Return when done</li></ul></div>
+      </section>
+      <section class="win" id="finder" data-name="Finder">
+        <header><div class="lights"><i></i><i></i><i></i></div><span>Desktop</span></header>
+        <div class="finder-body"><div>Invoices</div><div>Photos</div><div>Notes</div><div>Work</div></div>
+      </section>
+
+      <div id="picker" class="dimmed">
+        <div id="hover" hidden></div>
+        <div id="cutout" hidden></div>
+        <div id="selection" hidden></div>
+        <div id="knobs" hidden></div>
+        <div id="size" class="pill" hidden></div>
+        <div id="recent" class="pill" hidden></div>
+        <div id="shoot" hidden></div>
+        <div id="hint" class="pill"><div class="title"></div><div class="lines"></div><div class="keys"></div></div>
+        <div id="strip" hidden><div class="clone"></div></div>
+        <div id="scrollbar-ui" hidden><span>Scroll slowly. Click Done or press Return at the end.</span><span class="count"></span><button type="button" id="cancel">Cancel</button><button type="button" class="primary" id="done">Done</button></div>
+      </div>
+      <div id="countdown" hidden><div class="number"></div><div class="esc">Esc cancels</div></div>
+      <div id="result" hidden><strong></strong><span class="what"></span><div class="thumb" hidden></div><button type="button" id="again">Take another</button></div>
+    </div>
+
+    <script>
+      // The article that scrolls, built here so the page stays short.
+      const colors = ["#ff6b6b", "#f7b32b", "#2ec4b6", "#5e60ce", "#e76f51", "#43aa8b"];
+      document.getElementById("article").innerHTML = Array.from({ length: 12 }, (_, i) =>
+        `<h2>${i + 1}. Section ${i + 1}</h2><p>This page is longer than its window, so a normal screenshot only gets the part you can see. Scrolling capture keeps shooting while you scroll and stitches the pieces into one tall picture.</p>` +
+        (i % 2 ? `<div class="figure" style="background:${colors[i % colors.length]}">Figure ${i + 1}</div>` : "") +
+        `<p>Each new piece overlaps the last one a little; the app finds where they line up and adds only the new rows. A sticky header like the one above this page is left out of every piece but the first.</p>`).join("");
+
+      const $ = (id) => document.getElementById(id);
+      const screen = $("screen"), picker = $("picker"), selection = $("selection"), size = $("size"), hint = $("hint"),
+        hover = $("hover"), strip = $("strip"), bar = $("scrollbar-ui"), result = $("result"), page = $("page"),
+        knobs = $("knobs"), shootButton = $("shoot"), recentPill = $("recent"), countdown = $("countdown");
+
+      // Settings the preview pretends to have.
+      // Settings › Screenshots › Timer: how many seconds T counts down before the shot (the app allows 1 to 60).
+      const TIMER_SECONDS = 5;
+      // Settings › Screenshots › Last areas: how many areas L goes through (the app allows 0 to 10; 0 is off).
+      const RECENT_LIMIT = 3;
+      // The smallest area scrolling capture accepts, and the smallest a chosen area can be resized to (points).
+      const SCROLL_MINIMUM = 40, MINIMUM_AREA = 8;
+      // How close to an edge still grabs it, and the Done button's size (PickerGeometry).
+      const GRAB = 8, DONE_W = 78, DONE_H = 28;
+
+      // The same words as PickerHint.make in ScreenshotPicker.swift.
+      function makeHint(mode, chosen, precise, timerSeconds, note) {
+        let hint;
+        if (chosen) {
+          const scrolling = mode === "scroll";
+          hint = { title: "Drag the area or its edges to adjust it",
+            detail: scrolling ? "Then press Return or click Start, and scroll." : "Then press Return or click Done.",
+            keys: [["⏎", scrolling ? "start" : "shoot"], ["L", "last area"], ...(scrolling ? [] : [["S", "scroll it"]]),
+              ["← ↑ ↓ →", "move"], ["Esc", "start over"]],
+            accent: scrolling };
+        } else if (mode === "area") {
+          hint = { title: "Drag to pick an area, or click for the whole display",
+            keys: [["Space", "window"], ["S", "scrolling"], ["L", "last area"], ["P", "precise"], ["T", "timer"], ["Esc", "cancel"]] };
+        } else if (mode === "window") {
+          hint = { title: "Click a window to shoot it",
+            keys: [["Space", "area"], ["S", "scrolling"], ["L", "last area"], ["T", "timer"], ["Esc", "cancel"]] };
+        } else {
+          hint = { title: "Scrolling capture: drag over the part that scrolls",
+            detail: "Then scroll it slowly, and press Return or click Done at the end.",
+            keys: [["S", "area"], ["Space", "window"], ["L", "last area"], ["P", "precise"], ["Esc", "cancel"]], accent: true };
+        }
+        const flags = [];
+        if (precise) flags.push("Precise: adjust before shooting");
+        if (timerSeconds != null && mode !== "scroll") flags.push(`Timer: ${timerSeconds} s`);
+        hint.status = flags.length ? flags.join("  ·  ") : null;
+        hint.note = note || null;
+        return hint;
+      }
+
+      // PickerView.drawHint: the title, then detail, status (yellow) and note (orange) lines, then the keys.
+      function showHint(text) {
+        const title = hint.querySelector(".title");
+        title.textContent = text.title; title.classList.toggle("accent", Boolean(text.accent));
+        hint.querySelector(".lines").replaceChildren(...[["detail", text.detail], ["status", text.status], ["note", text.note]]
+          .filter(([, words]) => words).map(([kind, words]) => {
+            const line = document.createElement("div");
+            line.className = `line ${kind}`; line.textContent = words;
+            return line;
+          }));
+        hint.querySelector(".keys").replaceChildren(...text.keys.map(([key, action]) => {
+          const item = document.createElement("span"), cap = document.createElement("span");
+          cap.className = "cap"; cap.textContent = key;
+          item.append(cap, action);
+          return item;
+        }));
+      }
+
+      // What the picker is doing, like the properties of ScreenshotPicker.
+      let mode = "area", start = null, end = null, scrolling = null, open = true;
+      let precise = false, timed = false;
+      let chosen = null;       // an area waiting for Return or Done (from a P drag, or from L)
+      let recentIndex = null;  // which last area `chosen` is, while L goes through them
+      let note = null;         // one orange line for the help card
+      let edit = null;         // moving or resizing `chosen`: which handle, where the pointer started, the area then
+      let pressed = false;     // the mouse button is down on the picker
+      let ticking = null;      // the countdown's timer, while it runs
+      // The last areas shot, newest first. It starts with one over the Safari page so L works on the first try.
+      const recentAreas = [];
+      {
+        const p = boxOf(page);
+        recentAreas.push(integral({ x: p.x + 24, y: p.y + 44, w: Math.min(380, p.w - 48), h: Math.min(240, p.h - 88) }));
+      }
+
+      function point(event) { const r = screen.getBoundingClientRect(); return { x: event.clientX - r.left, y: event.clientY - r.top }; }
+      const rect = () => start && end ? { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), w: Math.abs(end.x - start.x), h: Math.abs(end.y - start.y) } : null;
+      const place = (el, r) => Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+      const bounds = () => ({ x: 0, y: 0, w: screen.clientWidth, h: screen.clientHeight });
+      const contains = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+      const same = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+      function windowAt(p) {
+        return [...screen.querySelectorAll(".win")].reverse().find((win) => contains(boxOf(win), p));
+      }
+      function boxOf(el) { const r = el.getBoundingClientRect(), s = screen.getBoundingClientRect(); return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }; }
+      // The area kept inside the display, then grown to whole points (CGRect.intersection(…).integral).
+      function clampToScreen(r) {
+        const b = bounds(), x1 = Math.max(r.x, 0), y1 = Math.max(r.y, 0), x2 = Math.min(r.x + r.w, b.w), y2 = Math.min(r.y + r.h, b.h);
+        return integral({ x: x1, y: y1, w: Math.max(0, x2 - x1), h: Math.max(0, y2 - y1) });
+      }
+      function integral(r) {
+        const x = Math.floor(r.x), y = Math.floor(r.y);
+        return { x, y, w: Math.ceil(r.x + r.w) - x, h: Math.ceil(r.y + r.h) - y };
+      }
+
+      // PickerGeometry, with the page's y growing downward: "top" is the edge nearer the top of the screen.
+      function handleAt(p, r) {
+        if (!contains({ x: r.x - GRAB, y: r.y - GRAB, w: r.w + 2 * GRAB, h: r.h + 2 * GRAB }, p)) return null;
+        const left = Math.abs(p.x - r.x) <= GRAB, right = Math.abs(p.x - (r.x + r.w)) <= GRAB;
+        const top = Math.abs(p.y - r.y) <= GRAB, bottom = Math.abs(p.y - (r.y + r.h)) <= GRAB;
+        if (left && top) return "topLeft";
+        if (right && top) return "topRight";
+        if (left && bottom) return "bottomLeft";
+        if (right && bottom) return "bottomRight";
+        if (left) return "left";
+        if (right) return "right";
+        if (top) return "top";
+        if (bottom) return "bottom";
+        return contains(r, p) ? "move" : null;
+      }
+      function apply(handle, r, dx, dy, b, minimum) {
+        if (handle === "move") {
+          return { x: Math.min(Math.max(r.x + dx, b.x), b.x + b.w - r.w), y: Math.min(Math.max(r.y + dy, b.y), b.y + b.h - r.h), w: r.w, h: r.h };
+        }
+        let minX = r.x, maxX = r.x + r.w, minY = r.y, maxY = r.y + r.h;
+        if (["left", "topLeft", "bottomLeft"].includes(handle)) minX = Math.min(Math.max(b.x, minX + dx), maxX - minimum);
+        if (["right", "topRight", "bottomRight"].includes(handle)) maxX = Math.max(Math.min(b.x + b.w, maxX + dx), minX + minimum);
+        if (["top", "topLeft", "topRight"].includes(handle)) minY = Math.min(Math.max(b.y, minY + dy), maxY - minimum);
+        if (["bottom", "bottomLeft", "bottomRight"].includes(handle)) maxY = Math.max(Math.min(b.y + b.h, maxY + dy), minY + minimum);
+        return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+      }
+      // Done sits under the area's right end, or inside its bottom when there is no room below.
+      function doneButton(r, b) {
+        const x = Math.min(Math.max(b.x + 4, r.x + r.w - DONE_W), b.x + b.w - DONE_W - 4);
+        const below = r.y + r.h + 10;
+        return { x, y: below + DONE_H <= b.y + b.h - 4 ? below : r.y + r.h - 10 - DONE_H, w: DONE_W, h: DONE_H };
+      }
+      // The pointer: a hand over the chosen area, arrows on its edges, a crosshair everywhere else.
+      function cursorAt(p) {
+        if (!chosen) return "";
+        if (contains(doneButton(chosen, bounds()), p)) return "pointer";
+        const handle = handleAt(p, chosen);
+        if (handle === "move") return "grab";
+        if (handle === "left" || handle === "right") return "ew-resize";
+        if (handle === "top" || handle === "bottom") return "ns-resize";
+        return "";
+      }
+
+      function clearChosen() { chosen = null; recentIndex = null; edit = null; start = end = null; note = null; }
+
+      // The size under an area (at its right end, or its left end for a chosen area), or inside its bottom
+      // when there is no room below: PickerView.drawLabel(_:below:alignLeft:).
+      function placeSize(r, alignLeft) {
+        size.textContent = `${Math.round(r.w)} × ${Math.round(r.h)}`;
+        const textW = size.offsetWidth - 12, textH = size.offsetHeight - 4;
+        const textX = Math.max(4, alignLeft ? r.x + 6 : r.x + r.w - textW - 10);
+        const roomBelow = r.y + r.h + 10 + textH <= screen.clientHeight - 4;
+        const textY = roomBelow ? r.y + r.h + 10 : r.y + r.h - 6 - textH;
+        Object.assign(size.style, { left: textX - 6 + "px", top: textY - 2 + "px" });
+      }
+
+      // "Last area 1 of 3" above the area's left end, or inside its top when there is no room above.
+      function placeRecent(r) {
+        const count = Math.min(RECENT_LIMIT, recentAreas.length);
+        recentPill.textContent = `Last area ${recentIndex + 1} of ${count}`;
+        const textH = recentPill.offsetHeight - 4, textX = Math.max(4, r.x + 6);
+        const textY = r.y - 10 - textH < 4 ? r.y + 8 : r.y - 10 - textH;
+        Object.assign(recentPill.style, { left: textX - 6 + "px", top: textY - 2 + "px" });
+      }
+
+      function draw() {
+        const dragged = rect(), area = scrolling ? scrolling.area : chosen || (dragged && dragged.w > 0 && dragged.h > 0 ? dragged : null);
+        const showArea = Boolean(area) && mode !== "window";
+        picker.className = mode === "window" ? "" : showArea ? "has-selection" : "dimmed";
+        selection.hidden = !showArea;
+        selection.classList.toggle("scrolling", Boolean(scrolling));
+        selection.classList.toggle("scroll-pick", !scrolling && mode === "scroll");
+        const cutout = $("cutout");
+        cutout.hidden = !showArea;
+        if (showArea) {
+          place(selection, area);
+          const [x1, y1, x2, y2] = [area.x, area.y, area.x + area.w, area.y + area.h].map((v) => v + "px");
+          cutout.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1} ${y1}, ${x2} ${y1}, ${x2} ${y2}, ${x1} ${y2}, ${x1} ${y1})`;
+        }
+        size.hidden = !showArea || Boolean(scrolling);
+        if (!size.hidden) placeSize(area, Boolean(chosen));
+
+        // A chosen area: its eight handles, its Done button and, from L, which last area it is.
+        const isChosen = Boolean(chosen) && !scrolling && mode !== "window";
+        knobs.hidden = shootButton.hidden = !isChosen;
+        recentPill.hidden = !isChosen || recentIndex == null;
+        if (isChosen) {
+          const { x, y, w, h } = chosen;
+          const spots = [[x, y + h], [x + w / 2, y + h], [x + w, y + h], [x, y + h / 2], [x + w, y + h / 2], [x, y], [x + w / 2, y], [x + w, y]];
+          knobs.replaceChildren(...spots.map(([left, top]) => {
+            const knob = document.createElement("i");
+            knob.className = "knob"; Object.assign(knob.style, { left: left + "px", top: top + "px" });
+            return knob;
+          }));
+          const done = doneButton(chosen, bounds());
+          place(shootButton, done);
+          shootButton.textContent = (mode === "scroll" ? "Start" : timed ? "Timer" : "Done") + " ⏎";
+          if (recentIndex != null) placeRecent(chosen);
+        }
+
+        // The help card shows unless an area is being dragged (a chosen area keeps it).
+        hint.hidden = Boolean(scrolling) || (showArea && !chosen);
+        showHint(makeHint(mode, Boolean(chosen), precise, timed ? TIMER_SECONDS : null, note));
+        if (mode !== "window") hover.hidden = true;
+      }
+
+      function show() {
+        stopCountdown();
+        open = true; mode = "area"; precise = false; timed = false; scrolling = null; pressed = false;
+        clearChosen();
+        picker.hidden = false; picker.style.cursor = ""; result.hidden = true; strip.hidden = true; bar.hidden = true;
+        page.scrollTop = 0; screen.focus(); draw();
+      }
+
+      function close() { picker.hidden = true; open = false; scrolling = null; pressed = false; strip.hidden = true; bar.hidden = true; }
+
+      function finish(title, what, thumb) {
+        close();
+        result.querySelector("strong").textContent = title;
+        result.querySelector(".what").textContent = what;
+        const box = result.querySelector(".thumb");
+        box.hidden = !thumb; box.replaceChildren();
+        if (thumb) box.append(thumb);
+        result.hidden = false;
+      }
+
+      // Keeps an area for L (newest first, the same area once, at most RECENT_LIMIT), unless it is the whole display.
+      function remember(r) {
+        const b = bounds();
+        if (RECENT_LIMIT <= 0 || same(r, { x: 0, y: 0, w: b.w, h: b.h })) return;
+        const kept = recentAreas.filter((a) => !same(a, r));
+        recentAreas.splice(0, recentAreas.length, { ...r }, ...kept);
+        recentAreas.length = Math.min(recentAreas.length, RECENT_LIMIT);
+      }
+
+      // The picker chose something: shoot it now, or after the countdown when T is on
+      // (ScreenshotManager.shoot(_:timed:)). `around` is the area to count down over; none means the middle of the screen.
+      function shoot(title, what, area, around) {
+        if (area) remember(area);
+        if (!timed) return finish(title, what);
+        close();
+        startCountdown(around || null, () => finish(title, what));
+      }
+
+      // ScreenshotCountdown: 150 × 150 over the middle of the area, kept off the menu bar and the edges.
+      function startCountdown(area, done) {
+        stopCountdown();
+        let remaining = Math.max(1, TIMER_SECONDS);
+        const b = bounds(), menuBar = 24;
+        const cx = area ? area.x + area.w / 2 : b.w / 2, cy = area ? area.y + area.h / 2 : b.h / 2;
+        Object.assign(countdown.style, { left: Math.min(Math.max(8, cx - 75), b.w - 150 - 8) + "px", top: Math.min(Math.max(menuBar + 8, cy - 75), b.h - 150 - 8) + "px" });
+        countdown.querySelector(".number").textContent = remaining;
+        countdown.hidden = false;
+        ticking = setInterval(() => {
+          remaining -= 1;
+          if (remaining > 0) { countdown.querySelector(".number").textContent = remaining; return; }
+          stopCountdown();
+          done();
+        }, 1000);
+      }
+      function stopCountdown() { clearInterval(ticking); ticking = null; countdown.hidden = true; }
+
+      // Shoots the chosen area, or starts scrolling it in scrolling capture.
+      function commit() {
+        if (!chosen) return;
+        const r = clampToScreen(chosen);
+        if (mode === "scroll") return startScrollingArea(r);
+        shoot("Area", `${r.w} × ${r.h} points.`, r, r);
+      }
+
+      // S with an area chosen, Return in scrolling capture, or a drag there: too small says so, else it starts.
+      function startScrollingArea(r) {
+        if (r.w < SCROLL_MINIMUM || r.h < SCROLL_MINIMUM) { note = "That area is too small to scroll through."; start = end = null; return draw(); }
+        const area = clampToScreen(r);
+        remember(area);
+        chosen = null; recentIndex = null; edit = null; start = end = null; note = null;
+        startScrolling(area);
+      }
+
+      // L: the last area, then the one before, round and round.
+      function nextRecentArea() {
+        const areas = recentAreas.slice(0, RECENT_LIMIT);
+        if (!areas.length) {
+          note = RECENT_LIMIT === 0 ? "Last areas are turned off in Settings › Screenshots." : "No last area yet: shoot an area first.";
+          return draw();
+        }
+        if (mode === "window") mode = "area";
+        const index = recentIndex == null ? 0 : (recentIndex + 1) % areas.length;
+        clearChosen();
+        recentIndex = index;
+        chosen = { ...areas[index] };
+        draw();
+      }
+
+      function nudge(dx, dy) {
+        if (!chosen) return;
+        chosen = apply("move", chosen, dx, dy, bounds(), MINIMUM_AREA);
+        draw();
+      }
+
+      function setMode(next) { mode = next; clearChosen(); draw(); }
+
+      // A pretend stitched picture: a copy of the article, cut to what was scrolled past.
+      function stitched(width) {
+        const s = scrolling, scale = width / s.area.w;
+        const holder = document.createElement("div");
+        const clone = page.cloneNode(true);
+        clone.removeAttribute("id");
+        Object.assign(clone.style, { position: "absolute", width: s.pageBox.w + "px", height: "auto", overflow: "visible",
+          transform: `scale(${scale})`, transformOrigin: "0 0", left: -(s.area.x - s.pageBox.x) * scale + "px", top: -(s.area.y - s.pageBox.y + s.from) * scale + "px" });
+        clone.querySelector(".site").style.position = "static";
+        Object.assign(holder.style, { position: "relative", width: width + "px", height: Math.min(4000, (s.area.h + s.to - s.from) * scale) + "px", overflow: "hidden" });
+        holder.append(clone);
+        return holder;
+      }
+
+      function updateStrip() {
+        const s = scrolling, captured = Math.round(s.area.h + s.to - s.from);
+        bar.querySelector(".count").textContent = `${captured.toLocaleString()} pt · ${s.frames} piece${s.frames === 1 ? "" : "s"}`;
+        // As ScrollingCapture.showStrip and show(_:): beside the area, hanging from its top, growing
+        // down to the bottom of the display, then showing the newest rows.
+        const roomRight = screen.clientWidth - (s.area.x + s.area.w) > 126;
+        const left = roomRight ? s.area.x + s.area.w + 12 : s.area.x - 122;
+        const height = Math.min(screen.clientHeight - s.area.y - 4, (captured * 110) / s.area.w);
+        Object.assign(strip.style, { left: left + "px", top: s.area.y + "px", height: height + "px" });
+        const inner = stitched(110);
+        strip.querySelector(".clone").replaceChildren(inner);
+        // Keep the newest rows in view, as a growing strip would.
+        strip.querySelector(".clone").style.top = Math.min(0, height - inner.offsetHeight) + "px";
+      }
+
+      function startScrolling(area) {
+        const win = windowAt({ x: area.x + area.w / 2, y: area.y + area.h / 2 });
+        scrolling = { area, win, pageBox: boxOf(page), from: page.scrollTop, to: page.scrollTop, frames: 1, overPage: win && win.id === "browser" };
+        const below = area.y + area.h + 50 < screen.clientHeight;
+        bar.hidden = false;
+        bar.firstElementChild.textContent = scrolling.overPage ? "Scroll slowly. Click Done or press Return at the end." : "Nothing under this area scrolls in the preview: try the Safari page.";
+        Object.assign(bar.style, { left: Math.max(8, area.x) + "px", top: (below ? area.y + area.h + 10 : area.y + area.h - 46) + "px" });
+        strip.hidden = false;
+        updateStrip();
+        draw();
+      }
+
+      function doneScrolling() {
+        const s = scrolling, tall = Math.round(s.area.h + s.to - s.from);
+        finish("Scrolling shot", `${Math.round(s.area.w)} × ${tall.toLocaleString()} points, stitched from ${s.frames} piece${s.frames === 1 ? "" : "s"}. In the app it would be saved, copied and shown here like any shot.`, stitched(236));
+      }
+
+      picker.addEventListener("pointerdown", (event) => {
+        if (event.button === 2) return close();
+        if (event.target.closest("#scrollbar-ui")) return;
+        if (scrolling) return;
+        const p = point(event);
+        if (mode === "window") {
+          const win = windowAt(p);
+          if (win) shoot(`Window: ${win.dataset.name}`, `${Math.round(win.offsetWidth)} × ${Math.round(win.offsetHeight)} points, without the desktop behind it.`);
+          return;
+        }
+        if (chosen) {
+          if (contains(doneButton(chosen, bounds()), p)) return commit();
+          const handle = handleAt(p, chosen);
+          if (handle) {
+            edit = { handle, start: p, rect: { ...chosen } };
+            recentIndex = null;
+            pressed = true;
+            try { picker.setPointerCapture(event.pointerId); } catch {}
+            if (handle === "move") picker.style.cursor = "grabbing";
+            return draw();
+          }
+          clearChosen();
+        }
+        // Clicking outside a chosen area drops it and starts a new drag.
+        note = null;
+        start = end = p;
+        pressed = true;
+        try { picker.setPointerCapture(event.pointerId); } catch {}
+        draw();
+      });
+      picker.addEventListener("pointermove", (event) => {
+        const p = point(event);
+        if (mode === "window") {
+          const win = windowAt(p);
+          hover.hidden = !win;
+          if (win) place(hover, boxOf(win));
+          return;
+        }
+        if (edit && pressed) {
+          chosen = apply(edit.handle, edit.rect, p.x - edit.start.x, p.y - edit.start.y, bounds(), MINIMUM_AREA);
+          return draw();
+        }
+        if (start && pressed && !scrolling) { end = p; draw(); }
+        if (!pressed) picker.style.cursor = cursorAt(p);
+      });
+      picker.addEventListener("pointerup", (event) => {
+        pressed = false;
+        if (edit) { edit = null; picker.style.cursor = cursorAt(point(event)); return draw(); }
+        if (!start || scrolling || mode === "window") return;
+        const r = clampToScreen(rect()), isClick = r.w < 4 || r.h < 4;
+        if (precise && !isClick) {
+          // Leave it on screen to adjust.
+          start = end = null;
+          chosen = r;
+          picker.style.cursor = cursorAt(point(event));
+          return draw();
+        }
+        if (mode === "scroll") {
+          if (isClick) { start = end = null; return draw(); }
+          return startScrollingArea(r);
+        }
+        // A click, not a drag, takes the whole display.
+        if (isClick) return shoot("Whole display", `${screen.clientWidth} × ${screen.clientHeight} points.`);
+        shoot("Area", `${r.w} × ${r.h} points.`, r, r);
+      });
+      picker.addEventListener("contextmenu", (event) => event.preventDefault());
+
+      // The proposal: while scrolling, the wheel reaches the page under the area (the real picker would let
+      // scroll events through to the app), and every new stretch of page becomes another piece.
+      picker.addEventListener("wheel", (event) => {
+        if (!scrolling || !scrolling.overPage) return;
+        event.preventDefault();
+        page.scrollTop += event.deltaY;
+        if (page.scrollTop > scrolling.to) {
+          const grew = page.scrollTop - scrolling.to;
+          scrolling.to = page.scrollTop;
+          scrolling.frames += Math.max(1, Math.round(grew / (scrolling.area.h * 0.6)));
+          updateStrip();
+        }
+      }, { passive: false });
+
+      // The keys, as ScreenshotPicker.keyDown reads them (by the key's place on the keyboard, like its key codes).
+      document.addEventListener("keydown", (event) => {
+        if (event.metaKey || event.ctrlKey) return;
+        // During the countdown Escape stops it, with no shot.
+        if (ticking) { if (event.key === "Escape") { event.preventDefault(); stopCountdown(); } return; }
+        if (!open) return;
+        if (scrolling) {
+          if (event.key === "Escape") { event.preventDefault(); close(); }
+          if (event.key === "Enter") { event.preventDefault(); doneScrolling(); }
+          return;
+        }
+        const step = event.shiftKey ? 10 : 1;
+        switch (event.code) {
+          case "Escape": // drop the chosen area or the drag, else close
+            event.preventDefault();
+            if (chosen || start) { clearChosen(); draw(); } else close();
+            break;
+          case "Space": event.preventDefault(); setMode(mode === "window" ? "area" : "window"); break;
+          case "KeyS": if (chosen) startScrollingArea(clampToScreen(chosen)); else setMode(mode === "scroll" ? "area" : "scroll"); break;
+          case "KeyL": nextRecentArea(); break;
+          case "KeyP": precise = !precise; note = null; draw(); break;
+          case "KeyT": timed = !timed; note = null; draw(); break;
+          case "Enter": case "NumpadEnter": event.preventDefault(); if (chosen) commit(); break;
+          case "ArrowLeft": event.preventDefault(); nudge(-step, 0); break;
+          case "ArrowRight": event.preventDefault(); nudge(step, 0); break;
+          case "ArrowUp": event.preventDefault(); nudge(0, -step); break;
+          case "ArrowDown": event.preventDefault(); nudge(0, step); break;
+        }
+      });
+      $("done").onclick = doneScrolling;
+      $("cancel").onclick = close;
+      $("again").onclick = show;
+      $("open").onclick = show;
+      addEventListener("resize", () => { if (scrolling) updateStrip(); else if (open) draw(); });
+
+      show();
+      document.documentElement.dataset.preview = "ready";
+    </script>
+  </body>
+</html>

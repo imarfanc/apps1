@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Center switcher</title>
+    <link rel="icon" href="../Resources/AppIcon.png">
+    <style>
+      /* A copy of the native center switcher (Sources/Features/AppSwitcher/AppSwitcherCenterPanel.swift)
+         over a pretend desktop. Sizes come from AppSwitcherCenterLayout: 12 pt around each icon, 8 pt
+         gaps, 24 pt between apps' previews, 20 pt inset, 22 pt list rows, a 22 pt corner. The keys are
+         AppSwitcherCenterKeys': hold Option, Tab or → for the next app, Shift-Tab or ← back, ` through
+         windows, ↓ and ↑ between apps and windows, let go or Return to switch, Esc to close. It opens on
+         the front app with its focused window highlighted (AppSwitcherCenterOrder.frontIndex). */
+      :root { --text: #1d1d1f; --muted: #6e6e73; --faint: #a1a1a6; --bar-bg: #f6f6f6; --bar-border: #d2d2d7; --accent: #0a84ff;
+        --label: 0 0 0; --material: rgb(246 246 246 / .72); }
+      :root[data-appearance="dark"] { --text: #f5f5f7; --muted: #98989d; --faint: #636366; --label: 255 255 255; --material: rgb(30 30 32 / .62); }
+      @media (prefers-color-scheme: dark) {
+        :root { --bar-bg: #1c1c1e; --bar-border: #38383a; }
+        :root:not([data-appearance="light"]) { --text: #f5f5f7; --muted: #98989d; --faint: #636366; --label: 255 255 255; --material: rgb(30 30 32 / .62); }
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; background: var(--bar-bg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--text); }
+      body:focus { outline: none; }
+
+      .caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; border-bottom: 1px solid var(--bar-border); }
+      .caption p { margin: 0; color: var(--muted); font-size: 12px; flex: 1 1 340px; }
+      .caption label { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+      .caption select, .caption button { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--bar-border); background: transparent; color: inherit; }
+      .caption button { cursor: pointer; } .caption button:hover { border-color: var(--accent); }
+      kbd { font: 11px ui-monospace, SFMono-Regular, monospace; padding: 0 4px; border: 1px solid var(--bar-border); border-radius: 4px; }
+
+      /* The pretend display, with the front app's front window on it. */
+      .screen { position: relative; flex: 1; min-height: 520px; overflow: hidden; user-select: none;
+        background: radial-gradient(120% 90% at 20% 10%, #6a8fd8, transparent 60%), radial-gradient(90% 90% at 90% 90%, #c46a8a, transparent 55%), linear-gradient(160deg, #2b3f73, #1b2238); }
+      .menubar { position: absolute; inset: 0 0 auto; height: 24px; display: flex; gap: 18px; align-items: center; padding: 0 14px; font-size: 13px; color: #fff; background: rgb(30 30 40 / .35); backdrop-filter: blur(20px); }
+      .desk-window { position: absolute; left: 8%; top: 52px; width: 56%; height: 58%; border-radius: 10px; overflow: hidden; background: #fff; color: #1d1d1f; box-shadow: 0 18px 40px rgb(0 0 0 / .35), 0 0 0 .5px rgb(0 0 0 / .3); transition: opacity .15s; }
+      .desk-window header { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #ececec; border-bottom: 1px solid #d6d6d6; font-size: 12px; color: #4a4a4a; }
+      .desk-window header span { flex: 1; text-align: center; margin-right: 46px; }
+      .lights { display: flex; gap: 6px; } .lights i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; } .lights i + i { background: #febc2e; } .lights i + i + i { background: #28c840; }
+      .desk-body { position: absolute; inset: 30px 0 0; }
+      .toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: rgb(0 0 0 / .6); color: #fff; font-size: 12px; }
+
+      /* The panel. */
+      .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 20px; border-radius: 22px; background: var(--material);
+        backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6); box-shadow: 0 22px 60px rgb(0 0 0 / .45), 0 0 0 .5px rgb(0 0 0 / .25);
+        display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--text); }
+      .icons { display: flex; gap: 8px; align-items: flex-start; }
+      .column { display: flex; flex-direction: column; align-items: center; }
+      .tile { position: relative; padding: 12px; border-radius: 14px; cursor: default; }
+      .tile::before { content: ""; position: absolute; inset: 2px; border-radius: 14px; }
+      .tile.selected::before { background: rgb(var(--label) / .18); }
+      .icon { position: relative; display: grid; place-items: center; border-radius: 22%; color: #fff; font-weight: 700; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .2); }
+      .icon.dim { opacity: .5; }
+      .name { height: 24px; font-weight: 500; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .strip { position: relative; overflow: hidden; }
+      .previews { display: flex; gap: 8px; align-items: flex-start; width: max-content; }
+      /* With the gaps either side, 24 pt between one app's previews and the next app's. */
+      .previews .group-gap { flex: none; width: 8px; }
+      .item { position: relative; flex: none; border-radius: 10px; background: rgb(var(--label) / .06); }
+      .item.highlighted { background: rgb(var(--label) / .2); }
+      .item.other { opacity: .55; }
+      .item .thumb { position: absolute; left: 8px; top: 8px; border-radius: 4px; overflow: hidden; display: grid; place-items: center; }
+      .item .title { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 32px; font-size: 12px; text-align: center; line-height: 16px;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .item.minimized .title { color: var(--muted); }
+      .row { position: relative; flex: none; height: 22px; border-radius: 6px; padding: 3px 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row.highlighted { background: rgb(var(--label) / .2); }
+      .row.minimized { color: var(--muted); }
+      .note { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: var(--muted); font-size: 13px; }
+      .col-header { height: 20px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; margin-top: 10px; }
+      .col-header.selected { color: var(--text); font-weight: 600; }
+      .col-rows { overflow: hidden; }
+      .more { height: 16px; font-size: 11px; color: var(--faint); }
+      /* A pretend window picture. */
+      .shot { width: 100%; height: 100%; background: #fff; display: flex; flex-direction: column; }
+      .shot i { flex: none; height: 12%; background: #e9e9e9; }
+      .shot b { flex: 1; margin: 6%; border-radius: 3px; opacity: .85; }
+    </style>
+  </head>
+  <body tabindex="0">
+    <div class="caption">
+      <p>Click the desktop, then hold <kbd>⌥</kbd> and press <kbd>Tab</kbd>: it opens on the app in front with its window highlighted. Keep holding: <kbd>Tab</kbd> or <kbd>→</kbd> next app, <kbd>⇧Tab</kbd> or <kbd>←</kbd> back, <kbd>`</kbd> windows, <kbd>↓</kbd> <kbd>↑</kbd> rows, <kbd>W</kbd> quit, <kbd>H</kbd> hide. Let go to switch, <kbd>Esc</kbd> to close.</p>
+      <label>Show windows as <select id="style"><option value="previews">Previews</option><option value="list">Text list</option><option value="none">Hidden</option></select></label>
+      <label>Windows shown <select id="scope"><option value="selected">Highlighted app only</option><option value="all">Every app</option></select></label>
+      <label>Appearance <select id="appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label><input type="checkbox" id="stop-at-end" checked> Stop at the end while holding Tab</label>
+      <button id="open" type="button" title="Opens the switcher without holding a key; click an app or a window to switch">Open switcher</button>
+    </div>
+    <div class="screen" id="screen">
+      <div class="menubar"><span></span><b id="menu-app"></b><span>File</span><span>Edit</span><span>View</span><span>Window</span></div>
+      <div class="desk-window" id="desk"><header><div class="lights"><i></i><i></i><i></i></div><span id="desk-title"></span></header><div class="desk-body" id="desk-body"></div></div>
+      <div class="panel" id="panel" hidden></div>
+      <div class="toast" id="toast" hidden></div>
+    </div>
+    <script>
+      // Sample apps in App Switcher's order: the pin first, then the running apps. `focused` is each app's
+      // focused window; Safari starts in front.
+      const apps = [
+        { name: "Music", colors: ["#ff6b81", "#e0245e"], letter: "♪", pid: null, windows: [] },
+        { name: "Finder", colors: ["#7fd0ff", "#1e6fd9"], letter: "F", focused: 0, windows: [{ title: "Downloads" }, { title: "Documents" }] },
+        { name: "Safari", colors: ["#7ad8ff", "#0a84ff"], letter: "S", focused: 0, windows: [{ title: "Apple — Start Page" }, { title: "GitHub — imarfanc/t1" }, { title: "Weather", minimized: true }] },
+        { name: "Notes", colors: ["#ffe36e", "#f5b800"], letter: "N", focused: 0, windows: [{ title: "Groceries" }] },
+        { name: "Terminal", colors: ["#5a5a5e", "#1c1c1e"], letter: ">_", focused: 1, windows: [{ title: "~ — zsh" }, { title: "arfanmenu3 — build.sh --selftest" }] },
+        { name: "Mail", colors: ["#8ecbff", "#2f7ff0"], letter: "M", hidden: true, focused: 0, windows: [{ title: "Inbox — 3 unread" }] },
+      ].map((app, i) => ({ pid: 400 + i, ...app }));
+      let front = 2;
+      const C = { tilePadding: 12, spacing: 8, groupGap: 24, inset: 20, rowGap: 10, labelHeight: 24, listRowHeight: 22, listRows: 8, columnRows: 6, preferredColumn: 170, minimumColumn: 100, minimumListWidth: 360, icon: 96, windowSize: 176 };
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, attributes = {}, children = []) => {
+        const node = Object.assign(document.createElement(tag), attributes);
+        for (const child of [].concat(children)) if (child != null) node.append(child);
+        return node;
+      };
+      let open = false, held = false, selected = 0, selectedWindow = null, showTimer = null;
+
+      const settings = () => ({ style: $("style").value, scope: $("scope").value });
+      const thumb = { width: C.windowSize - 16, height: Math.round((C.windowSize - 16) * 0.65) };
+      const previewHeight = thumb.height + 44;
+      const windowsOf = (index) => apps[index]?.pid ? apps[index].windows : [];
+
+      function icon(app, size) {
+        return el("div", { className: "icon" + (app.hidden || !app.pid ? " dim" : ""), style: `width:${size}px;height:${size}px;font-size:${size * 0.38}px;background:linear-gradient(160deg,${app.colors[0]},${app.colors[1]})`, textContent: app.letter });
+      }
+      function picture(app, window) {
+        if (window.minimized) return el("div", { className: "thumb", style: `width:${thumb.width}px;height:${thumb.height}px` }, icon({ ...app, hidden: true }, Math.min(48, thumb.height * 0.6)));
+        return el("div", { className: "thumb", style: `width:${thumb.width}px;height:${thumb.height}px` },
+          el("div", { className: "shot" }, [el("i"), el("b", { style: `background:linear-gradient(160deg,${app.colors[0]},${app.colors[1]})` })]));
+      }
+
+      /** AppSwitcherCenterLayout.plan for the preview's screen. */
+      function plan() {
+        const { style, scope } = settings(), n = apps.length, screen = $("screen").getBoundingClientRect();
+        const maxWidth = screen.width - 80 - 2 * C.inset;
+        const fit = Math.floor((maxWidth - (n - 1) * C.spacing) / n - 2 * C.tilePadding);
+        const iconSize = Math.max(24, Math.min(C.icon, fit)), tile = iconSize + 2 * C.tilePadding;
+        const iconsWidth = Math.max(n * tile + (n - 1) * C.spacing, 180);
+        if (style === "none") return { icon: iconSize, tile, windows: "none", width: iconsWidth };
+        if (style === "list" && scope === "all") {
+          const column = Math.max(tile, Math.min(C.preferredColumn, Math.floor((maxWidth - (n - 1) * C.spacing) / n)));
+          const width = n * column + (n - 1) * C.spacing;
+          if (column >= C.minimumColumn && width <= maxWidth) return { icon: iconSize, tile, column, windows: "columns", rows: C.columnRows, width: Math.max(width, 180) };
+        }
+        if (style === "list") return { icon: iconSize, tile, windows: "list", rows: 4, width: Math.max(iconsWidth, Math.min(C.minimumListWidth, maxWidth)) };
+        return { icon: iconSize, tile, windows: scope === "all" ? "previewsAll" : "previews", width: Math.max(iconsWidth, Math.min(3 * C.windowSize + 2 * C.spacing, maxWidth)) };
+      }
+
+      function render() {
+        const panel = $("panel"), p = plan(), wins = windowsOf(selected);
+        panel.replaceChildren();
+        const item = (app, index, window, style) => {
+          const minimized = window.minimized ? " minimized" : "", text = (window.minimized ? "Minimized · " : "") + window.title;
+          const highlighted = app === selected && index === selectedWindow ? " highlighted" : "";
+          const node = style === "preview"
+            ? el("div", { className: "item" + minimized + highlighted + (app === selected ? "" : " other"), style: `width:${C.windowSize}px;height:${previewHeight}px`, title: window.title },
+                [picture(apps[app], window), el("div", { className: "title", textContent: text })])
+            : el("div", { className: "row" + minimized + highlighted + (app === selected ? "" : " other"), style: `width:${style}px`, textContent: text, title: window.title });
+          node.onmousemove = () => { if (app === selected && selectedWindow !== index) { selectedWindow = index; render(); } };
+          node.onclick = () => commit(app, index);
+          return node;
+        };
+        const icons = el("div", { className: "icons" }, apps.map((app, index) => {
+          const tile = el("div", { className: "tile" + (index === selected ? " selected" : ""), title: app.name }, icon(app, p.icon));
+          tile.onmousemove = () => { if (selected !== index) { selected = index; selectedWindow = null; render(); } };
+          tile.onclick = () => commit(index, null);
+          const column = el("div", { className: "column", style: `width:${p.windows === "columns" ? p.column : p.tile}px` }, tile);
+          if (p.windows === "columns") {
+            const list = windowsOf(index);
+            column.append(el("div", { className: "col-header" + (index === selected ? " selected" : ""), textContent: app.name }),
+              el("div", { className: "col-rows", style: `height:${p.rows * C.listRowHeight}px` }, list.slice(0, p.rows).map((w, i) => item(index, i, w, p.column))),
+              el("div", { className: "more", textContent: !app.pid ? "Not open" : !list.length ? "No windows" : list.length > p.rows ? `+${list.length - p.rows} more` : "" }));
+          }
+          return column;
+        }));
+        panel.append(icons);
+        if (p.windows !== "columns") panel.append(el("div", { className: "name", style: `font-size:${Math.max(13, Math.min(20, p.icon / 6))}px`, textContent: apps[selected].name }));
+        const empty = apps[selected].pid ? "No open windows" : "Not open. Let go to open it.";
+        if (p.windows === "previews" || p.windows === "previewsAll") {
+          const row = el("div", { className: "previews" });
+          const groups = p.windows === "previewsAll" ? apps.map((_, i) => i) : [selected];
+          for (const app of groups) {
+            const list = windowsOf(app);
+            if (!list.length) continue;
+            if (row.children.length) row.append(el("div", { className: "group-gap" }));
+            list.forEach((w, i) => row.append(item(app, i, w, "preview")));
+          }
+          const strip = el("div", { className: "strip", style: `width:${p.width}px;height:${previewHeight}px` }, row);
+          if (!row.children.length) strip.append(el("div", { className: "note", textContent: p.windows === "previewsAll" ? "No open windows" : empty }));
+          panel.append(strip);
+          // Centred when the row is narrower than the strip; otherwise the highlighted window is scrolled into view.
+          requestAnimationFrame(() => {
+            const spare = p.width - row.offsetWidth;
+            const target = row.querySelector(".highlighted") || [...row.children].find((child) => child.classList.contains("item") && !child.classList.contains("other"));
+            row.style.transform = spare > 0 ? `translateX(${spare / 2}px)` : target ? `translateX(${Math.max(spare, Math.min(0, p.width / 2 - target.offsetLeft - C.windowSize / 2))}px)` : "";
+          });
+        } else if (p.windows === "list") {
+          const strip = el("div", { className: "strip", style: `width:${p.width}px;height:${p.rows * C.listRowHeight}px` }, wins.map((w, i) => item(selected, i, w, p.width)));
+          if (!wins.length) strip.append(el("div", { className: "note", textContent: empty }));
+          panel.append(strip);
+        }
+      }
+
+      function show(windowStart) {
+        open = true; selected = front;
+        const wins = windowsOf(front), focused = apps[front].focused ?? null;
+        selectedWindow = settings().style === "none" ? null
+          : windowStart === "next" ? (wins.length ? ((focused ?? -1) + 1) % wins.length : null)
+          : wins.length ? focused : null;
+        render();
+        // As ⌘Tab's, the panel appears after a moment, so a quick tap and release switches without a flash.
+        clearTimeout(showTimer);
+        showTimer = setTimeout(() => { if (open) $("panel").hidden = false; }, 80);
+      }
+      function close() { open = false; held = false; clearTimeout(showTimer); $("panel").hidden = true; }
+      function commit(app = selected, window = selectedWindow) {
+        if (!open) return;
+        close();
+        const target = apps[app];
+        if (!target.pid) return toast(`Opens ${target.name}, as App Switcher does.`);
+        if (window != null && target.windows[window]) target.focused = window;
+        target.hidden = false; front = app;
+        drawDesk();
+      }
+      // With Stop at the end, a held key (a key-repeat) stops at the last app or the first; a fresh press wraps.
+      function move(amount, held = false) {
+        const next = held && $("stop-at-end").checked ? Math.max(0, Math.min(apps.length - 1, selected + amount)) : (selected + amount + apps.length) % apps.length;
+        if (next === selected && held) return;
+        selected = next; selectedWindow = null; render();
+      }
+      function moveWindow(amount) {
+        const { style, scope } = settings();
+        if (style === "none") return;
+        if (scope === "all") {
+          // Every app's windows, in row order, from one app's last window into the next app with any.
+          const flat = apps.flatMap((_, a) => windowsOf(a).map((_, w) => [a, w]));
+          if (!flat.length) return;
+          let at = flat.findIndex(([a, w]) => a === selected && w === selectedWindow);
+          if (at < 0) at = amount > 0 ? flat.findIndex(([a]) => a >= selected) - 1 : flat.findIndex(([a]) => a >= selected);
+          [selected, selectedWindow] = flat[(at + amount + flat.length * 2) % flat.length];
+        } else {
+          const count = windowsOf(selected).length;
+          if (!count) return;
+          selectedWindow = selectedWindow == null ? (amount > 0 ? 0 : count - 1) : (selectedWindow + amount + count) % count;
+        }
+        render();
+      }
+      // Keys while it's open, with the app's starting keys: W quits the highlighted app, H hides it.
+      // The row is shown again; a quit app leaves it, unless it is the pin (Music), which only closes.
+      function keyAction(action, held) {
+        const app = apps[selected];
+        if (held || !app.pid) return;
+        const frontApp = apps[front];
+        if (action === "hide") app.hidden = true;
+        else if (app.name === "Music") app.pid = null;
+        else { apps.splice(selected, 1); selected = Math.min(selected, apps.length - 1); }
+        if (!apps.some((a) => a.pid && !a.hidden)) { close(); return; }
+        // The app in front only changes when it was the one quit or hidden.
+        front = frontApp === app || !apps.includes(frontApp) ? apps.findIndex((a) => a.pid && !a.hidden) : apps.indexOf(frontApp);
+        selectedWindow = null; render(); drawDesk();
+        toast(`${action === "hide" ? "Hid" : "Quit"} ${app.name}. The switcher stays open.`);
+      }
+      let toastTimer;
+      function toast(text) { const t = $("toast"); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2200); }
+      function drawDesk() {
+        const app = apps[front], window = app.windows[app.focused ?? 0];
+        $("menu-app").textContent = app.name;
+        $("desk").hidden = !window || window.minimized;
+        $("desk-title").textContent = window ? window.title : "";
+        $("desk-body").style.background = `linear-gradient(160deg,${app.colors[0]}33,${app.colors[1]}66)`;
+      }
+
+      document.addEventListener("keydown", (event) => {
+        const tab = event.key === "Tab", tick = event.code === "Backquote";
+        if (!open) {
+          if (event.altKey && (tab || tick)) { event.preventDefault(); show(tick ? "next" : "focused"); }
+          return;
+        }
+        const step = event.shiftKey ? -1 : 1;
+        if (tab) move(step, event.repeat);
+        else if (tick) moveWindow(step);
+        else if (event.key === "ArrowRight" || event.key === "ArrowLeft") { if (selectedWindow != null) moveWindow(event.key === "ArrowRight" ? 1 : -1); else move(event.key === "ArrowRight" ? 1 : -1, event.repeat); }
+        else if (event.key === "ArrowDown") { if (selectedWindow == null && windowsOf(selected).length && settings().style !== "none") { selectedWindow = 0; render(); } }
+        else if (event.key === "ArrowUp") { selectedWindow = null; render(); }
+        else if (event.code === "KeyW" || event.code === "KeyH") keyAction(event.code === "KeyW" ? "quit" : "hide", event.repeat);
+        else if (event.key === "Enter") commit();
+        else if (event.key === "Escape") close();
+        else return;
+        event.preventDefault();
+      });
+      document.addEventListener("keyup", (event) => { if (event.key === "Alt" && open && !held) commit(); });
+      window.addEventListener("blur", () => { if (open && !held) close(); });
+      $("open").onclick = () => { show("focused"); held = true; document.body.focus(); };
+      $("screen").addEventListener("mousedown", (event) => { if (!event.target.closest(".panel")) { if (open) close(); document.body.focus(); } });
+      for (const id of ["style", "scope"]) $(id).onchange = () => { if (open) render(); document.body.focus(); };
+      $("stop-at-end").onchange = () => document.body.focus();
+      $("appearance").onchange = (event) => { document.documentElement.dataset.appearance = event.target.value; document.body.focus(); };
+      window.addEventListener("resize", () => { if (open) render(); });
+      drawDesk();
+      document.body.focus();
+    </script>
+  </body>
+</html>

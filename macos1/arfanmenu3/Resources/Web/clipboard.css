@@ -1,0 +1,458 @@
+/* The Clipboard History panel. The page is transparent and fills the panel,
+ * which has one native material behind it. The layout comes from the Options
+ * (data-layout on .clip): a shelf along the bottom, a column on the left or
+ * right, or a window in the middle. Cards are clipboard-card.css. */
+
+.surface-clipboard {
+  background: transparent;
+}
+
+.clip {
+  --clip-gap: 14px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+/* Pinned has its own colour: a yellow tint over the whole panel and on its tab. */
+.clip {
+  --clip-pinned: #f5c400;
+  transition: background-color 0.2s;
+}
+
+.clip[data-board="pinned"]:not([data-tint="false"]) {
+  background: color-mix(in srgb, var(--clip-pinned) 13%, transparent);
+}
+
+.clip-boards button[data-board="pinned"][aria-selected="true"] {
+  background: color-mix(in srgb, var(--clip-pinned) 30%, var(--clip-board-on, #ffffff));
+}
+
+.clip-boards button[data-board="pinned"][aria-selected="true"] .sym,
+.clip-boards button[data-board="pinned"]:hover .sym {
+  color: color-mix(in srgb, var(--clip-pinned) 80%, var(--ink));
+}
+
+/* The "More" placeholder between Pinned and Trash: boards of your own come later. */
+.clip-boards button.clip-board-soon {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.clip-boards button.clip-board-soon:hover {
+  color: var(--muted);
+}
+
+.clip-board-soon-tag {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--fill);
+}
+
+.clip[data-size="s"] {
+  --clip-gap: 10px;
+}
+
+/* --- search, filters, count ------------------------------------------------- */
+
+.clip-top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px 8px;
+}
+
+.clip-search {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
+.clip[data-layout="bottom"] .clip-search {
+  flex: 0 1 320px;
+}
+
+.clip-search .sym {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+/* No box of its own: the rounded fill around it is the field. */
+#search,
+#search:focus {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 13.5px;
+  color: var(--ink);
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+
+#search::placeholder {
+  color: var(--faint);
+}
+
+/* Boards are places, filters narrow a place: so boards are a segmented
+   control with an icon each, and the filters stay small rounded pills. */
+.clip-boards {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+
+.clip-boards button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+}
+
+.clip-boards button .sym {
+  width: 13px;
+  height: 13px;
+}
+
+.clip-boards button:hover {
+  color: var(--ink);
+}
+
+.clip-boards button[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--clip-board-on, #ffffff);
+  box-shadow: 0 0 0 0.5px var(--rule), 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.clip-boards button[aria-selected="true"] .sym {
+  color: var(--plot);
+}
+
+@media (prefers-color-scheme: dark) {
+  .clip-boards {
+    --clip-board-on: rgba(255, 255, 255, 0.16);
+  }
+}
+
+.clip-board-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 15px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--fill);
+  font-variant-numeric: tabular-nums;
+}
+
+.clip-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.clip-filters button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--fill);
+}
+
+.clip-filters button:hover {
+  background: var(--fill-strong);
+}
+
+.clip-filters button[aria-pressed="true"] {
+  color: var(--plot-ink);
+  background: var(--plot);
+}
+
+.clip-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.clip-count.flash {
+  color: var(--plot);
+}
+
+/* Only on the Trash board. */
+.clip-clear {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: #e0443e;
+}
+
+.clip-clear[hidden] {
+  display: none;
+}
+
+.clip-clear:disabled {
+  opacity: 0.4;
+}
+
+/* --- custom name (⌘R) ------------------------------------------------------ */
+
+.clip-namer {
+  width: min(380px, 100%);
+}
+
+.clip-namer strong {
+  font-size: 14px;
+}
+
+.clip-namer input {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: var(--ink);
+  background: var(--fill);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--plot);
+}
+
+.clip-namer small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.clip-namer-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* --- the cards ------------------------------------------------------------ */
+
+.clip-items {
+  display: flex;
+  flex: 1;
+  gap: var(--clip-gap);
+  min-height: 0;
+  padding: 6px 14px 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.clip[data-layout="bottom"] .clip-items {
+  flex-direction: row;
+  align-items: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.clip[data-layout="left"] .clip-items,
+.clip[data-layout="right"] .clip-items {
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.clip[data-layout="left"] .clip-card,
+.clip[data-layout="right"] .clip-card {
+  width: 100%;
+  height: calc(var(--card-h) * 0.72);
+}
+
+.clip[data-layout="window"] .clip-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr));
+  align-content: start;
+}
+
+.clip[data-layout="window"] .clip-card {
+  width: auto;
+}
+
+/* Room for the selection ring when a card is scrolled into view. */
+.clip-card {
+  scroll-margin: 8px 14px;
+}
+
+.clip-card:hover:not([aria-selected="true"]) {
+  outline-color: var(--fill-strong);
+}
+
+.clip-empty {
+  display: grid;
+  flex: 1;
+  grid-column: 1 / -1;
+  place-content: center;
+  gap: 4px;
+  min-height: 100%;
+  padding: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.clip-empty strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* --- key hints ------------------------------------------------------------ */
+
+.clip-hints {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 0 14px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.clip[data-layout="bottom"] .clip-hints {
+  display: none;
+}
+
+/* --- Space: a large preview of the selected item --------------------------- */
+
+.clip-peek {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.clip-peek[hidden] {
+  display: none;
+}
+
+.clip-peek-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(620px, 100%);
+  max-height: 100%;
+  padding: 16px 18px;
+  overflow: auto;
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--clip-sheet, #ffffff);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), 0 0 0 0.5px var(--rule);
+}
+
+@media (prefers-color-scheme: dark) {
+  .clip-peek-sheet {
+    --clip-sheet: #2c2c2e;
+  }
+}
+
+.clip-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clip-peek-head .clip-card-icon img {
+  width: 30px;
+  height: 30px;
+}
+
+.clip-peek-head div {
+  flex: 1;
+  min-width: 0;
+}
+
+.clip-peek-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.clip-peek-head small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.clip-peek-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.clip-peek-text.clip-peek-code {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font: 12.5px/1.5 var(--font-data);
+  white-space: pre;
+  overflow: auto;
+  background: var(--fill);
+}
+
+.clip-peek-image {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 auto;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.clip-peek-swatch {
+  height: 140px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.clip-peek-files {
+  margin: 0;
+  padding-left: 18px;
+  font: 12.5px/1.5 var(--font-data);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.clip-peek-foot {
+  font-size: 12px;
+  color: var(--muted);
+}

@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Clipboard History</title>
+    <link rel="icon" href="../Resources/AppIcon.png">
+    <style>
+      /* PROPOSAL, nothing native yet: a mock of a Clipboard History feature for ArfanMenu3, after Paste
+         (pasteapp.io) but simpler: no folders, no cloud, no phone or iPad app. Three layouts (a shelf along
+         the bottom, a column on the left or right, a window in the middle like the App Launcher), and a Look
+         panel with a live preview, standing in for its Settings Page. Sample items only. */
+      :root { --accent: #0a84ff; --bar-bg: #f6f6f6; --bar-text: #1d1d1f; --bar-muted: #6e6e73; --bar-border: #d2d2d7;
+        --glass: rgb(246 246 248 / .78); --glass-text: #1d1d1f; --glass-muted: #6e6e73; --glass-line: rgb(0 0 0 / .1);
+        --card: #fff; --card-text: #1d1d1f; --card-muted: #6e6e73; --chip: rgb(0 0 0 / .06); --field: rgb(0 0 0 / .06); }
+      @media (prefers-color-scheme: dark) { :root { --bar-bg: #1c1c1e; --bar-text: #f5f5f7; --bar-muted: #98989d; --bar-border: #38383a;
+        --glass: rgb(36 36 40 / .78); --glass-text: #f5f5f7; --glass-muted: #98989d; --glass-line: rgb(255 255 255 / .1);
+        --card: #2a2a2e; --card-text: #f5f5f7; --card-muted: #a1a1a6; --chip: rgb(255 255 255 / .08); --field: rgb(255 255 255 / .08); } }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; background: var(--bar-bg); color: var(--bar-text); font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+
+      .caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-bottom: 1px solid var(--bar-border); }
+      .caption p { margin: 0; color: var(--bar-muted); font-size: 12px; flex: 1 1 360px; }
+      .tag { color: #ff9f0a; font-weight: 600; }
+      kbd { font: 11px ui-monospace, SFMono-Regular, monospace; padding: 0 4px; border: 1px solid var(--bar-border); border-radius: 4px; }
+      .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--chip); }
+      .seg button { font: inherit; font-size: 12px; padding: 3px 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+      .seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+      .caption > button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--bar-border); background: transparent; color: inherit; cursor: pointer; }
+      .caption > button:hover { border-color: var(--accent); }
+
+      .screen { position: relative; flex: 1; min-height: 520px; overflow: hidden;
+        background: radial-gradient(120% 90% at 20% 10%, #6a8fd8, transparent 60%), radial-gradient(90% 90% at 90% 90%, #c46a8a, transparent 55%), linear-gradient(160deg, #2b3f73, #1b2238); }
+      .menubar { position: absolute; inset: 0 0 auto; height: 24px; display: flex; gap: 18px; align-items: center; padding: 0 14px; font-size: 13px; color: #fff; background: rgb(30 30 40 / .35); backdrop-filter: blur(20px); z-index: 1; }
+      .notes { position: absolute; left: 6%; top: 60px; width: 44%; height: 300px; border-radius: 10px; background: #fffdf5; color: #333; box-shadow: 0 18px 40px rgb(0 0 0 / .35);
+        padding: 40px 18px 12px; font-size: 13px; }
+      .notes::before { content: "Notes"; position: absolute; inset: 0 0 auto; height: 28px; line-height: 28px; text-align: center; font-size: 12px; color: #555; background: #ececec; border-radius: 10px 10px 0 0; }
+      .notes .pasted { color: #0a84ff; }
+
+      /* The panel: one element, three layouts. */
+      #panel { position: absolute; z-index: 2; display: flex; flex-direction: column; color: var(--glass-text); background: var(--glass);
+        backdrop-filter: blur(30px) saturate(1.7); box-shadow: 0 20px 60px rgb(0 0 0 / .45), 0 0 0 .5px rgb(0 0 0 / .3), inset 0 0 0 .5px rgb(255 255 255 / .18);
+        transition: opacity .18s, transform .22s cubic-bezier(.2, 1, .4, 1); }
+      #panel.closed { opacity: 0; pointer-events: none; }
+      #panel[data-layout="bottom"] { left: 10px; right: 10px; bottom: 10px; border-radius: 18px; }
+      #panel[data-layout="bottom"].closed { transform: translateY(40px); }
+      #panel[data-layout="left"], #panel[data-layout="right"] { top: 34px; bottom: 10px; width: 340px; border-radius: 18px; }
+      #panel[data-layout="left"] { left: 10px; } #panel[data-layout="right"] { right: 10px; }
+      #panel[data-layout="left"].closed { transform: translateX(-40px); } #panel[data-layout="right"].closed { transform: translateX(40px); }
+      #panel[data-layout="window"] { left: 50%; top: 52%; width: min(760px, calc(100% - 40px)); height: min(500px, calc(100% - 70px)); border-radius: 20px; transform: translate(-50%, -50%); }
+      #panel[data-layout="window"].closed { transform: translate(-50%, -48%) scale(.97); }
+
+      .top { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; flex-wrap: wrap; }
+      .search { flex: 1 1 180px; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 9px; background: var(--field); }
+      .search svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--glass-muted); stroke-width: 2.2; stroke-linecap: round; }
+      .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; }
+      .filters { display: flex; gap: 4px; flex-wrap: wrap; }
+      .filters button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 0; background: var(--chip); color: inherit; cursor: pointer; }
+      .filters button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+      .count { font-size: 11.5px; color: var(--glass-muted); }
+
+      #items { flex: 1; min-height: 0; display: flex; gap: var(--gap); padding: 6px 14px 14px; overflow: auto; scroll-behavior: smooth; scrollbar-width: thin; }
+      #panel[data-layout="bottom"] #items { flex-direction: row; overflow-y: hidden; }
+      #panel[data-layout="left"] #items, #panel[data-layout="right"] #items { flex-direction: column; }
+      #panel[data-layout="window"] #items { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr)); align-content: start; }
+      .empty { margin: auto; color: var(--glass-muted); text-align: center; padding: 30px; }
+
+      /* One saved item. Its look comes from the Look panel (data-* and --vars on #panel). */
+      .item { --head: #5b7cfa; flex: none; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); background: var(--card); color: var(--card-text);
+        box-shadow: 0 1px 3px rgb(0 0 0 / .18), 0 0 0 .5px rgb(0 0 0 / .12); cursor: pointer; position: relative; outline: 3px solid transparent; outline-offset: 1px; transition: outline-color .12s, transform .12s; }
+      #panel[data-layout="bottom"] .item { width: var(--card-w); height: var(--card-h); }
+      #panel[data-layout="left"] .item, #panel[data-layout="right"] .item { width: 100%; height: calc(var(--card-h) * .72); }
+      #panel[data-layout="window"] .item { height: var(--card-h); }
+      .item[aria-selected="true"] { outline-color: var(--accent); }
+      .item:hover { transform: translateY(-1px); }
+      .head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--head); color: #fff; min-height: 44px; }
+      #panel[data-header="plain"] .head { background: transparent; color: var(--card-text); border-bottom: 1px solid var(--glass-line); }
+      .head .what { flex: 1; min-width: 0; }
+      .head strong { display: block; font-size: 14px; line-height: 1.15; }
+      .head small { display: block; font-size: 11.5px; opacity: .85; white-space: nowrap; }
+      .appicon { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff;
+        box-shadow: 0 0 0 1.5px rgb(255 255 255 / .55); }
+      #panel[data-icon="off"] .appicon, #panel[data-time="off"] .head small { display: none; }
+      .key { position: absolute; right: 8px; bottom: 6px; font: 600 10.5px ui-monospace, monospace; color: var(--card-muted); }
+      #panel[data-keys="off"] .key { display: none; }
+      .body { flex: 1; min-height: 0; padding: 9px 11px; overflow: hidden; font-size: 12.5px; line-height: 1.4; }
+      .body.text p { margin: 0; display: -webkit-box; -webkit-line-clamp: var(--lines); -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+      .body.code { font: 11.5px/1.45 ui-monospace, SFMono-Regular, monospace; white-space: pre; color: var(--card-text); }
+      .body.image, .body.file { display: grid; place-items: center; padding: 8px; }
+      .thumb { width: 82%; height: 78%; border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+      .body.color { display: grid; place-items: center; }
+      .body.color .swatch { width: 70%; height: 64%; border-radius: 10px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); }
+      .body.link { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; background: linear-gradient(transparent 0, transparent 40%, var(--card) 100%); }
+      .foot { flex: none; padding: 0 11px 9px; font-size: 11.5px; color: var(--card-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 30px; }
+      #panel[data-details="off"] .foot { display: none; }
+      .foot b { display: block; color: var(--card-text); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+
+      .hints { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 14px 10px; font-size: 11.5px; color: var(--glass-muted); }
+      #panel[data-layout="bottom"] .hints { display: none; }
+
+      /* Space: a big preview of the selected item. */
+      #peek { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgb(0 0 0 / .35); }
+      #peek .sheet { width: min(560px, 90%); max-height: 80%; overflow: auto; border-radius: 16px; padding: 18px 20px; background: var(--card); color: var(--card-text); box-shadow: 0 20px 60px rgb(0 0 0 / .5); white-space: pre-wrap; font-size: 14px; }
+
+      #toast { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); z-index: 5; padding: 8px 14px; border-radius: 10px; color: #fff; background: rgb(28 28 30 / .9); font-size: 12.5px; box-shadow: 0 10px 30px rgb(0 0 0 / .4); }
+
+      /* The Look panel: what the feature's Settings Page would hold, with a live preview card. */
+      #look { position: absolute; right: 14px; top: 34px; z-index: 3; width: 330px; max-height: calc(100% - 48px); overflow: auto; border-radius: 14px; padding: 14px;
+        background: var(--bar-bg); color: var(--bar-text); box-shadow: 0 20px 50px rgb(0 0 0 / .45); }
+      #look h3 { margin: 0 0 2px; font-size: 14px; } #look > p { margin: 0 0 10px; font-size: 12px; color: var(--bar-muted); }
+      #look .preview { display: grid; place-items: center; padding: 14px; margin-bottom: 10px; border-radius: 12px; background: linear-gradient(160deg, #2b3f73, #6a4a78); }
+      #look .preview .item { width: var(--card-w); height: var(--card-h); cursor: default; }
+      #look .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--bar-border); font-size: 12.5px; }
+      #look .row span { color: var(--bar-muted); font-size: 11.5px; display: block; }
+      #look input[type="checkbox"] { width: 34px; height: 20px; accent-color: var(--accent); }
+      #look input[type="range"] { width: 120px; accent-color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <div class="caption">
+      <p><strong>Clipboard History</strong> · <span class="tag">proposal</span>, a mock with sample items. <kbd>⇧⌘V</kbd> or the button opens it; type to search; <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> pick; <kbd>Return</kbd> pastes into the app you were in; <kbd>⌘1</kbd>–<kbd>⌘9</kbd> paste that one; <kbd>Space</kbd> previews; <kbd>⌫</kbd> deletes; <kbd>Esc</kbd> closes.</p>
+      <div class="seg" id="layouts" role="group" aria-label="Layout">
+        <button type="button" data-layout="bottom">Bottom</button><button type="button" data-layout="left">Left</button><button type="button" data-layout="right">Right</button><button type="button" data-layout="window">Window</button>
+      </div>
+      <button type="button" id="toggle">Open / close</button>
+      <button type="button" id="look-toggle">Look…</button>
+    </div>
+    <div class="screen" id="screen">
+      <div class="menubar"><b></b><b>Notes</b><span>File</span><span>Edit</span><span>Format</span><span>View</span></div>
+      <div class="notes" id="notes">Shopping list for Saturday<br>— eggs, oat milk, coffee<br><br><span id="pasted"></span></div>
+
+      <div id="panel" data-layout="bottom" class="closed" role="dialog" aria-label="Clipboard History">
+        <div class="top">
+          <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="query" placeholder="Search the clipboard" aria-label="Search" spellcheck="false"></label>
+          <div class="filters" id="filters" role="group" aria-label="Show"></div>
+          <span class="count" id="count"></span>
+        </div>
+        <div id="items" role="listbox" aria-label="Copied items"></div>
+        <div class="hints"><span>Return pastes</span><span>⌘1–9 paste that one</span><span>Space previews</span><span>⌫ deletes</span></div>
+      </div>
+
+      <div id="look" hidden>
+        <h3>How each item looks</h3>
+        <p>Settings › Clipboard would hold these, with this preview.</p>
+        <div class="preview" id="look-preview"></div>
+        <div class="row"><div>Card size</div><div class="seg" id="size"><button type="button" data-v="s">S</button><button type="button" data-v="m">M</button><button type="button" data-v="l">L</button></div></div>
+        <div class="row"><div>Header colour<span>The coloured band at the top</span></div><div class="seg" id="header"><button type="button" data-v="app">App</button><button type="button" data-v="type">Kind</button><button type="button" data-v="plain">None</button></div></div>
+        <div class="row"><div>Corners</div><input type="range" id="radius" min="4" max="20" value="14" aria-label="Corner roundness"></div>
+        <div class="row"><div>Text lines<span>How much of a copied text shows</span></div><input type="range" id="lines" min="2" max="9" value="6" aria-label="Text lines"></div>
+        <div class="row"><div>App icon</div><input type="checkbox" id="icon" checked></div>
+        <div class="row"><div>When it was copied</div><input type="checkbox" id="time" checked></div>
+        <div class="row"><div>Details line<span>Link title, file path, size</span></div><input type="checkbox" id="details" checked></div>
+        <div class="row"><div>⌘1–9 numbers</div><input type="checkbox" id="keys" checked></div>
+      </div>
+
+      <div id="peek" hidden><div class="sheet" id="peek-sheet"></div></div>
+      <div id="toast" hidden></div>
+    </div>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const APPS = { Safari: "#1e88e5", Chrome: "#34a853", Notes: "#f2b705", Terminal: "#3a3a3c", Finder: "#3d8bfd", Slack: "#611f69", Mail: "#2f7cf6" };
+      const KINDS = { text: ["Text", "#8e8e93"], link: ["Link", "#5b7cfa"], image: ["Image", "#ff7a59"], file: ["File", "#30b0c7"], color: ["Colour", "#bf5af2"], code: ["Code", "#32d74b"] };
+      const now = Date.now(), min = 60e3;
+      let items = [
+        { kind: "link", app: "Chrome", at: now - 8 * 60 * min, title: "Introducing talkie: a 13B vintage language model", text: "talkie-lm.com/introducing-talkie", art: "linear-gradient(135deg,#f5f1e6,#d9d2bf)" },
+        { kind: "text", app: "Mail", at: now - 3 * min, text: "Hi Sam — the invoice for November is attached. Let me know if the totals look right and I'll send the next one on the 1st." },
+        { kind: "image", app: "Finder", at: now - 17 * 60 * min, text: "2027 calendar.png · 1840 × 1200 px · 612 KB", art: "linear-gradient(160deg,#e85d3a,#b13a1f)" },
+        { kind: "code", app: "Terminal", at: now - 25 * min, text: "git status --short\ncd macos1/arfanmenu3\n./build.sh --install" },
+        { kind: "color", app: "Safari", at: now - 2 * 60 * min, text: "#FF6B35", swatch: "#ff6b35" },
+        { kind: "file", app: "Finder", at: now - 17 * 60 * min, text: "~/Desktop/ArfanMenu3-Screenshot-26.11.25 at 09.14.02.png", art: "linear-gradient(160deg,#1f2a44,#3b4f7a)" },
+        { kind: "text", app: "Notes", at: now - 50 * min, text: "Gas: regular 2.89, plus 3.19, diesel 3.49" },
+        { kind: "link", app: "Slack", at: now - 26 * 60 * min, title: "Paste — the clipboard manager", text: "pasteapp.io", art: "linear-gradient(135deg,#ffd76a,#ff9f43)" },
+        { kind: "text", app: "Safari", at: now - 3 * 24 * 60 * min, text: "Val Town shuts down on Jan 1, 2027. Move everything to cf4 by Dec 20." },
+      ].sort((a, b) => b.at - a.at);
+
+      const panel = $("panel");
+      let layout = "bottom", filter = "all", selected = 0;
+      const look = { size: "m", header: "app", radius: 14, lines: 6, icon: true, time: true, details: true, keys: true };
+      const SIZES = { s: [180, 180], m: [220, 230], l: [270, 290] };
+
+      const ago = (t) => { const m = Math.round((now - t) / min); return m < 1 ? "Just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
+      const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+      function cardHTML(item, index) {
+        const [kindName, kindColor] = KINDS[item.kind];
+        const head = look.header === "type" ? kindColor : APPS[item.app];
+        let body = "", foot = "";
+        if (item.kind === "text") { body = `<div class="body text"><p>${esc(item.text)}</p></div>`; foot = `${item.text.length} characters`; }
+        else if (item.kind === "code") { body = `<div class="body code">${esc(item.text)}</div>`; foot = `${item.text.split("\n").length} lines`; }
+        else if (item.kind === "link") { body = `<div class="body link" style="background-image:linear-gradient(transparent 30%,var(--card)),${item.art}"></div>`; foot = `<b>${esc(item.title)}</b>${esc(item.text)}`; }
+        else if (item.kind === "image") { body = `<div class="body image"><div class="thumb" style="background:${item.art}"></div></div>`; foot = esc(item.text); }
+        else if (item.kind === "file") { body = `<div class="body file"><div class="thumb" style="background:${item.art}"></div></div>`; foot = esc(item.text); }
+        else if (item.kind === "color") { body = `<div class="body color"><div class="swatch" style="background:${item.swatch}"></div></div>`; foot = item.text; }
+        return `<div class="item" role="option" data-index="${index}" aria-selected="${index === selected}" style="--head:${head}">
+          <div class="head"><div class="what"><strong>${kindName}</strong><small>${ago(item.at)}</small></div><div class="appicon" style="background:${APPS[item.app]}" title="${item.app}">${item.app[0]}</div></div>
+          ${body}<div class="foot">${foot}</div>${index < 9 ? `<span class="key">⌘${index + 1}</span>` : ""}</div>`;
+      }
+
+      const shown = () => {
+        const q = $("query").value.trim().toLowerCase();
+        return items.map((item, i) => ({ item, i })).filter(({ item }) => (filter === "all" || item.kind === filter || (filter === "text" && item.kind === "code"))
+          && (!q || [item.text, item.title, item.app, KINDS[item.kind][0]].join(" ").toLowerCase().includes(q)));
+      };
+      function render() {
+        const list = shown();
+        selected = Math.min(selected, Math.max(0, list.length - 1));
+        $("items").innerHTML = list.length ? list.map(({ item }, n) => cardHTML(item, n)).join("") : `<div class="empty">Nothing copied matches.<br>Copy something, or clear the search.</div>`;
+        $("count").textContent = `${list.length} of ${items.length}`;
+        $("items").querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        $("look-preview").innerHTML = cardHTML(items.find((i) => i.kind === "link") || items[0], 0);
+        $("look-preview").firstElementChild?.setAttribute("aria-selected", "false");
+      }
+      function applyLook() {
+        const [w, h] = SIZES[look.size];
+        for (const el of [panel, $("look")]) {
+          el.style.setProperty("--card-w", w + "px"); el.style.setProperty("--card-h", h + "px");
+          el.style.setProperty("--radius", look.radius + "px"); el.style.setProperty("--lines", look.lines);
+          el.style.setProperty("--gap", look.size === "s" ? "10px" : "14px");
+          Object.assign(el.dataset, { header: look.header, icon: look.icon ? "on" : "off", time: look.time ? "on" : "off", details: look.details ? "on" : "off", keys: look.keys ? "on" : "off" });
+        }
+        for (const [id, key] of [["size", "size"], ["header", "header"]]) for (const b of $(id).children) b.setAttribute("aria-pressed", String(b.dataset.v === look[key]));
+        render();
+      }
+
+      // Filters
+      $("filters").innerHTML = [["all", "All"], ["text", "Text"], ["link", "Links"], ["image", "Images"], ["file", "Files"], ["color", "Colours"]]
+        .map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join("");
+      const setFilter = (v) => { filter = v; selected = 0; for (const b of $("filters").children) b.setAttribute("aria-pressed", String(b.dataset.v === v)); render(); };
+      $("filters").addEventListener("click", (e) => e.target.dataset.v && setFilter(e.target.dataset.v));
+      setFilter("all");
+
+      // Layout
+      const setLayout = (v) => { layout = v; panel.dataset.layout = v; for (const b of $("layouts").children) b.setAttribute("aria-pressed", String(b.dataset.layout === v)); render(); };
+      $("layouts").addEventListener("click", (e) => { if (e.target.dataset.layout) { setLayout(e.target.dataset.layout); openPanel(); } });
+
+      // Open, close, paste
+      const isOpen = () => !panel.classList.contains("closed");
+      function openPanel() { panel.classList.remove("closed"); $("query").focus(); render(); }
+      function closePanel() { panel.classList.add("closed"); $("peek").hidden = true; $("query").blur(); }
+      $("toggle").addEventListener("click", () => (isOpen() ? closePanel() : openPanel()));
+      function toast(text) { const t = $("toast"); t.textContent = text; t.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, 2200); }
+      function paste(n) {
+        const entry = shown()[n]; if (!entry) return;
+        const { item, i } = entry;
+        // Pasting moves it to the front, as Paste does.
+        items.splice(i, 1); items.unshift({ ...item, at: Date.now(), app: item.app }); selected = 0;
+        closePanel();
+        if (["text", "code", "link", "color"].includes(item.kind)) $("pasted").innerHTML += `<span class="pasted">${esc(item.kind === "link" ? item.text : item.text.split("\n")[0])}</span><br>`;
+        toast(`Pasted into Notes: ${KINDS[item.kind][0].toLowerCase()} from ${item.app}`);
+      }
+      $("items").addEventListener("click", (e) => { const card = e.target.closest(".item"); if (!card) return; selected = Number(card.dataset.index); render(); });
+      $("items").addEventListener("dblclick", (e) => { const card = e.target.closest(".item"); if (card) paste(Number(card.dataset.index)); });
+      $("query").addEventListener("input", () => { selected = 0; render(); });
+
+      document.addEventListener("keydown", (e) => {
+        const cmd = e.metaKey || e.ctrlKey;
+        if (cmd && e.shiftKey && e.key.toLowerCase() === "v") { e.preventDefault(); isOpen() ? closePanel() : openPanel(); return; }
+        if (!isOpen()) return;
+        if (!$("peek").hidden) { if (e.key === " " || e.key === "Escape") { e.preventDefault(); $("peek").hidden = true; } return; }
+        const count = shown().length;
+        const across = layout === "bottom" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+        const cols = layout === "window" ? Math.max(1, Math.round($("items").clientWidth / (SIZES[look.size][0] + 14))) : 1;
+        if (e.key === "Escape") { e.preventDefault(); closePanel(); }
+        else if (e.key === "Enter") { e.preventDefault(); paste(selected); }
+        else if (cmd && /^[1-9]$/.test(e.key)) { e.preventDefault(); paste(Number(e.key) - 1); }
+        else if (e.key === across[1] || (layout === "window" && e.key === "ArrowRight")) { e.preventDefault(); selected = Math.min(count - 1, selected + 1); render(); }
+        else if (e.key === across[0] || (layout === "window" && e.key === "ArrowLeft")) { e.preventDefault(); selected = Math.max(0, selected - 1); render(); }
+        else if (layout === "window" && e.key === "ArrowDown") { e.preventDefault(); selected = Math.min(count - 1, selected + cols); render(); }
+        else if (layout === "window" && e.key === "ArrowUp") { e.preventDefault(); selected = Math.max(0, selected - cols); render(); }
+        else if (e.key === " " && !$("query").value) { e.preventDefault(); const it = shown()[selected]?.item; if (it) { $("peek-sheet").textContent = (it.title ? it.title + "\n" : "") + it.text; $("peek").hidden = false; } }
+        else if ((e.key === "Backspace" || e.key === "Delete") && !$("query").value) { e.preventDefault(); const entry = shown()[selected]; if (entry) { items.splice(entry.i, 1); render(); toast("Deleted from the history"); } }
+      });
+
+      // The Look panel
+      $("look-toggle").addEventListener("click", () => { $("look").hidden = !$("look").hidden; });
+      $("size").addEventListener("click", (e) => { if (e.target.dataset.v) { look.size = e.target.dataset.v; applyLook(); } });
+      $("header").addEventListener("click", (e) => { if (e.target.dataset.v) { look.header = e.target.dataset.v; applyLook(); } });
+      $("radius").addEventListener("input", (e) => { look.radius = Number(e.target.value); applyLook(); });
+      $("lines").addEventListener("input", (e) => { look.lines = Number(e.target.value); applyLook(); });
+      for (const key of ["icon", "time", "details", "keys"]) $(key).addEventListener("change", (e) => { look[key] = e.target.checked; applyLook(); });
+
+      setLayout("bottom");
+      applyLook();
+      openPanel();
+      document.documentElement.dataset.preview = "ready";
+    </script>
+  </body>
+</html>

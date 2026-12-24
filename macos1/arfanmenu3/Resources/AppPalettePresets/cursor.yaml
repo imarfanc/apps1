@@ -1,0 +1,25 @@
+name: Cursor
+bundleIDs:
+  - com.todesktop.230313mzl4w4u92
+actions:
+  - title: New File
+    symbol: doc.badge.plus
+    keys: cmd+n
+  - title: New Window
+    symbol: macwindow.badge.plus
+    keys: shift+cmd+n
+  - title: Quick Open
+    symbol: magnifyingglass
+    keys: cmd+p
+  - title: Command Palette
+    symbol: command
+    keys: shift+cmd+p
+  - title: Toggle Sidebar
+    symbol: sidebar.left
+    keys: cmd+b
+  - title: Hide
+    symbol: eye.slash
+    keys: cmd+h
+  - title: Quit
+    symbol: power
+    keys: cmd+q

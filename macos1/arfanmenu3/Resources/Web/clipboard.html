@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: menu3-icon: https:; media-src https:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Clipboard History</title>
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="clipboard-card.css" />
+    <link rel="stylesheet" href="clipboard.css" />
+  </head>
+  <body class="surface-clipboard">
+    <!-- The panel puts one native material behind the whole page, so the page
+         is transparent and fills it. The layout (bottom, left, right, window)
+         comes from the Options and decides the arrangement in clipboard.css. -->
+    <div class="clip" id="clip" data-layout="bottom" role="dialog" aria-label="Clipboard History">
+      <div class="clip-top">
+        <div class="clip-boards" id="boards" role="tablist" aria-label="Boards"></div>
+        <button type="button" class="clip-clear" id="clear-trash" tabindex="-1" title="Delete everything in the Trash for good" hidden>Clear</button>
+        <label class="clip-search">
+          <span class="sym" id="search-icon" aria-hidden="true"></span>
+          <input type="text" id="search" placeholder="Search the clipboard" autofocus autocomplete="off" spellcheck="false"
+                 aria-label="Search the clipboard" aria-controls="items" role="combobox" aria-expanded="true" />
+        </label>
+        <div class="clip-filters" id="filters" role="group" aria-label="Show"></div>
+        <span class="clip-count" id="count" aria-live="polite"></span>
+      </div>
+      <div class="clip-items" id="items" role="listbox" aria-label="Copied items"></div>
+      <div class="clip-hints" id="hints"></div>
+    </div>
+
+    <div class="clip-peek" id="peek" hidden>
+      <div class="clip-peek-sheet" id="peek-sheet" role="dialog" aria-modal="true" aria-label="Preview"></div>
+    </div>
+
+    <!-- ⌘R or the card's menu: a custom name, shown in the card's header. -->
+    <div class="clip-peek" id="namer" hidden>
+      <div class="clip-peek-sheet clip-namer" role="dialog" aria-modal="true" aria-labelledby="namer-title">
+        <strong id="namer-title">Add custom name</strong>
+        <input type="text" id="name-field" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Name this card" aria-labelledby="namer-title" />
+        <small>Shown on the card instead of its kind, and found by search. Leave it empty to remove it.</small>
+        <div class="clip-namer-buttons">
+          <button type="button" class="btn" id="name-cancel">Cancel</button>
+          <button type="button" class="btn primary" id="name-save">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="bridge.js"></script>
+    <script src="clipboard-card.js"></script>
+    <script src="clipboard.js"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+# The actions an app gets when it has no preset of its own.
+# Each action sends its keys to the app, after bringing the window forward.
+# keys: modifiers (cmd, shift, option, ctrl) and one key, joined by "+".
+name: Any app
+default: true
+actions:
+  - title: Hide
+    symbol: eye.slash
+    keys: cmd+h
+  - title: Quit
+    symbol: power
+    keys: cmd+q
+  - title: New
+    symbol: plus.square
+    keys: cmd+n
+  - title: New (Shift)
+    symbol: plus.square.on.square
+    keys: shift+cmd+n

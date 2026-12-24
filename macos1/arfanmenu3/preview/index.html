@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>ArfanMenu3 preview</title>
+    <link rel="icon" href="../Resources/AppIcon.png">
+    <link rel="stylesheet" href="./launcher.css">
+  </head>
+  <body>
+    <header>
+      <div><img src="../Resources/AppIcon.png" alt=""><div><strong>ArfanMenu3 · preview</strong><p>The real settings window, Permissions window, popover, Quick Panel, App Switcher and center switcher with sample settings. Gestures, hotkeys and scripts need the app.</p></div></div>
+      <nav id="views" aria-label="Preview states"></nav>
+      <button id="reset" type="button" title="Forget the settings and shortcuts changed in the preview">Reset saved state</button>
+    </header>
+    <main><iframe id="frame" name="app" title="ArfanMenu3 sample window"></iframe></main>
+    <script type="module">
+      import { launch } from "./launcher.mjs";
+      launch({ storage: "arfanmenu3", views: [
+        "Settings",
+        ["Home", "app.html"],
+        ["Trackpad", "app.html?route=trackpad"],
+        ["Corners", "app.html?route=corners"],
+        ["Menu Bar Items", "app.html?route=menuBarItems"],
+        ["App Palette", "app.html?route=appPalette"],
+        ["App Switcher", "app.html?route=appSwitcher"],
+        ["App Launcher", "app.html?route=launcher"],
+        ["Statistics", "app.html?route=statistics"],
+        ["Import & Export", "app.html?route=transfer"],
+        ["Classic theme", "app.html?theme=classic"],
+        "Permissions",
+        ["Set Up window", "app.html?page=permissions&access=none"],
+        ["On macOS 27.3", "app.html?page=permissions&access=none&macos=27.3"],
+        ["Restart to finish", "app.html?page=permissions&access=waiting"],
+        ["All allowed", "app.html?page=permissions&access=all&macos=27.3"],
+        ["Settings page", "app.html?route=permissions&access=ready"],
+        "Shortcuts",
+        ["Custom", "app.html?route=shortcuts"],
+        ["Presets", "app.html?route=launch"],
+        "Panels",
+        ["Popover", "app.html?page=popover"],
+        ["Quick Panel", "app.html?page=quick"],
+        ["App Switcher", "app.html?page=switcher"],
+        ["Center switcher", "center-switcher.html"],
+        ["App Launcher", "app.html?page=launcher"],
+        "Screenshots",
+        ["Picker", "screenshot-picker.html"],
+        ["Editor", "screenshot-editor.html"],
+        ["Settings", "app.html?route=screenshots"],
+        "Clipboard",
+        ["Panel", "app.html?page=clipboard"],
+        ["Settings", "app.html?route=clipboard"],
+        ["First mock", "clipboard-history.html"],
+      ] });
+    </script>
+  </body>
+</html>

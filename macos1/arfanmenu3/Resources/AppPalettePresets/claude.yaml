@@ -1,0 +1,16 @@
+name: Claude
+bundleIDs:
+  - com.anthropic.claudefordesktop
+actions:
+  - title: New Chat
+    symbol: square.and.pencil
+    keys: cmd+n
+  - title: Settings
+    symbol: gearshape
+    keys: cmd+,
+  - title: Hide
+    symbol: eye.slash
+    keys: cmd+h
+  - title: Quit
+    symbol: power
+    keys: cmd+q

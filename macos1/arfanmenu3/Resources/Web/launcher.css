@@ -1,0 +1,246 @@
+/* The App Launcher. The page is transparent: each .launcher-surface reports its box
+ * and border-radius to the native side, which puts a material of the same
+ * shape behind it and sizes the panel to .launcher. So the whole arrangement —
+ * how many surfaces, where, how big, how round — is decided here. */
+
+:root {
+  --launcher-width: 780px;
+  --launcher-search-width: 600px;
+  --launcher-search-height: 58px;
+  --launcher-gap: 14px;
+  --launcher-body-height: 470px;
+  --launcher-radius: 26px;
+  /* Set from the App Launcher's Icon size setting. */
+  --launcher-icon: 56px;
+  --launcher-columns: 7;
+  --launcher-list-icon: 30px;
+}
+
+.surface-launcher {
+  background: transparent;
+}
+
+.launcher {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--launcher-gap);
+  width: var(--launcher-width);
+}
+
+/* --- search ---------------------------------------------------------------- */
+
+.launcher-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: var(--launcher-search-width);
+  height: var(--launcher-search-height);
+  padding: 0 22px;
+  border-radius: calc(var(--launcher-search-height) / 2);
+}
+
+.launcher-search .sym {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+
+/* No box: the surface is the field, the way Spotlight reads. */
+#search,
+#search:focus {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-size: 22px;
+  color: var(--ink);
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+
+#search::placeholder {
+  color: var(--faint);
+}
+
+/* --- results --------------------------------------------------------------- */
+
+.launcher-body {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: var(--launcher-body-height);
+  border-radius: var(--launcher-radius);
+  overflow: hidden;
+}
+
+.launcher-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 16px 12px;
+}
+
+.launcher-section + .launcher-section {
+  margin-top: 6px;
+  padding-top: 6px;
+  box-shadow: inset 0 0.5px 0 var(--rule);
+}
+
+.launcher-section-title {
+  margin: 8px 6px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.launcher-items {
+  display: grid;
+  grid-template-columns: repeat(var(--launcher-columns), minmax(0, 1fr));
+  gap: 2px 4px;
+}
+
+.launcher-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 4px 8px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+}
+
+.launcher-item:hover {
+  background: var(--fill);
+}
+
+.launcher-item[aria-selected="true"] {
+  background: var(--fill-strong);
+}
+
+.launcher-icon {
+  flex-shrink: 0;
+  width: var(--launcher-icon);
+  height: var(--launcher-icon);
+  -webkit-user-drag: none;
+}
+
+/* Shown when an icon cannot be drawn: the app's first letter. */
+.launcher-icon.fallback {
+  display: grid;
+  place-items: center;
+  border-radius: 22%;
+  font-size: calc(var(--launcher-icon) * 0.45);
+  font-weight: 600;
+  color: var(--plot-ink);
+  background: var(--plot);
+}
+
+.launcher-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Running, as the Dock marks it. */
+.launcher-item.running::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.launcher-badge {
+  display: none;
+}
+
+.launcher-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+}
+
+/* --- list layout ----------------------------------------------------------- */
+
+.launcher[data-layout="list"] .launcher-items {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+.launcher[data-layout="list"] .launcher-item {
+  flex-direction: row;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 9px;
+}
+
+.launcher[data-layout="list"] .launcher-icon {
+  width: var(--launcher-list-icon);
+  height: var(--launcher-list-icon);
+}
+
+.launcher[data-layout="list"] .launcher-icon.fallback {
+  font-size: calc(var(--launcher-list-icon) * 0.45);
+}
+
+.launcher[data-layout="list"] .launcher-name {
+  flex: 1;
+  font-size: 14px;
+  text-align: left;
+}
+
+.launcher[data-layout="list"] .launcher-badge {
+  display: inline;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.launcher[data-layout="list"] .launcher-item.running::after {
+  display: none;
+}
+
+/* --- foot ------------------------------------------------------------------ */
+
+.launcher-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 22px;
+  font-size: 11.5px;
+  color: var(--muted);
+  box-shadow: inset 0 0.5px 0 var(--rule);
+}
+
+.launcher-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-data);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launcher-keys {
+  flex-shrink: 0;
+}
