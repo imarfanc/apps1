@@ -15,6 +15,7 @@ test('identity and views are unchanged', () => {
 test('each activity bar entry has its own icon', () => {
   const icons = manifest.contributes.viewsContainers.activitybar.map((c) => c.icon);
   assert.equal(new Set(icons).size, 2);
+  icons.push(manifest.icon);
   icons.forEach((icon) => assert.ok(fs.existsSync(path.join(__dirname, '..', icon)), icon));
 });
 

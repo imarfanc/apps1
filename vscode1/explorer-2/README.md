@@ -1,7 +1,8 @@
 # Explorer 2
 
-Two extra trees for VSRustium and VS Code. The built-in Explorer and Source
-Control stay as they are.
+Two extra trees for VSRustium and VS Code, plus **Reveal in Explorer** icons in
+the built-in Source Control. It replaces the separate Reveal Changed File
+extension: uninstall `local.reveal-changed-file` so they do not clash.
 
 - **EXPLORER 2**, in the Explorer sidebar: your files.
 - **CHANGES 2**, in Source Control: your Git changes as folders.
@@ -32,10 +33,11 @@ stops at 500 folders. Folder icons come from the `icons 2` theme.
 
 ## Refresh
 
-The refresh button in each title bar says **Refreshing…**, then **✓ Refreshed at**
-and the time for five seconds, even if nothing changed. It waits for Git, or for
-the folders to be read. If that fails, **✗ Refresh failed** and the reason stay
-until you refresh again.
+The refresh buttons report in the status bar at the bottom of the window:
+**refreshing…**, then **refreshed at** and the time for five seconds, even if
+nothing changed. It waits for Git, or for the folders to be read. If that fails,
+**refresh failed** and the reason stay until you refresh again. Hover it for the
+full reason.
 
 ## Activity bar
 
@@ -48,6 +50,22 @@ Command Palette.
 Turn the entries off with `explorer2.filesInActivityBar` and
 `explorer2.changesInActivityBar`.
 
+## Reveal Changed File
+
+- Each changed file and folder in the built-in Source Control list gets an icon
+  that shows it in the built-in Explorer. For a deleted file it shows the
+  closest folder that still exists. With several rows selected, it shows the first.
+- **Shift+Space** on a folder in the built-in Explorer opens it, then expands
+  everything inside, then collapses it. It stops at 200 folders and skips `.git`
+  and `node_modules`. It borrows the clipboard for a moment, so a copied image
+  or file (not text) can be lost.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `revealChangedFile.icon` | `files`, `folder-opened`, `list-tree`, `target`, `location` or `eye` | `files` |
+| `revealChangedFile.showOnFolders` | Also show the icon on folder rows in tree view | on |
+| `revealChangedFile.hideOpenFileIcon` | Hide Git's own Open File icon. Kept opposite to `git.showInlineOpenFileAction` | off |
+
 ## Develop
 
     npm test
@@ -55,6 +73,6 @@ Turn the entries off with `explorer2.filesInActivityBar` and
 
 Install the result, then reload the window:
 
-    /Applications/VSRustium.app/Contents/Resources/app/bin/code --install-extension release/explorer-2-0.3.2.vsix
+    /Applications/VSRustium.app/Contents/Resources/app/bin/code --install-extension release/explorer-2-0.4.0.vsix
 
 To go back, install `release/explorer-2-0.2.0.vsix` with `--force`.

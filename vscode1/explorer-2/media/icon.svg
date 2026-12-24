@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#0f766e"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#0b5f73"/></linearGradient>
+  </defs>
+  <path fill="url(#back)" d="M36 34h58a22 22 0 0 1 16 7l18 19h86a22 22 0 0 1 22 22v60H12V58a24 24 0 0 1 24-24z"/>
+  <path fill="#a5b4fc" d="M40 80l158-15a14 14 0 0 1 15 12l3 33H28V94a14 14 0 0 1 12-14z"/>
+  <path fill="#eef2ff" d="M48 84h162a13 13 0 0 1 13 13v20H35V97a13 13 0 0 1 13-13z"/>
+  <path fill="url(#front)" d="M28 97h202a16 16 0 0 1 16 18l-9 87a24 24 0 0 1-24 22H36a24 24 0 0 1-24-24v-87a16 16 0 0 1 16-16z"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="10" stroke-opacity=".85" d="M50 126v66h26M50 158h26"/>
+    <path stroke-width="18" d="M138 143c2-14 13-22 27-22 16 0 27 9 27 23 0 11-6 18-16 26l-37 27h55"/>
+  </g>
+  <g fill="#fff"><circle cx="50" cy="126" r="10"/><circle cx="84" cy="158" r="10"/><circle cx="84" cy="192" r="10"/></g>
+</svg>

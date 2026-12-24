@@ -2,6 +2,7 @@ const vscode = require('vscode');
 const { ChangesTree, changeColors } = require('./lib/changes');
 const { FilesTree } = require('./lib/files');
 const { resetIcons } = require('./lib/icons');
+const { activateReveal } = require('./lib/reveal');
 
 function activate(context) {
   const files = new FilesTree('explorer2.files');
@@ -107,6 +108,7 @@ function activate(context) {
     command('commit', (node) => changesOf(node).commit(node)),
     command('refreshChanges', () => refreshShown(changes, changesBar)),
   );
+  activateReveal(context);
   return Promise.all([changes.connect(), changesBar.connect()]);
 }
 
