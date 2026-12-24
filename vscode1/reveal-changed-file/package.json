@@ -2,7 +2,7 @@
   "name": "reveal-changed-file",
   "displayName": "Reveal Changed File",
   "description": "Adds an icon on each changed file and folder in Source Control that shows it in the Explorer sidebar.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "icon": "icon.png",
   "publisher": "local",
   "license": "MIT",
@@ -116,6 +116,10 @@
         "command": "revealChangedFile.revealFolderInExplorer.eye",
         "title": "Reveal Folder in Explorer",
         "icon": "$(eye)"
+      },
+      {
+        "command": "revealChangedFile.cycleFolder",
+        "title": "Cycle Folder: Open, Expand All, Collapse All"
       }
     ],
     "menus": {
@@ -231,8 +235,19 @@
         {
           "command": "revealChangedFile.revealFolderInExplorer.eye",
           "when": "false"
+        },
+        {
+          "command": "revealChangedFile.cycleFolder",
+          "when": "false"
         }
       ]
-    }
+    },
+    "keybindings": [
+      {
+        "command": "revealChangedFile.cycleFolder",
+        "key": "shift+space",
+        "when": "filesExplorerFocus && explorerResourceIsFolder && !inputFocus"
+      }
+    ]
   }
 }

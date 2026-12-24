@@ -4,12 +4,12 @@ Adds an icon on each changed file in Cursor's Source Control list. The icon is t
 
 ## Install
 
-The install file is `release/reveal-changed-file-0.4.0.vsix`.
+The install file is `release/reveal-changed-file-0.5.0.vsix`.
 
 1. Open Cursor on the computer where you want the icon.
 2. Open the Extensions panel.
 3. Click the `...` menu at the top of that panel and choose **Install from VSIX...**
-4. Pick `reveal-changed-file-0.4.0.vsix` from the `release/` folder.
+4. Pick `reveal-changed-file-0.5.0.vsix` from the `release/` folder.
 5. Press `Cmd+Shift+P`, type `Reload Window`, and press Enter.
 
 Hover a changed file. The new icon looks like two overlapping pages, the same mark as the Explorer sidebar. It sits to the left of Open, Discard, and Stage.
@@ -19,10 +19,14 @@ If Source Control is in tree view (the list/tree button at the top of the panel)
 To install or force an update from a terminal:
 
 ```sh
-cursor --install-extension ~/Documents/GitHub/apps1/vscode1/reveal-changed-file/release/reveal-changed-file-0.4.0.vsix --force
+cursor --install-extension ~/Documents/GitHub/apps1/vscode1/reveal-changed-file/release/reveal-changed-file-0.5.0.vsix --force
 ```
 
 Then reload the window the same way. If the version in `package.json` changes, update the filename in the command.
+
+## Cycle a folder with Shift+Space
+
+Select a folder in the Explorer and press `Shift+Space`: first press opens it, second expands everything inside, third collapses everything. It skips the insides of `.git` and `node_modules`, and stops at 200 folders. It borrows the clipboard for a moment to learn which folder is selected, so copied images or files (not text) can be lost.
 
 ## Settings
 

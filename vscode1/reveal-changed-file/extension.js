@@ -123,15 +123,102 @@ async function syncOpenFileSetting(event) {
   }
 }
 
+// Explorer folder cycle: open, expand everything inside, collapse everything.
+// There is no API for the Explorer's selection or for "expand all", so read the
+// selected path through Copy Path and expand by revealing items inside.
+const CYCLE = "revealChangedFile.cycleFolder";
+const MAX_FOLDERS = 200;
+const SKIP = new Set([".git", "node_modules"]);
+const nextStep = new Map();
+let busy = false;
+
+async function selectedUri() {
+  const before = await vscode.env.clipboard.readText();
+  try {
+    await vscode.env.clipboard.writeText("");
+    await vscode.commands.executeCommand("copyFilePath");
+    const path = await vscode.env.clipboard.readText();
+    if (!path) return undefined;
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+    const file = vscode.Uri.file(path);
+    return root && root.scheme !== "file" ? root.with({ path: file.path }) : file;
+  } finally {
+    await vscode.env.clipboard.writeText(before);
+  }
+}
+
+async function children(folder) {
+  const entries = await vscode.workspace.fs.readDirectory(folder);
+  // Hidden entries last: files.exclude may keep them out of the Explorer.
+  entries.sort(([a], [b]) => a.startsWith(".") - b.startsWith("."));
+  return entries.map(([name, type]) => ({
+    uri: vscode.Uri.joinPath(folder, name),
+    isFolder: type === vscode.FileType.Directory,
+    name,
+  }));
+}
+
+// The folder and every folder inside it, parents before children.
+async function tree(folder) {
+  const found = [{ uri: folder, items: await children(folder) }];
+  for (let i = 0; i < found.length && found.length < MAX_FOLDERS; i++) {
+    for (const item of found[i].items) {
+      if (found.length >= MAX_FOLDERS) break;
+      if (item.isFolder && !SKIP.has(item.name)) {
+        found.push({ uri: item.uri, items: await children(item.uri) });
+      }
+    }
+  }
+  return found;
+}
+
+const show = (uri) => vscode.commands.executeCommand("revealInExplorer", uri);
+
+async function cycleFolder() {
+  if (busy) return;
+  busy = true;
+  try {
+    const folder = await selectedUri();
+    if (!folder) return;
+    const key = folder.toString();
+    const step = nextStep.get(key) || 0;
+    if (step === 0) {
+      const [first] = await children(folder);
+      if (first) await show(first.uri);
+    } else if (step === 1) {
+      for (const { items } of await tree(folder)) {
+        const open = items.some((item) => item.isFolder && !SKIP.has(item.name));
+        if (!open && items.length) await show(items[0].uri);
+      }
+    } else {
+      for (const { uri, items } of (await tree(folder)).reverse()) {
+        if (uri.toString() === key || !items.length) continue;
+        await show(uri);
+        await vscode.commands.executeCommand("list.collapse");
+      }
+      await show(folder);
+      await vscode.commands.executeCommand("list.collapse");
+    }
+    if (step !== 2) await show(folder);
+    nextStep.set(key, (step + 1) % 3);
+  } catch (error) {
+    vscode.window.showErrorMessage(`Cycle Folder failed: ${error?.message || error}`);
+  } finally {
+    busy = false;
+  }
+}
+
 function activate(context) {
   // One command per icon choice (package.json shows only the chosen one).
   // They all do the same thing; only the picture differs.
   for (const { command } of require("./package.json").contributes.commands) {
+    if (command === CYCLE) continue;
     const handler = command.startsWith("revealChangedFile.revealFolderInExplorer")
       ? revealFolder
       : revealFile;
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
   }
+  context.subscriptions.push(vscode.commands.registerCommand(CYCLE, cycleFolder));
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(syncOpenFileSetting));
 }
 
