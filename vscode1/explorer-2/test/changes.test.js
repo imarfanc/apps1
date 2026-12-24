@@ -94,12 +94,12 @@ test('refresh confirms only after Git has finished, even with no changes', async
   repo.status = () => new Promise((resolve) => { release = () => { finish(); resolve(); }; });
   const refresh = tree.refreshNow();
   await new Promise((r) => setTimeout(r, 50));
-  assert.equal(tree.view.message, 'Refreshing…');
+  assert.match(tree.notice.status.text, /CHANGES 2: refreshing…$/);
   release();
   await refresh;
-  assert.match(tree.view.message, /^✓ Refreshed at /);
-  tree.draw(); // a redraw does not wipe it
-  assert.match(tree.view.message, /^✓ Refreshed at /);
+  assert.match(tree.notice.status.text, /CHANGES 2: refreshed at /);
+  assert.equal(tree.notice.status.shown, true);
+  assert.equal(tree.view.message, undefined); // nothing above the rows, so they stay put
   tree.dispose();
 });
 
@@ -108,13 +108,13 @@ test('refresh says when it failed', async () => {
   const { tree } = await setup([repo]);
   repo.status = async () => { throw Object.assign(new Error('Failed to execute git'), { stderr: 'fatal: bad index\nmore' }); };
   await tree.refreshNow();
-  assert.match(tree.view.message, /^✗ Refresh failed at .*: fatal: bad index$/);
+  assert.match(tree.notice.status.text, /refresh failed at .*: fatal: bad index$/);
   // Git's API returns quietly when a check is cancelled. That is not a refresh.
   repo.status = async () => {};
   await assert.rejects(tree.checkStatus(repo, 20), /did not finish/);
   const { tree: empty } = await setup([]);
   await empty.refreshNow();
-  assert.match(empty.view.message, /failed.*No Git repository is open/);
+  assert.match(empty.notice.status.text, /failed.*No Git repository is open/);
 });
 
 test('folder clicks open, expand all, collapse all', async () => {

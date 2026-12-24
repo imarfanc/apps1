@@ -1,46 +1,54 @@
+const vscode = require('vscode');
+
 /**
- * The line of text above a tree. It normally shows `base` (often nothing), and
- * reports on a refresh: running, done with the time, or failed with the reason.
+ * What a tree has to say. `base` (often nothing) is the line above the tree.
+ * Refreshes report in the status bar instead, so the rows do not move: running,
+ * done with the time, or failed with the reason.
  */
 class Notice {
-  constructor(view, visibleFor = 5000) {
-    Object.assign(this, { view, visibleFor, latest: 0, base: undefined, report: undefined });
+  constructor(view, id, name, visibleFor = 5000) {
+    Object.assign(this, { view, name, visibleFor, latest: 0 });
+    this.status = vscode.window.createStatusBarItem(id, vscode.StatusBarAlignment.Left);
+    this.status.name = `${name} refresh`;
   }
 
   setBase(text) {
-    this.base = text;
-    this.show();
+    this.view.message = text;
   }
 
-  show(report = this.report) {
-    this.report = report;
-    this.view.message = report || this.base;
+  show(text, detail, failed = false) {
+    this.status.text = text;
+    this.status.tooltip = detail;
+    this.status.backgroundColor = failed ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
+    this.status.show();
   }
 
-  /** Says "Refreshed" only once `work` has really finished. Never throws. */
+  /** Says "refreshed" only once `work` has really finished. Never throws. */
   async track(work) {
     const id = ++this.latest; // with quick clicks, only the last one reports
     clearTimeout(this.timer);
-    this.show('Refreshing…');
-    let report;
-    let failed = false;
+    this.show(`$(sync~spin) ${this.name}: refreshing…`);
+    let reason;
     try {
       await work();
-      report = `✓ Refreshed at ${new Date().toLocaleTimeString()}`;
     } catch (error) {
-      failed = true;
-      const reason = String((error && (error.stderr || error.message)) || error).trim().split('\n')[0];
-      report = `✗ Refresh failed at ${new Date().toLocaleTimeString()}: ${reason}`;
+      reason = String((error && (error.stderr || error.message)) || error).trim().split('\n')[0] || 'unknown error';
     }
     if (id !== this.latest) return;
-    this.show(report);
-    // A failure stays until the next refresh.
-    if (!failed) this.timer = setTimeout(() => this.show(''), this.visibleFor);
+    const time = new Date().toLocaleTimeString();
+    if (reason) { // stays until the next refresh
+      const short = reason.length > 60 ? `${reason.slice(0, 59)}…` : reason;
+      this.show(`$(error) ${this.name}: refresh failed at ${time}: ${short}`, reason, true);
+    } else {
+      this.show(`$(check) ${this.name}: refreshed at ${time}`);
+      this.timer = setTimeout(() => this.status.hide(), this.visibleFor);
+    }
   }
 
   dispose() {
     this.latest++;
     clearTimeout(this.timer);
+    this.status.dispose();
   }
 }
 

@@ -34,7 +34,7 @@ function reset(folders = []) {
   Object.assign(state, {
     folders: folders.map((p) => ({ uri: Uri.file(p), name: path.basename(p) })),
     settings: { 'files.exclude': { '**/.git': true, '**/.DS_Store': true } },
-    answers: [], dialogs: [], errors: [], commands: [], trashed: [], reveals: [], registered: {}, extensions: {}, documents: [],
+    answers: [], dialogs: [], errors: [], commands: [], trashed: [], reveals: [], configListeners: [], registered: {}, extensions: {}, documents: [], clipboard: '', explorerSelection: '',
   });
 }
 reset();
@@ -52,6 +52,9 @@ const vscode = {
   Uri, EventEmitter, WorkspaceEdit,
   FileType: { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 },
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+  StatusBarAlignment: { Left: 1 },
+  ConfigurationTarget: { Global: 1 },
+  env: { clipboard: { readText: async () => state.clipboard, writeText: async (text) => { state.clipboard = text; } } },
   ViewColumn: { Beside: -2 },
   TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } },
   ThemeIcon: Object.assign(class { constructor(id) { this.id = id; } }, { Folder: 'theme-folder' }),
@@ -59,10 +62,18 @@ const vscode = {
   DataTransferItem: class { constructor(value) { this.value = value; } async asString() { return this.value; } },
   extensions: { getExtension: (id) => state.extensions[id], onDidChange: none },
   commands: {
-    registerCommand(id, fn) { state.registered[id] = fn; return none(); },
-    async executeCommand(id, ...args) { state.commands.push([id, ...args]); },
+    registerCommand(id, fn) {
+      if (state.registered[id]) throw new Error(`command '${id}' already exists`);
+      state.registered[id] = fn;
+      return none();
+    },
+    async executeCommand(id, ...args) {
+      state.commands.push([id, ...args]);
+      if (id === 'copyFilePath') state.clipboard = state.explorerSelection;
+    },
   },
   window: {
+    createStatusBarItem: () => ({ shown: false, show() { this.shown = true; }, hide() { this.shown = false; }, dispose() { this.shown = false; } }),
     createTreeView(id, options) {
       const select = new EventEmitter();
       const expand = new EventEmitter();
@@ -85,15 +96,19 @@ const vscode = {
     showErrorMessage: async (message) => { state.errors.push(message); },
     showQuickPick: (items) => ask('pick', '', items),
     showWorkspaceFolderPick: () => ask('folder'),
-    setStatusBarMessage() {},
+    setStatusBarMessage: (message) => { state.dialogs.push({ kind: 'status', message }); },
   },
   workspace: {
     get workspaceFolders() { return state.folders; },
     get textDocuments() { return state.documents; },
-    getConfiguration: (section) => ({ get: (key, fallback) => state.settings[`${section}.${key}`] ?? fallback }),
+    getConfiguration: (section) => ({
+      get: (key, fallback) => state.settings[`${section}.${key}`] ?? fallback,
+      update: async (key, value) => { state.settings[`${section}.${key}`] = value; },
+    }),
+    getWorkspaceFolder: (uri) => state.folders.find((f) => uri.path.startsWith(`${f.uri.path}/`)),
     createFileSystemWatcher: () => ({ onDidCreate: none, onDidDelete: none, dispose() {} }),
     onDidChangeWorkspaceFolders: none,
-    onDidChangeConfiguration: none,
+    onDidChangeConfiguration(fn) { state.configListeners.push(fn); return none(); },
     async applyEdit(edit) {
       for (const [step, from, to] of edit.steps) {
         if (step === 'create') {

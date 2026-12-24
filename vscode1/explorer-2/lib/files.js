@@ -36,7 +36,7 @@ class FilesTree {
       canSelectMany: true,
     });
 
-    this.notice = new Notice(this.view);
+    this.notice = new Notice(this.view, `${viewId}.refresh`, 'EXPLORER 2');
     this.problems = new Map(); // folder -> why it could not be read
     this.pending = new Set();
     const watcher = vscode.workspace.createFileSystemWatcher('**/*', false, true, false);

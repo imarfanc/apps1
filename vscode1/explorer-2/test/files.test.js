@@ -65,7 +65,7 @@ test('a reveal waits until the tree has stopped redrawing', async (t) => {
 test('refresh confirms, or names the folder it could not read', async (t) => {
   const { tree, at, root } = await setup(t, ['a/b.txt']);
   await tree.refreshNow();
-  assert.match(tree.view.message, /^✓ Refreshed at /);
+  assert.match(tree.notice.status.text, /EXPLORER 2: refreshed at /);
   await tree.folds.click(await at('a'));
   const read = vscode.workspace.fs.readDirectory;
   t.after(() => { vscode.workspace.fs.readDirectory = read; tree.dispose(); });
@@ -74,7 +74,7 @@ test('refresh confirms, or names the folder it could not read', async (t) => {
     return read(uri);
   };
   await tree.refreshNow();
-  assert.match(tree.view.message, /^✗ Refresh failed at .*: a: no permission$/);
+  assert.match(tree.notice.status.text, /refresh failed at .*: a: no permission$/);
 });
 
 test('quick clicks run in order', async (t) => {

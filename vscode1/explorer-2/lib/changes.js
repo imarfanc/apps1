@@ -56,7 +56,7 @@ class ChangesTree {
       dragAndDropController: this,
       canSelectMany: true,
     });
-    this.notice = new Notice(this.view);
+    this.notice = new Notice(this.view, `${viewId}.refresh`, 'CHANGES 2');
     this.notice.setBase('Looking for Git repositories…');
     this.disposables = [
       this.view,
