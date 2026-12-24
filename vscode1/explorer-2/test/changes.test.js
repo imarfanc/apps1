@@ -78,10 +78,10 @@ test('All, Staged and Changes choose the groups and are remembered', async () =>
   assert.equal(again.tree.getChildren().at(-1).label, 'No unstaged changes.');
 });
 
-test('only selected rows are marked to show buttons', async () => {
+test('only selected file and folder rows are marked to show buttons', async () => {
   const { tree, at } = await setup([fakeRepo('/r', DATA)]);
   const row = at('working', 'src/a.js');
-  tree.view.select([tree.getChildren()[0], row]); // the first is the All row
+  tree.view.select([tree.getChildren()[0], at('working'), at('staged'), row]); // the first is the All row
   assert.deepEqual(state.commands.at(-1), ['setContext', 'explorer2.changes.selected', [tree.getTreeItem(row).contextValue]]);
   assert.match(tree.getTreeItem(row).contextValue, /^working\.file\|/);
 });
@@ -115,6 +115,24 @@ test('refresh says when it failed', async () => {
   const { tree: empty } = await setup([]);
   await empty.refreshNow();
   assert.match(empty.notice.status.text, /failed.*No Git repository is open/);
+});
+
+test('staged and working headers cycle like folders and have distinct icons', async () => {
+  const { tree, at } = await setup([fakeRepo('/r', DATA)]);
+  tree.folds.collapseAll();
+  for (const group of ['staged', 'working']) {
+    const node = at(group);
+    const item = tree.getTreeItem(node);
+    if (group === 'staged') assert.match(item.iconPath.fsPath, /media\/staged\.svg$/);
+    else assert.equal(item.iconPath.id, 'edit');
+    assert.equal(item.command.command, 'explorer2.cycle');
+    assert.deepEqual(item.command.arguments, [tree.viewId, node.key]);
+    assert.equal(await tree.folds.click(node), 'opened');
+    assert.equal(await tree.folds.click(node), 'expanded');
+    assert.ok(tree.below(node).filter(n => !n.file).every(n => tree.folds.open.has(n.key)));
+    assert.equal(await tree.folds.click(node), 'collapsed');
+    assert.equal(tree.folds.open.size, 0);
+  }
 });
 
 test('folder clicks open, expand all, collapse all', async () => {
@@ -214,4 +232,16 @@ test('two repositories stay separate', async () => {
   assert.equal(tree.getTreeItem(at('staged', '', '/one')).description, '2 · one');
   await tree.stage([at('working', 'notes.txt', '/one'), at('working', 'notes.txt', '/two')]);
   assert.deepEqual([one.calls, two.calls], [[['add', '/one/notes.txt']], [['add', '/two/notes.txt']]]);
+});
+
+test('Changes 2 expands a group without replacing rows or redrawing the tree', async () => {
+  const { tree, at } = await setup([fakeRepo('/r', DATA)]);
+  const folder = at('working', 'src/');
+  const id = tree.getTreeItem(folder).id;
+  const redraws = [];
+  tree.onDidChangeTreeData(row => redraws.push(row));
+  assert.equal(await tree.folds.click(at('working')), 'expanded');
+  assert.equal(state.reveals.at(-1)[1].expand, 3);
+  assert.equal(tree.getTreeItem(folder).id, id);
+  assert.deepEqual(redraws, []);
 });

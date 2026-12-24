@@ -14,6 +14,10 @@ const GROUPS = [
   { id: 'working', label: 'Changes', read: (state) => state.workingTreeChanges },
   { id: 'untracked', label: 'Untracked Changes', read: (state) => state.untrackedChanges },
 ];
+const HEADER_ICONS = {
+  staged: vscode.Uri.file(path.join(__dirname, '..', 'media', 'staged.svg')),
+  working: new vscode.ThemeIcon('edit'),
+};
 const FILTERS = {
   all: { label: 'All', groups: ['merge', 'staged', 'working', 'untracked'], empty: 'No changes.' },
   staged: { label: 'Staged', groups: ['staged'], empty: 'No staged changes.' },
@@ -44,10 +48,12 @@ class ChangesTree {
     this.folds = new Folds({
       refresh: () => this.refresh(),
       reveal: async (node, options) => {
+        const generation = this.folds.generation;
         await this.redraw.idle();
+        if (generation !== this.folds.generation || this.nodes.get(node.key) !== node) return;
         await this.view.reveal(node, options);
       },
-      folders: (node) => this.below(node).filter((n) => !n.file),
+      folders: (node) => ({ below: this.below(node).filter((n) => !n.file), complete: true }),
     });
     this.dragMimeTypes = [MIME, 'text/uri-list'];
     this.dropMimeTypes = [MIME];
@@ -247,7 +253,9 @@ class ChangesTree {
     const item = new vscode.TreeItem(node.label, node.file ? None : this.folds.open.has(node.key) ? Expanded : Collapsed);
     item.id = this.folds.id(node.key);
     item.contextValue = this.contextValue(node);
+    const headerIcon = node.isGroup && HEADER_ICONS[node.group];
     if (node.isGroup) {
+      if (headerIcon) item.iconPath = headerIcon;
       item.description = [node.count, node.repoName].filter(Boolean).join(' · ');
     } else if (node.file) {
       const { status, originalUri, uri } = node.change;
@@ -260,6 +268,8 @@ class ChangesTree {
     } else {
       item.iconPath = folderIcon(node.label);
       item.tooltip = node.uri.fsPath;
+    }
+    if (!node.file && (!node.isGroup || headerIcon)) {
       item.command = { command: 'explorer2.cycle', title: 'Open, expand all, collapse all', arguments: [this.viewId, node.key] };
     }
     return item;
@@ -271,13 +281,10 @@ class ChangesTree {
     return `${node.group}.${kind}|${this.viewId}|${node.key}`;
   }
 
-  /**
-   * File and folder rows show their buttons only while selected. VSRustium keeps
-   * room for a row's buttons even when they are hidden, which cut every name short.
-   */
+  // Keep the extra Open File button limited to selected files.
   markSelected(nodes) {
     return vscode.commands.executeCommand('setContext', `${this.viewId}.selected`,
-      nodes.filter((n) => n.group).map((n) => this.contextValue(n)));
+      nodes.filter((n) => n.group && !n.isGroup).map((n) => this.contextValue(n)));
   }
 
   below(node) {

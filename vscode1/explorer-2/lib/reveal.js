@@ -7,6 +7,8 @@ const vscode = require("vscode");
 function uriFrom(value) {
   if (!value) return undefined;
   if (value instanceof vscode.Uri) return value;
+  // Changes 2 passes the exact file or folder, not a list of descendants.
+  if (value.uri instanceof vscode.Uri) return value.uri;
   if (value.resourceUri instanceof vscode.Uri) return value.resourceUri;
   if (value.sourceUri instanceof vscode.Uri) return value.sourceUri;
   return undefined;

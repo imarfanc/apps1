@@ -26,9 +26,25 @@ test('package.json and the code agree on commands', async () => {
   const declared = commands.map((c) => c.command).sort();
   assert.deepEqual(Object.keys(state.registered).sort(), declared);
   for (const entry of [...Object.values(menus).flat(), ...keybindings]) assert.ok(declared.includes(entry.command), entry.command);
-  // An unconditional inline button would cut every file name short in VSRustium.
-  for (const { when } of menus['view/item/context'].filter((m) => m.group.startsWith('inline'))) {
-    assert.match(when, /\.selected$|group\\\|\/$/);
-  }
   for (const entry of menus['view/title']) assert.match(entry.when, /^view (==|=~) .*explorer2/);
+});
+
+test('Changes 2 provides one inline stage and discard action without selection', () => {
+  const { configuration, menus } = manifest.contributes;
+  const actions = menus['view/item/context'].filter(m => m.group.startsWith('inline'));
+  for (const id of ['explorer2.stage', 'explorer2.discard']) {
+    const matches = actions.filter(m => m.command === id);
+    assert.equal(matches.length, 1);
+    const { when } = matches[0];
+    assert.doesNotMatch(when, /selected/);
+    const [view, item] = [...when.matchAll(/=~ \/([^/]+)\//g)].map(m => new RegExp(m[1]));
+    for (const name of ['explorer2.changes', 'explorer2.changesBar']) assert.match(name, view);
+    for (const kind of ['file', 'folder', 'group']) {
+      for (const group of ['working', 'untracked']) assert.match(`${group}.${kind}|`, item);
+      assert.doesNotMatch(`staged.${kind}|`, item);
+    }
+  }
+  const icon = configuration.find(c => c.properties['revealChangedFile.icon']).properties['revealChangedFile.icon'];
+  assert.equal(icon.default, 'eye');
+  assert.ok(actions.some(m => m.command === 'revealChangedFile.revealInExplorer.eye'));
 });

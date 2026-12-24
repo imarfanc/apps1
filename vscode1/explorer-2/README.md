@@ -15,6 +15,7 @@ stops at 500 folders. Folder icons come from the `icons 2` theme.
 
 - Right-click for new file, new folder, rename, move to Trash, copy path and
   Reveal in Finder. F2 renames, Cmd+Backspace moves to the Trash.
+  Set `explorer2.confirmDelete` to `false` to skip confirmation for both actions.
 - Names can include folders: `a/b/new.txt`.
 - Drag to move files. Files dragged in from outside the workspace are copied.
   Nothing is ever overwritten.
@@ -25,9 +26,8 @@ stops at 500 folders. Folder icons come from the `icons 2` theme.
 - **All**, **Staged** and **Changes** at the top choose what is listed.
 - Each file shows its status: M modified, A added, D deleted, R renamed,
   C copied, U untracked, T type changed, ! conflict.
-- Click a file or folder to show its stage, unstage and discard buttons, or
-  right-click any row. Groups always show theirs. (VSRustium keeps space for the
-  buttons of every row that has them, which would cut off the file names.)
+- Use **+** to stage files or folders, **−** to unstage, and **Discard** to
+  discard unstaged changes. The eye reveals a file or folder in Explorer.
   You can also drag between Staged Changes and Changes.
 - Commit asks for a message, then runs Git's own commit command.
 
@@ -52,7 +52,7 @@ Turn the entries off with `explorer2.filesInActivityBar` and
 
 ## Reveal Changed File
 
-- Each changed file and folder in the built-in Source Control list gets an icon
+- Each changed file and folder in Changes 2 and Source Control gets an icon
   that shows it in the built-in Explorer. For a deleted file it shows the
   closest folder that still exists. With several rows selected, it shows the first.
 - **Shift+Space** on a folder in the built-in Explorer opens it, then expands
@@ -62,7 +62,7 @@ Turn the entries off with `explorer2.filesInActivityBar` and
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| `revealChangedFile.icon` | `files`, `folder-opened`, `list-tree`, `target`, `location` or `eye` | `files` |
+| `revealChangedFile.icon` | `files`, `folder-opened`, `list-tree`, `target`, `location` or `eye` | `eye` |
 | `revealChangedFile.showOnFolders` | Also show the icon on folder rows in tree view | on |
 | `revealChangedFile.hideOpenFileIcon` | Hide Git's own Open File icon. Kept opposite to `git.showInlineOpenFileAction` | off |
 

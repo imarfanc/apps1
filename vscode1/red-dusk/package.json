@@ -1,0 +1,14 @@
+{
+  "name": "red-dusk",
+  "displayName": "Red Dusk",
+  "description": "A darker burgundy take on Red with its original syntax colors.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Themes"],
+  "contributes": {
+    "themes": [{ "label": "Red Dusk", "uiTheme": "vs-dark", "path": "./theme.json" }]
+  }
+}

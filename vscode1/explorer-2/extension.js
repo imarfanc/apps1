@@ -81,7 +81,11 @@ function activate(context) {
     command('rename', (node) => filesOf(node).rename(node)),
     command('delete', (node, nodes) => filesOf(node).trash(node, nodes)),
     command('refreshFiles', () => refreshShown(files, filesBar)),
-    command('collapseFiles', () => filesOf().folds.collapseAll()),
+    command('collapseFiles', () => {
+      for (const tree of [files, filesBar]) {
+        if (tree.view.visible || tree === filesOf()) tree.folds.collapseAll();
+      }
+    }),
     command('openToSide', (node) => vscode.commands.executeCommand('vscode.open', node.uri, vscode.ViewColumn.Beside)),
     command('copyPath', onUris('copyFilePath')),
     command('copyRelativePath', onUris('copyRelativeFilePath')),

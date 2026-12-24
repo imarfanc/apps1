@@ -153,19 +153,23 @@ class FilesTree {
   async foldersBelow(top) {
     const all = [];
     let level = [top];
+    let complete = true;
     while (level.length && all.length < MAX_FOLDERS) {
       const children = (await Promise.all(level.map((n) => this.read(n)))).flat();
       level = children.filter((n) => !n.file && !n.link && !SKIP.has(n.label)).slice(0, MAX_FOLDERS - all.length);
+      if (children.filter(n => !n.file).length !== level.length) complete = false;
       all.push(...level);
     }
     if (all.length >= MAX_FOLDERS) {
       vscode.window.setStatusBarMessage(`Explorer 2: expand all stops at ${MAX_FOLDERS} folders.`, 5000);
     }
-    return all;
+    return { below: all, complete: complete && !level.length };
   }
 
   async reveal(node, options) {
+    const generation = this.folds.generation;
     await this.redraw.idle();
+    if (generation !== this.folds.generation || this.nodes.get(node.key) !== node) return;
     await this.view.reveal(node, options);
   }
 
@@ -225,9 +229,10 @@ class FilesTree {
   }
 
   async show(uri, focus = true) {
+    const generation = this.folds.generation;
     this.refresh();
     const node = await this.find(uri);
-    if (!node || this.isHiddenRoot(node)) return;
+    if (generation !== this.folds.generation || !node || this.isHiddenRoot(node)) return;
     for (let n = node.parent; n; n = n.parent) this.folds.open.add(n.key);
     await this.reveal(node, { select: true, focus });
   }
@@ -330,18 +335,25 @@ class FilesTree {
   async trash(node, nodes) {
     const targets = this.movable(this.targets(node, nodes));
     if (!targets.length) return;
-    const unsaved = vscode.workspace.textDocuments
-      .filter((d) => d.isDirty && targets.some((n) => n.uri.scheme === d.uri.scheme && isInside(n.uri.path, d.uri.path))).length;
-    const names = targets.map((n) => n.label);
-    const answer = await vscode.window.showWarningMessage(`Move ${describe(names)} to the Trash?`, {
-      modal: true,
-      detail: [
-        names.length > 1 && names.slice(0, 10).join('\n') + (names.length > 10 ? `\nand ${names.length - 10} more` : ''),
-        unsaved && `${unsaved} open ${unsaved === 1 ? 'file has' : 'files have'} unsaved changes that will be lost.`,
-        'You can restore from the Trash.',
-      ].filter(Boolean).join('\n\n'),
-    }, 'Move to Trash');
-    if (answer !== 'Move to Trash') return;
+    if (vscode.workspace.getConfiguration('explorer2').get('confirmDelete', true)) {
+      const unsaved = vscode.workspace.textDocuments
+        .filter((d) => d.isDirty && targets.some((n) => n.uri.scheme === d.uri.scheme && isInside(n.uri.path, d.uri.path))).length;
+      const names = targets.map((n) => n.label);
+      const answer = await vscode.window.showWarningMessage(`Move ${describe(names)} to the Trash?`, {
+        modal: true,
+        detail: [
+          names.length > 1 && names.slice(0, 10).join('\n') + (names.length > 10 ? `\nand ${names.length - 10} more` : ''),
+          unsaved && `${unsaved} open ${unsaved === 1 ? 'file has' : 'files have'} unsaved changes that will be lost.`,
+          'You can restore from the Trash.',
+        ].filter(Boolean).join('\n\n'),
+      }, 'Move to Trash');
+      if (answer !== 'Move to Trash') return;
+    }
+    const generation = this.folds.generation;
+    const first = targets[0];
+    const parent = first.parent;
+    const index = parent.childKeys.indexOf(first.key);
+    const parents = new Set(targets.map(target => target.parent));
     const failed = [];
     for (const target of targets) {
       try {
@@ -350,8 +362,24 @@ class FilesTree {
         failed.push(`${quote(target.label)} (${error.message})`);
       }
     }
-    this.refresh();
+    // A redraw alone leaves the deleted row in the cache until the host asks
+    // for children. Reconcile first, including any pending watcher redraw.
+    for (const folder of parents) {
+      await this.read(folder);
+      this.pending.delete(folder);
+    }
+    this.refresh(parents.size === 1 ? parent : undefined);
     if (failed.length) throw new Error(`Could not move to the Trash: ${failed.join(', ')}`);
+
+    // Keep repeated keyboard deletes on files, never on their containing folder.
+    if (targets.length !== 1 || !first.file || index < 0) return;
+    await this.redraw.idle();
+    if (generation !== this.folds.generation) return;
+    if (this.view.selection.some(row => row.key !== first.key && this.nodes.has(row.key))) return;
+    const next = this.nodes.get(parent.childKeys[index] ?? parent.childKeys[index - 1]);
+    if (next?.file && next.key !== first.key) {
+      await this.view.reveal(next, { select: true, focus: true });
+    }
   }
 
   // --- drag and drop ---

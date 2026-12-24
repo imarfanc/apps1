@@ -2,7 +2,7 @@
   "name": "explorer-2",
   "displayName": "Explorer 2",
   "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
-  "version": "0.4.0",
+  "version": "0.4.7",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,
@@ -74,6 +74,11 @@
       {
         "title": "Explorer 2",
         "properties": {
+          "explorer2.confirmDelete": {
+            "type": "boolean",
+            "default": true,
+            "description": "Ask for confirmation before moving files or folders to the Trash in Explorer 2."
+          },
           "explorer2.filesInActivityBar": {
             "type": "boolean",
             "default": true,
@@ -91,7 +96,7 @@
         "properties": {
           "revealChangedFile.icon": {
             "type": "string",
-            "default": "files",
+            "default": "eye",
             "order": 1,
             "enum": [
               "files",
@@ -102,14 +107,14 @@
               "eye"
             ],
             "enumDescriptions": [
-              "Two overlapping pages, like the Explorer's own icon (default)",
+              "Two overlapping pages, like the Explorer's own icon",
               "An open folder",
               "A small tree, like the Explorer's file tree",
               "A target",
               "A map pin",
-              "An eye"
+              "An eye (default)"
             ],
-            "description": "Which picture the Reveal in Explorer icon uses on Source Control rows."
+            "description": "Which picture the Reveal in Explorer icon uses in Source Control and Changes 2."
           },
           "revealChangedFile.showOnFolders": {
             "type": "boolean",
@@ -432,74 +437,54 @@
           "group": "inline@1"
         },
         {
-          "command": "explorer2.discard",
-          "when": "view == explorer2.changes && viewItem =~ /^(working|untracked)\\./ && viewItem in explorer2.changes.selected",
-          "group": "inline@2"
-        },
-        {
-          "command": "explorer2.discard",
-          "when": "view == explorer2.changes && viewItem =~ /^(working|untracked)\\./ && viewItem =~ /\\.group\\|/",
-          "group": "inline@2"
-        },
-        {
-          "command": "explorer2.stage",
-          "when": "view == explorer2.changes && viewItem =~ /^(merge|working|untracked)\\./ && viewItem in explorer2.changes.selected",
-          "group": "inline@3"
-        },
-        {
-          "command": "explorer2.stage",
-          "when": "view == explorer2.changes && viewItem =~ /^(merge|working|untracked)\\./ && viewItem =~ /\\.group\\|/",
-          "group": "inline@3"
-        },
-        {
-          "command": "explorer2.unstage",
-          "when": "view == explorer2.changes && viewItem =~ /^staged\\./ && viewItem in explorer2.changes.selected",
-          "group": "inline@3"
-        },
-        {
-          "command": "explorer2.unstage",
-          "when": "view == explorer2.changes && viewItem =~ /^staged\\./ && viewItem =~ /\\.group\\|/",
-          "group": "inline@3"
-        },
-        {
           "command": "explorer2.openFile",
           "when": "view == explorer2.changesBar && viewItem =~ /\\.file\\|/ && viewItem in explorer2.changesBar.selected",
           "group": "inline@1"
         },
         {
-          "command": "explorer2.discard",
-          "when": "view == explorer2.changesBar && viewItem =~ /^(working|untracked)\\./ && viewItem in explorer2.changesBar.selected",
-          "group": "inline@2"
+          "command": "revealChangedFile.revealInExplorer",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'files'",
+          "group": "inline@-1"
         },
         {
-          "command": "explorer2.discard",
-          "when": "view == explorer2.changesBar && viewItem =~ /^(working|untracked)\\./ && viewItem =~ /\\.group\\|/",
-          "group": "inline@2"
+          "command": "revealChangedFile.revealInExplorer.folder-opened",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'folder-opened'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.list-tree",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'list-tree'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.target",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'target'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.location",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'location'",
+          "group": "inline@-1"
+        },
+        {
+          "command": "revealChangedFile.revealInExplorer.eye",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'eye'",
+          "group": "inline@-1"
         },
         {
           "command": "explorer2.stage",
-          "when": "view == explorer2.changesBar && viewItem =~ /^(merge|working|untracked)\\./ && viewItem in explorer2.changesBar.selected",
-          "group": "inline@3"
-        },
-        {
-          "command": "explorer2.stage",
-          "when": "view == explorer2.changesBar && viewItem =~ /^(merge|working|untracked)\\./ && viewItem =~ /\\.group\\|/",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /^(merge|working|untracked)\\./",
           "group": "inline@3"
         },
         {
           "command": "explorer2.unstage",
-          "when": "view == explorer2.changesBar && viewItem =~ /^staged\\./ && viewItem in explorer2.changesBar.selected",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /^staged\\./",
           "group": "inline@3"
         },
         {
-          "command": "explorer2.unstage",
-          "when": "view == explorer2.changesBar && viewItem =~ /^staged\\./ && viewItem =~ /\\.group\\|/",
-          "group": "inline@3"
-        },
-        {
-          "command": "explorer2.commit",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^staged\\.group\\|/",
-          "group": "inline@4"
+          "command": "explorer2.discard",
+          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /^(working|untracked)\\./",
+          "group": "inline@2"
         },
         {
           "command": "explorer2.openChange",

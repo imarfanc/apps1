@@ -59,7 +59,7 @@ test('a reveal waits until the tree has stopped redrawing', async (t) => {
   const click = tree.folds.click(a);
   const slowRead = tree.redraw.read(() => new Promise((r) => setTimeout(r, 200))).then(() => { busy = false; });
   await Promise.all([click, slowRead]);
-  assert.equal(state.reveals.length, 2);
+  assert.equal(state.reveals.length, 3);
 });
 
 test('refresh confirms, or names the folder it could not read', async (t) => {
@@ -111,13 +111,23 @@ test('rename refuses a taken name, allows a change of case, keeps folders open',
   assert.equal(tree.getTreeItem(await at('c/in')).collapsibleState, 2);
 });
 
-test('delete asks first and only ever uses the Trash', async (t) => {
-  const { tree, at, root } = await setup(t, ['a/x.txt', 'b.txt']);
-  const nodes = [await at('a'), await at('a/x.txt'), await at('b.txt')];
-  await tree.trash(nodes[0], nodes); // no answer: cancelled
+test('Trash prompts by default and respects cancellation and confirmation', async (t) => {
+  const { tree, at, root } = await setup(t, ['a.txt']);
+  const file = await at('a.txt');
+  await tree.trash(file);
+  assert.equal(state.dialogs.length, 1);
   assert.deepEqual(state.trashed, []);
   state.answers = ['Move to Trash'];
+  await tree.trash(file);
+  assert.deepEqual(state.trashed, [[`${root}/a.txt`, { recursive: true, useTrash: true }]]);
+});
+
+test('delete uses the Trash without prompting for folders and files', async (t) => {
+  const { tree, at, root } = await setup(t, ['a/x.txt', 'b.txt']);
+  const nodes = [await at('a'), await at('a/x.txt'), await at('b.txt')];
+  state.settings['explorer2.confirmDelete'] = false;
   await tree.trash(nodes[0], nodes);
+  assert.deepEqual(state.dialogs, []);
   const options = { recursive: true, useTrash: true };
   assert.deepEqual(state.trashed, [[`${root}/a`, options], [`${root}/b.txt`, options]]);
 });
@@ -127,6 +137,7 @@ test('workspace folders cannot be renamed, dragged or deleted', async (t) => {
   const [root] = await tree.getChildren();
   await tree.rename(root);
   await tree.trash(root);
+  assert.deepEqual(state.trashed, []);
   assert.equal(state.dialogs.length, 0);
   assert.equal(drag(tree, [root]).size, 0);
 });
@@ -167,4 +178,82 @@ test('two workspace folders show as rows', async (t) => {
   const { tree, at, roots } = await setup(t, ['s/a.txt'], 2);
   assert.deepEqual((await tree.getChildren()).map((n) => tree.getTreeItem(n).contextValue), ['root', 'root']);
   assert.notEqual((await at('s', roots[0])).key, (await at('s', roots[1])).key);
+});
+
+for (const prefix of ['', 'src/']) {
+  test(`consecutive Trash commands without refresh in ${prefix || 'workspace root'}`, async (t) => {
+    const { tree, base, at, has } = await setup(t, ['a', 'b', 'c'].map(name => prefix + name));
+    state.settings['explorer2.confirmDelete'] = false;
+    // Move real fixtures out of the workspace, without using the system Trash.
+    t.mock.method(vscode.workspace.fs, 'delete', async (uri, options) => {
+      assert.deepEqual(options, { recursive: true, useTrash: true });
+      await fs.promises.rename(uri.fsPath, path.join(base, path.basename(uri.fsPath)));
+      tree.touched(uri);
+    });
+    const first = await at(prefix + 'a');
+    tree.view.selection = [first];
+    await tree.trash();
+    assert.equal(tree.nodes.has(first.key), false);
+    assert.equal(tree.view.selection[0].label, 'b');
+    await tree.trash();
+    assert.equal(tree.view.selection[0].label, 'c');
+    assert.deepEqual(['a', 'b', 'c'].map(name => has(prefix + name)), [false, false, true]);
+  });
+}
+
+test('Collapse All invalidates stale folder IDs and cancels pending folder clicks', async (t) => {
+  const { tree, at } = await setup(t, ['src/deep/a', 'other/b']);
+  const src = await at('src');
+  const other = await at('other');
+  const oldId = tree.getTreeItem(other).id;
+  const click = tree.folds.click(src);
+  await Promise.resolve(); // the reveal is waiting for redraw
+  tree.folds.collapseAll();
+  await click;
+  assert.notEqual(tree.getTreeItem(other).id, oldId);
+  assert.equal(tree.getTreeItem(src).collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+  assert.deepEqual(state.reveals, []);
+});
+
+test('Collapse All during Trash prevents the next file from reopening its folder', async (t) => {
+  const { tree, base, at } = await setup(t, ['src/a', 'src/b']);
+  state.settings['explorer2.confirmDelete'] = false;
+  const first = await at('src/a');
+  tree.folds.open.add(first.parent.key);
+  t.mock.method(vscode.workspace.fs, 'delete', async (uri) => {
+    await fs.promises.rename(uri.fsPath, path.join(base, 'trashed'));
+    tree.folds.collapseAll();
+  });
+  await tree.trash(first);
+  assert.deepEqual(state.reveals, []);
+  assert.equal(tree.folds.open.size, 0);
+});
+
+test('native expansion preserves file tree IDs and avoids redraws across depth batches', async (t) => {
+  const { tree, at } = await setup(t, ['a/b/c/d/e/f.txt']);
+  const a = await at('a');
+  const b = await at('a/b');
+  const id = tree.getTreeItem(b).id;
+  const redraws = [];
+  tree.onDidChangeTreeData(row => redraws.push(row));
+  await tree.folds.click(a);
+  assert.equal(await tree.folds.click(a), 'expanded');
+  assert.deepEqual(state.reveals.slice(1).map(([name, opts]) => [name, opts.expand]), [['a', 3], ['d', 3]]);
+  assert.equal(tree.getTreeItem(b).id, id);
+  assert.deepEqual(redraws, []);
+  assert.equal(await tree.folds.click(a), 'collapsed');
+});
+
+test('Collapse All interrupts native expansion before the next depth batch', async (t) => {
+  const { tree, at } = await setup(t, ['a/b/c/d/e.txt']);
+  const a = await at('a');
+  await tree.folds.click(a);
+  const calls = [];
+  tree.view.reveal = async row => {
+    calls.push(row.label);
+    tree.folds.collapseAll();
+  };
+  await tree.folds.click(a);
+  assert.deepEqual(calls, ['a']);
+  assert.equal(tree.folds.open.size, 0);
 });

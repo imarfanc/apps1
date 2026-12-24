@@ -31,6 +31,13 @@ test('a file row reveals the file, a folder row the folder its files share', asy
   assert.deepEqual(await run('revealFolderInExplorer', row('src/a.js'), row('src/deep/b.js')), ['src']);
 });
 
+test('Changes 2 reveals exact file and folder paths with the eye action', async (t) => {
+  const { row, run } = setup(t);
+  for (const name of ['src/a.js', 'src/deep']) {
+    assert.deepEqual(await run('revealInExplorer.eye', { uri: row(name).resourceUri }), [name]);
+  }
+});
+
 test('a deleted file reveals the closest folder left', async (t) => {
   const { row, run } = setup(t);
   assert.deepEqual(await run('revealInExplorer', row('src/gone/x.js')), ['src']);
