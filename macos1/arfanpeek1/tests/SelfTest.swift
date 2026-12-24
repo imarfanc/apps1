@@ -1,0 +1,191 @@
+import AppKit
+import WebKit
+
+private let fixture = """
+<!doctype html><title>Fixture</title>
+<style>body{margin:0;font:14px sans-serif}#card{position:absolute;left:40px;top:40px;width:300px;height:120px;background:#eee}
+#save{position:absolute;left:20px;top:20px;width:120px;height:40px;background:rgb(255,0,0);border:0}
+iframe{position:absolute;left:400px;top:40px;width:200px;height:120px;border:5px solid;padding:3px}
+x-box{position:absolute;left:40px;top:200px;width:100px;height:40px}#far{position:absolute;top:3000px;left:40px;width:50px;height:50px;background:rgb(0,0,255)}
+#tall{position:absolute;top:4000px;left:0;width:60px;height:5000px;background:lime}</style>
+<div id=card><button id=save disabled><b>Sa</b><i>ve</i></button></div>
+<ul style="position:absolute;top:260px"><li>one</li><li>two</li></ul>
+<iframe srcdoc="<style>body{margin:0}</style><p id=inner style='margin:0;width:80px;height:30px'>in</p>"></iframe>
+<x-box></x-box><div id=far></div><div id=tall></div><a id=next href="other.html">next</a>
+<script>window.clicks=0;addEventListener('click',()=>clicks++,true);addEventListener('keydown',e=>{e.preventDefault();e.stopPropagation()},true);
+document.querySelector('x-box').attachShadow({mode:'open'}).innerHTML='<span class=deep style="display:block;width:100px;height:40px">s</span>'</script>
+"""
+
+@MainActor func selfTest(_ app: Application) async {
+    var failures = 0
+    func check(_ ok: Bool, _ what: String) {
+        print(ok ? "    ok    \(what)" : "    FAIL  \(what)")
+        if !ok { failures += 1 }
+    }
+    func pause(_ ms: Int = 250) async { try? await Task.sleep(for:.milliseconds(ms)) }
+    func until(_ done: () -> Bool) async { for _ in 0..<100 where !done() { await pause(50) } }
+    /// Runs the real CLI against this app.
+    func cli(_ arguments: String...) async -> (out: String, status: Int32) {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/arfanpeek")
+        process.arguments = arguments; process.standardOutput = pipe; process.standardError = pipe
+        try! process.run()
+        let data = await Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }.value
+        process.waitUntilExit()
+        return (String(decoding:data, as:UTF8.self).trimmingCharacters(in:.newlines), process.terminationStatus)
+    }
+    func color(_ path: String?) -> [Int] {
+        guard let path, let image = NSBitmapImageRep(data:(try? Data(contentsOf:URL(fileURLWithPath:path))) ?? Data()),
+              let c = image.colorAt(x:4, y:4)?.usingColorSpace(.sRGB) else { return [] }
+        return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+    }
+    /// Displays round colors a little, so compare loosely.
+    func near(_ a: [Int], _ b: [Int]) -> Bool { a.count == 3 && zip(a, b).allSatisfy { abs($0 - $1) < 60 } }
+
+    // Addresses
+    func address(_ text: String) -> String { (try? PageURL.parse(text, in:"/tmp"))?.absoluteString ?? "error" }
+    for (text, wanted) in [("localhost:8000","http://localhost:8000"),(":3000/a?b=1","http://localhost:3000/a?b=1"),("127.0.0.1:80","http://127.0.0.1:80"),
+                           ("example.com/x","https://example.com/x"),("mac.local:9","http://mac.local:9"),("http://a.b","http://a.b"),
+                           ("/no/such.html","error"),("missing.html","error"),("javascript://x","error"),("","error")] {
+        check(address(text) == wanted, "address \(text) is \(address(text))")
+    }
+
+    let folder = ControlSocket.home.appendingPathComponent("a folder")
+    try! FileManager.default.createDirectory(at:folder, withIntermediateDirectories:true)
+    let file = folder.appendingPathComponent("fixture.html")
+    try! fixture.write(to:file, atomically:true, encoding:.utf8)
+    try! "<title>Other</title>other".write(to:folder.appendingPathComponent("other.html"), atomically:true, encoding:.utf8)
+
+    // CLI
+    let opened = await cli("open", file.path, "--size", "800x600")
+    check(opened.status == 0 && opened.out == "w1", "open prints the id: \(opened.out)")
+    guard let page = app.pages.first else { print("no page"); exit(1) }
+    let lights = [NSWindow.ButtonType.closeButton,.miniaturizeButton,.zoomButton].compactMap(page.window.standardWindowButton)
+    check(lights.count == 3 && lights.allSatisfy(\.isHidden) && page.window.hasShadow && page.window.styleMask.contains(.resizable), "a real window frame with shadow and resizing, and no buttons")
+    check(page.window.titleVisibility == .hidden && page.web.frame == page.window.contentView!.bounds, "the title bar is hidden and the page fills the window")
+    check(await cli("eval", "[innerWidth, innerHeight]").out == "[800,600]", "the page has the whole window")
+    let root = page.window.contentView!
+    func under(_ x: Double, _ y: Double) -> NSView? { root.superview!.hitTest(root.superview!.convert(page.web.convert(NSPoint(x:x,y:y), to:nil), from:nil)) }
+    check(under(400, 6) is TopGrip && under(10, 14)?.isDescendant(of:page.web) == true && under(400, 14)?.isDescendant(of:page.web) == true, "the top edge moves the window; the page gets everything below it")
+    let got = await cli("get", "#save", "--json")
+    let save = try? JSONDecoder().decode(Element.self, from:Data(got.out.utf8))
+    check(save?.selector == "#save" && save?.width == 120 && save?.x == 60, "get by selector")
+    check(save?.html == #"<button id="save" disabled=""><b>Sa</b><i>ve</i></button>"#, "outer HTML is untouched")
+    check(near(color(save?.screenshot), [255,0,0]), "screenshot shows the element \(color(save?.screenshot))")
+    let size = save?.screenshot.flatMap { NSImage(contentsOfFile:$0)?.representations.first }
+    check(size.map { $0.pixelsWide == Int(120 * page.window.backingScaleFactor) } == true, "screenshot is only the element")
+    func selector(_ arguments: String...) async -> String {
+        let process = arguments.count == 2 ? await cli("get", arguments[0], arguments[1], "--json") : await cli("get", arguments[0], "--json")
+        return (try? JSONDecoder().decode(Element.self, from:Data(process.out.utf8)).selector) ?? process.out
+    }
+    check(await selector("--at", "70,75") == "#save", "get at a point, over a disabled button")
+    check(await selector("--at", "415,55") == "iframe >>> #inner", "point inside an iframe")
+    check(await selector("iframe >>> #inner") == "iframe >>> #inner", "selector into an iframe")
+    check(await selector("--at", "50,210") == "x-box >>> span.deep", "point inside a shadow root")
+    check(await selector("li:last-child") == "li:nth-of-type(2)", "selector for a plain list item")
+    let far = try? await page.describe(["selector":"#far"])
+    check(near(color(far?.screenshot), [0,0,255]), "off-screen element is captured \(color(far?.screenshot))")
+    check(await cli("eval", "scrollY").out == "0", "scroll is put back")
+    let tall = try? await page.describe(["selector":"#tall"])
+    check(near(color(tall?.screenshot), [0,255,0]) && tall?.screenshotNote != nil, "tall element is captured and noted as cut")
+    check(await cli("get", "li").status == 1, "ambiguous selector is refused")
+    check(await cli("eval", "document.title;").out == "Fixture", "eval an expression")
+    check(await cli("eval", "const a = await Promise.resolve(2); return {a}").out == #"{"a":2}"#, "eval statements with await")
+    check(await cli("eval", "nope()").status == 1, "eval error")
+    check(await cli("get", "li", "--nope").status == 2, "bad option")
+    check(await cli("open", ":1", "--timeout", "10").status == 1, "failed load is reported")
+    check(await cli("shot").status == 1, "several windows need --window")
+    check(await cli("close", "-w", "w2").status == 0 && app.pages.count == 1, "close")
+
+    // Picking, with real events sent through the window.
+    func at(_ x: Double, _ y: Double) -> NSPoint { page.overlay.convert(NSPoint(x:x,y:y), to:nil) }
+    func mouse(_ type: NSEvent.EventType, _ x: Double, _ y: Double) {
+        let event = NSEvent.mouseEvent(with:type, location:at(x,y), modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime,
+            windowNumber:page.window.windowNumber, context:nil, eventNumber:0, clickCount:1, pressure:1)!
+        if type == .mouseMoved { page.overlay.mouseMoved(with:event) } else { page.window.sendEvent(event) }
+    }
+    func click(_ x: Double, _ y: Double) { mouse(.leftMouseDown, x, y); mouse(.leftMouseUp, x, y) }
+    func key(_ code: UInt16, _ text: String = "", _ flags: NSEvent.ModifierFlags = [], in window: NSWindow? = nil) -> Bool {
+        let window = window ?? page.window
+        let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:flags, timestamp:ProcessInfo.processInfo.systemUptime,
+            windowNumber:window.windowNumber, context:nil, characters:text, charactersIgnoringModifiers:text, isARepeat:false, keyCode:code)!
+        if !flags.isEmpty { return window.performKeyEquivalent(with:event) || NSApp.mainMenu!.performKeyEquivalent(with:event) }
+        NSApp.sendEvent(event); return true
+    }
+    func copied() -> String { app.pasteboard.string(forType:.string) ?? "" }
+    func has(_ selector: String) -> Bool { copied().contains("\nSelector: \(selector)\n") }
+
+    app.show(page); await pause(500)
+    guard page.window.isKeyWindow else { print("    FAIL  the test window could not become key; keep the Mac unlocked and try again"); exit(1) }
+    let handled = key(8, "C", [.command,.shift])
+    check(handled && page.pick != nil, "⇧⌘C starts picking (handled \(handled), key window \(NSApp.keyWindow === page.window))")
+    // The real pointer must stay outside the test window; park every reading on the synthetic one.
+    mouse(.mouseMoved, 112, 80); await pause()
+    click(112, 80); await until { page.pick == nil }
+    check(has("b"), "click copies the element under the pointer: \(copied().split(separator:"\n").dropFirst().first ?? "")")
+    check(copied().hasPrefix("URL: file://") && copied().contains("Outer HTML:\n<b>Sa</b>"), "copied text has the URL and HTML")
+    check(app.pasteboard.data(forType:.png) != nil && copied().contains("Screenshot: /"), "copied PNG and its path")
+    check(await cli("eval", "clicks").out == "0", "the page never saw the click")
+
+    page.startPick(); mouse(.mouseMoved, 112, 80); await pause()
+    _ = key(126); _ = key(126); await pause()
+    click(114, 81); await until { page.pick == nil }
+    check(has("#card"), "up arrow twice selects the grandparent, and a small pointer move keeps it")
+    page.startPick(); mouse(.mouseMoved, 112, 80); await pause()
+    _ = key(126); _ = key(126); _ = key(125); await pause()
+    _ = key(36); await until { page.pick == nil }
+    check(has("#save"), "down arrow goes back; Return copies")
+    page.startPick()
+    check(under(10, 14) === page.overlay && under(400, 6) === page.overlay, "picking reaches the top edge")
+    page.finish(.cancelled)
+    app.pasteboard.clearContents()
+    page.startPick(); _ = key(53); await pause()
+    check(page.pick == nil && !page.overlay.active && copied().isEmpty, "Escape cancels")
+
+    // Preview
+    check(await cli("mode", "preview").out == "preview", "mode preview")
+    page.startPick(); mouse(.mouseMoved, 112, 80); await pause(); click(112, 80)
+    await until { page.preview != nil }
+    check(page.preview != nil && copied().isEmpty, "preview shows before anything is copied")
+    if let preview = page.preview?.window {
+        await pause()
+        if let view = preview.contentView, let image = view.bitmapImageRepForCachingDisplay(in:view.bounds) {
+            view.cacheDisplay(in:view.bounds, to:image)
+            try? image.representation(using:.png, properties:[:])?.write(to:ControlSocket.home.appendingPathComponent("preview.png"))
+        }
+        _ = key(36, "\r", in:preview)
+        await until { page.pick == nil }
+    }
+    check(has("b") && page.preview == nil, "Return in the preview copies")
+    app.pasteboard.clearContents()
+    async let waiting = cli("pick", "--copy", "--timeout", "10")
+    await until { page.pick != nil }
+    mouse(.mouseMoved, 112, 80); await pause(); click(112, 80)
+    let picked = await waiting
+    check(picked.status == 0 && picked.out.contains("Selector: b") && page.preview == nil, "CLI pick returns the click, --copy skips the preview")
+    check(await cli("pick", "--timeout", "0.3").status == 4 && page.pick == nil, "CLI pick times out")
+
+    // Another page is another window; the inspector opens.
+    _ = await cli("eval", "document.querySelector('#next').click()")
+    await until { app.pages.count == 2 && app.pages.last?.loading == false }
+    check(app.pages.count == 2 && app.pages.last?.web.title == "Other" && page.web.title == "Fixture", "a link opens a new window")
+    app.show(page); await pause()
+    check(key(46, "m", [.command]), "⌘M is handled")
+    await until { page.window.isMiniaturized }
+    check(page.window.isMiniaturized, "⌘M minimizes")
+    app.show(page); await until { page.window.isKeyWindow }
+    if let other = app.pages.last?.window {
+        other.makeKeyAndOrderFront(nil); await pause()
+        _ = key(13, "w", [.command], in:other)
+        await until { app.pages.count == 1 }
+        check(app.pages.count == 1 && app.pages.first === page, "⌘W closes only its window")
+    }
+    app.show(page); await until { page.window.isKeyWindow }
+    let before = NSApp.windows.count
+    check(key(34, "i", [.command,.shift]), "⇧⌘I is handled")
+    await until { NSApp.windows.count > before }
+    let inspector = NSApp.windows.first { $0.title.hasPrefix("Web Inspector") }
+    check(inspector != nil, "Web Inspector opens")
+    print(failures == 0 ? "    All checks passed" : "    \(failures) failed")
+    exit(failures == 0 ? 0 : 1)
+}
