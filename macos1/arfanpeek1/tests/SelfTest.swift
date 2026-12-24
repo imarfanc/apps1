@@ -2,7 +2,7 @@ import AppKit
 import WebKit
 
 private let fixture = """
-<!doctype html><title>Fixture</title>
+<!doctype html><title>Fixture</title><link rel=icon href="icon.svg">
 <style>body{margin:0;font:14px sans-serif}#card{position:absolute;left:40px;top:40px;width:300px;height:120px;background:#eee}
 #save{position:absolute;left:20px;top:20px;width:120px;height:40px;background:rgb(255,0,0);border:0}
 iframe{position:absolute;left:400px;top:40px;width:200px;height:120px;border:5px solid;padding:3px}
@@ -56,6 +56,10 @@ document.querySelector('x-box').attachShadow({mode:'open'}).innerHTML='<span cla
     try! fixture.write(to:file, atomically:true, encoding:.utf8)
     try! "<title>Other</title>other".write(to:folder.appendingPathComponent("other.html"), atomically:true, encoding:.utf8)
 
+    try! ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0000ff"/></svg>"##
+        .write(to:folder.appendingPathComponent("icon.svg"), atomically:true, encoding:.utf8)
+    app.recents.clear()
+
     // CLI
     let opened = await cli("open", file.path, "--size", "800x600")
     check(opened.status == 0 && opened.out == "w1", "open prints the id: \(opened.out)")
@@ -96,6 +100,27 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     check(await cli("open", ":1", "--timeout", "10").status == 1, "failed load is reported")
     check(await cli("shot").status == 1, "several windows need --window")
     check(await cli("close", "-w", "w2").status == 0 && app.pages.count == 1, "close")
+
+    // Recents
+    await until { app.recents.items.first?.icon != nil }
+    check(app.recents.items.map(\.title) == ["Fixture"], "a loaded page is listed under recents, a failed one is not")
+    let icon = app.recents.items.first?.icon.flatMap(NSBitmapImageRep.init(data:))?.colorAt(x:32, y:32)
+    check(icon.map { $0.blueComponent > 0.8 && $0.redComponent < 0.3 } == true, "with its favicon")
+    check(Recents().items == app.recents.items, "recents are saved")
+    for number in 0..<40 { app.recents.add(URL(string:"http://localhost/\(number)")!, title:"") }
+    app.recents.add(URL(string:"http://localhost/39")!, title:"Again"); app.recents.add(URL(string:"http://me:secret@localhost/")!, title:"No")
+    check(app.recents.items.count == Recents.limit && app.recents.items[0].title == "Again" && app.recents.items[1].url == "http://localhost/38", "newest first, once each, up to the limit, no passwords")
+    app.recents.clear()
+    app.recents.add(folder.appendingPathComponent("gone.html"), title:"Gone"); app.recents.add(file, title:"Fixture")
+    app.askForPage()
+    let opener = app.opener
+    check(opener.window.isVisible && opener.table.numberOfRows == 2, "New Window lists recents")
+    opener.openRow(1)
+    check(opener.window.isVisible && app.pages.count == 1, "a missing file is explained and opens nothing")
+    opener.openRow(0)
+    await until { app.pages.count == 2 && app.pages.last?.loading == false }
+    check(app.pages.count == 2 && !opener.window.isVisible && app.pages.last?.web.title == "Fixture", "a recent opens in a new window")
+    if app.pages.count == 2 { app.pages.last?.window.close() }
 
     // Presets
     let area = NSRect(x:100, y:50, width:1000, height:800), least = NSSize(width:200,height:150)
@@ -225,6 +250,7 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     _ = await cli("eval", "document.querySelector('#next').click()")
     await until { app.pages.count == 2 && app.pages.last?.loading == false }
     check(app.pages.count == 2 && app.pages.last?.web.title == "Other" && page.web.title == "Fixture", "a link opens a new window")
+    check(!app.recents.items.contains { $0.url.hasSuffix("other.html") }, "followed links are not listed as recents")
     app.show(page); await pause()
     check(key(46, "m", [.command]), "⌘M is handled")
     await until { page.window.isMiniaturized }
