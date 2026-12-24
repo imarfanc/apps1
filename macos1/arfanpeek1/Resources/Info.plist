@@ -21,6 +21,8 @@
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>ArfanPeek1</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.imarfanc.arfanpeek1</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -30,9 +32,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.5</string>
 	<key>NSAppTransportSecurity</key>

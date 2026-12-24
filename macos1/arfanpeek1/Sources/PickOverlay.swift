@@ -4,11 +4,14 @@ import AppKit
 /// and draws the highlight natively, so nothing is added to the DOM or the screenshot.
 final class PickOverlay: NSView {
     enum Key { case up, down, choose, cancel }
-    var active = false { didSet { rect = nil; window?.invalidateCursorRects(for:self); if !active { needsDisplay = true } } }
+    var active = false { didSet { rect = nil; pinned = false; window?.invalidateCursorRects(for:self); if !active { needsDisplay = true } } }
     var onMove: ((NSPoint) -> Void)?
     var onClick: ((NSPoint) -> Void)?
     var onKey: ((Key) -> Void)?
     var onScroll: ((NSEvent) -> Void)?
+    /// Keeps a highlight while a preview is open, without taking the mouse.
+    func pin(_ rect: NSRect?, _ label: String) { pinned = rect != nil; highlight(rect, label) }
+    private var pinned = false
     private var rect: NSRect?
     private var label = ""
     private var notice: String?
@@ -65,7 +68,7 @@ final class PickOverlay: NSView {
         }
     }
     override func draw(_ dirtyRect: NSRect) {
-        if active, let rect {
+        if active || pinned, let rect {
             let blue = NSColor(srgbRed:0.09, green:0.47, blue:0.98, alpha:1)
             blue.withAlphaComponent(0.15).setFill(); rect.fill(using:.sourceOver)
             blue.setStroke()

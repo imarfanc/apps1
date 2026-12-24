@@ -130,6 +130,14 @@ function move(up, x, y) {
   held = {x, y}; // Keep this choice until the pointer really moves.
   return info();
 }
+// The preview's arrows. False when there is nowhere to go.
+function step(up) {
+  if (!current?.isConnected) throw new Error('That element is no longer on the page');
+  const from = current;
+  move(up, -1, -1);
+  return current !== from;
+}
+function selected() { return current?.isConnected ? info() : null; }
 function reset() { current = held = null; trail = []; }
 
 let scrolled = [];
@@ -148,7 +156,7 @@ function unprepare() {
 }
 let target = null;
 function choose(how) {
-  let el = how.selector ? find(how.selector) : how.current ? (hover(how.x, how.y), current) : hit(how.x, how.y);
+  let el = how.selector ? find(how.selector) : how.selected ? current : how.current ? (hover(how.x, how.y), current) : hit(how.x, how.y);
   if (!el) throw new Error('There is no element there');
   for (let i = 0; i < (how.up || 0); i++) el = parentOf(el) || el;
   target = el;
@@ -171,5 +179,5 @@ function choose(how) {
   return answer;
 }
 const targetBox = () => measure(target);
-globalThis.peek = {hover, move, reset, choose, targetBox, unprepare};
+globalThis.peek = {hover, move, step, selected, reset, choose, targetBox, unprepare};
 """#

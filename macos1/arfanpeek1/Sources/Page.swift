@@ -3,7 +3,8 @@ import JavaScriptCore
 import WebKit
 
 /// A normal Mac window with its title bar hidden, made the way arfanhtml2's Window.swift does it.
-/// The buttons are hidden too; ⌘W and ⌘M do their work. Drag the top edge, or hold Command and drag anywhere, to move it.
+/// The buttons are hidden too; ⌘W and ⌘M do their work.
+/// It can't be dragged, on purpose: presets set where it goes. The edges still resize it.
 final class PageWindow: NSWindow {
     init(size: NSSize) {
         super.init(contentRect:NSRect(origin:.zero,size:size),
@@ -14,17 +15,7 @@ final class PageWindow: NSWindow {
         for button in [NSWindow.ButtonType.closeButton,.miniaturizeButton,.zoomButton] { standardWindowButton(button)?.isHidden = true }
         minSize = NSSize(width:200,height:150)
         isReleasedWhenClosed = false
-    }
-    override func sendEvent(_ event: NSEvent) {
-        guard event.type == .leftMouseDown, event.modifierFlags.intersection([.command,.shift,.option,.control]) == .command, attachedSheet == nil else {
-            super.sendEvent(event); return
-        }
-        while let next = nextEvent(matching:[.leftMouseDragged,.leftMouseUp]) {
-            if next.type == .leftMouseUp { super.sendEvent(event); super.sendEvent(next); return }
-            if hypot(next.locationInWindow.x - event.locationInWindow.x, next.locationInWindow.y - event.locationInWindow.y) >= 4 {
-                performDrag(with:event); return
-            }
-        }
+        isMovable = false
     }
     /// A page can swallow shortcuts it handles itself. It must not swallow these, so they skip the menu.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -40,16 +31,6 @@ final class PageWindow: NSWindow {
             if let action, NSApp.sendAction(action, to:NSApp.delegate, from:self) { return true }
         }
         return super.performKeyEquivalent(with:event)
-    }
-}
-
-/// The top few pixels move the window, and a double-click there zooms it. The rest belongs to the page.
-final class TopGrip: NSView {
-    static let height: CGFloat = 10
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) {
-        guard let window, !window.styleMask.contains(.fullScreen) else { return }
-        if event.clickCount == 2 { window.performZoom(nil) } else { window.performDrag(with:event) }
     }
 }
 
@@ -99,11 +80,7 @@ final class TopGrip: NSView {
         overlay.frame = web.frame; overlay.wantsLayer = true
         message.alignment = .center; message.isHidden = true; message.isSelectable = true
         message.translatesAutoresizingMaskIntoConstraints = false
-        let grip = TopGrip(frame:NSRect(x:0, y:size.height - TopGrip.height, width:size.width, height:TopGrip.height))
-        grip.autoresizingMask = [.width,.minYMargin]
-        grip.wantsLayer = true // Above the page's own layers.
-        // While picking, the overlay covers the grip, so elements at the very top can be picked too.
-        for view in [web, message, grip, overlay] { root.addSubview(view) }
+        for view in [web, message, overlay] { root.addSubview(view) }
         for view in [web, overlay] { view.autoresizingMask = [.width,.height] }
         NSLayoutConstraint.activate([
             message.centerXAnchor.constraint(equalTo:root.centerXAnchor), message.centerYAnchor.constraint(equalTo:root.centerYAnchor),
@@ -137,11 +114,12 @@ final class TopGrip: NSView {
             web.loadFileURL(url, allowingReadAccessTo:folder)
         } else { web.load(request) }
     }
-    func reload() {
+    /// `hard` skips every cache, for the page and its files.
+    func reload(hard: Bool = false) {
         guard let address else { return }
         if failure != nil || web.url == nil { load(URLRequest(url:address)); return }
         loading = true
-        web.reload()
+        if hard { web.reloadFromOrigin() } else { web.reload() }
     }
     /// True when the page has loaded or failed, false when it still loads after `seconds`.
     func settled(_ seconds: Double) async -> Bool {
@@ -175,7 +153,8 @@ final class TopGrip: NSView {
         return reply.ok
     }
 
-    /// `how` is {selector} or {x, y}, with an optional `up`, or {x, y, current} for the highlighted element.
+    /// `how` is {selector} or {x, y}, with an optional `up`, {x, y, current} for the highlighted element, or {selected} for
+    /// the one a preview shows.
     func describe(_ how: [String:Any]) async throws -> Element {
         if let failure { throw Problem("The page did not load: \(failure)") }
         // The script scrolls for one element at a time.
@@ -227,6 +206,7 @@ final class TopGrip: NSView {
         guard failure == nil else { NSSound.beep(); return nil }
         preview?.cancelPick()
         if let pick { if let wanted { pick.preview = wanted }; return pick }
+        Highlighter.shared.warm()
         let pick = Pick(preview:wanted ?? app?.previewFirst ?? false)
         self.pick = pick
         beginTracking()
@@ -263,16 +243,46 @@ final class TopGrip: NSView {
                 guard self.pick === pick else { return }
                 guard pick.preview else { copy(element); return }
                 stopTracking()
-                preview = PreviewWindow(element, over:window) { [weak self = self] choice in
-                    guard let self else { return }
-                    preview = nil
+                let preview = PreviewWindow(element, over:window, step:{ [weak self = self] in self?.step(up:$0) }) { [weak self = self] choice in
+                    guard let self, let shown = self.preview else { return }
+                    self.preview = nil
+                    overlay.pin(nil, "")
                     window.makeKeyAndOrderFront(nil)
                     switch choice {
-                    case .copy: copy(element)
+                    case .copy:
+                        Task {
+                            // An arrow just before Copy has to count.
+                            while self.steps > 0 { try? await Task.sleep(for:.milliseconds(20)) }
+                            if self.pick === pick { self.copy(shown.element) }
+                        }
                     case .again: beginTracking()
                     case .cancel: finish(.cancelled)
                     }
                 }
+                self.preview = preview
+                await pinSelection()
+            } catch { NSSound.beep(); overlay.flash(error.localizedDescription) }
+        }
+    }
+    /// Keeps the page's highlight on the element the preview shows.
+    private func pinSelection() async {
+        let hover = try? await ask(Hover.self, "return peek.selected()")
+        if preview != nil { overlay.pin(hover?.rect.rect, hover?.label ?? "") }
+    }
+    private var steps = 0, lastStep = 0
+    /// The preview's arrows. Quick presses all move; only the last one is captured.
+    private func step(up: Bool) {
+        guard let preview else { return }
+        steps += 1; lastStep += 1
+        let mine = lastStep
+        Task {
+            defer { steps -= 1 }
+            do {
+                guard try await ask(Bool.self, "return peek.step(up)", ["up":up]) == true else { NSSound.beep(); return }
+                guard mine == lastStep else { return }
+                await pinSelection()
+                let element = try await describe(["selected":true])
+                if mine == lastStep { preview.show(element) }
             } catch { NSSound.beep(); overlay.flash(error.localizedDescription) }
         }
     }

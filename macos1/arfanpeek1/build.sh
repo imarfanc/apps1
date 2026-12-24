@@ -39,7 +39,21 @@ compiling=$!
 "${swift[@]}" "${flags[@]}" -module-name arfanpeek Tools/arfanpeek.swift Sources/ControlSocket.swift Sources/PageURL.swift -o "$macos/arfanpeek"
 wait "$compiling"
 progress 'Bundle resources'
+resources="$app/Contents/Resources"
+mkdir -p "$resources"
 cp Resources/Info.plist "$app/Contents/"
+cp Resources/vendor/shiki.js Resources/vendor/LICENSES.txt "$resources/"
+rm -rf "$resources/presets"
+cp -R Resources/presets "$resources/"
+if [[ ! -f "$resources/AppIcon.icns" || Resources/AppIcon.png -nt "$resources/AppIcon.icns" ]]; then
+  iconset="$(dirname "$app")/AppIcon.iconset"
+  mkdir -p "$iconset"
+  for n in 16 32 128 256 512; do
+    sips -z $n $n Resources/AppIcon.png --out "$iconset/icon_${n}x${n}.png" >/dev/null
+    sips -z $((n*2)) $((n*2)) Resources/AppIcon.png --out "$iconset/icon_${n}x${n}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$iconset" -o "$resources/AppIcon.icns"
+fi
 progress 'Sign and verify'
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$macos/arfanpeek" 2>&1 | sed '/: replacing existing signature$/d' >&2
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2

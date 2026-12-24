@@ -4,8 +4,8 @@ import AppKit
 extension Application {
     struct Request: Decodable {
         var op: String
-        var window, url, selector, script, mode: String?
-        var focus, preview: Bool?
+        var window, url, selector, script, mode, name: String?
+        var focus, preview, hard: Bool?
         var x, y, width, height, timeout: Double?
         var up: Int?
     }
@@ -51,6 +51,9 @@ extension Application {
         case "mode":
             if let mode = request.mode { previewFirst = mode == "preview" }
             return ["mode":previewFirst ? "preview" : "copy"]
+        case "preset" where request.name == nil:
+            let sections = PresetFiles.load()
+            return ["presets":sections.flatMap(\.presets).map(\.name), "problems":sections.flatMap(\.problems)]
         case "open":
             guard let url = request.url.flatMap(URL.init(string:)) else { throw Problem("Give a page to open.") }
             var size: NSSize?
@@ -86,8 +89,14 @@ extension Application {
             if let failure = page.failure { throw Problem("The page did not load: \(failure)") }
             return ["path":try await Shots.take(page.web, "page")]
         case "reload":
-            page.reload()
+            page.reload(hard:request.hard ?? false)
             return ["window":await loaded(page, request)]
+        case "preset":
+            let presets = PresetFiles.load().flatMap(\.presets)
+            guard let preset = presets.first(where:{ $0.name.lowercased() == request.name?.lowercased() }) else {
+                throw Problem("There is no preset \(request.name ?? ""). There is: \(presets.map(\.name).joined(separator:"; ")).")
+            }
+            apply(preset, to:page)
         case "focus": show(page)
         case "inspect": try page.inspect()
         case "close": page.window.close()

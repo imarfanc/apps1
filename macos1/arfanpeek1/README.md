@@ -9,7 +9,7 @@ A Mac window that shows exactly one page, made for telling an agent precisely wh
 
 It opens http and https URLs, `localhost:8000`, `:8000` and local HTML files. A link to another page, or one that opens a new tab, gets its own window. Redirects, forms and page scripts stay in the same window.
 
-There is no title bar and there are no buttons. Drag the top 10 pixels or hold ⌘ and drag anywhere to move it; drag an edge to resize; double-click the top edge to zoom.
+There is no title bar and there are no buttons. Drag an edge to resize. The window can't be dragged around; the **Presets** menu puts it where you want it.
 
 | Keys | |
 | --- | --- |
@@ -17,14 +17,30 @@ There is no title bar and there are no buttons. Drag the top 10 pixels or hold �
 | ⇧⌘P | Turn the preview before copying on or off |
 | ⇧⌘I | Web Inspector |
 | ⌘R | Reload |
+| ⇧⌘R | Hard reload: skip every cache |
 | ⌘N, ⌘O | Open a URL, open a file |
 | ⌘W, ⌘M | Close, minimize |
+
+## Presets
+
+Each preset in the **Presets** menu sets the window's size and location. They are YAML files in `~/Library/Application Support/ArfanPeek1/presets`; **Presets → Edit Presets…** opens that folder. The notes in `1-halves.yaml` explain the values. Save a file and the menu shows the change the next time you open it, with no restart. A preset with a mistake is left out, and the menu says which line is wrong. Every `.yaml` file there is a section of the menu.
+
+```yaml
+presets:
+  - name: "Left half"
+    x: left        # left, center, right, points or per cent
+    y: top         # top, center, bottom, points or per cent
+    width: 50%     # points or per cent
+    height: 100%
+```
+
+The app copies its own set (`Resources/presets/`) there the first time it opens, and never changes your files after that.
 
 ## Picking
 
 Move the pointer to highlight. ↑ goes to the parent, ↓ goes back down or to the first child. Click or press Return to choose, Escape to cancel. The page never receives the click.
 
-A pick copies text with the URL, selector, path, text, box, main styles, screenshot file and outer HTML, plus the screenshot itself as a PNG. With **Page → Show Preview Before Copying** on, a window shows all of that first, with Copy, Pick Again and Cancel.
+A pick copies text with the URL, selector, path, text, box, main styles, screenshot file and outer HTML, plus the screenshot itself as a PNG. With **Page → Show Preview Before Copying** on, a window shows all of that first, with the HTML colored by Shiki. Its Parent and Child buttons, or ↑ and ↓, move to another element before you copy.
 
 - `>>>` in a selector steps into a shadow root or a same-origin iframe. A cross-origin iframe can only be picked as a whole.
 - An element larger than the window is captured as far as it fits, and the text says so.
@@ -43,6 +59,21 @@ build/arfanpeek get --at 120,340 --up 1 -w "$w" # or by position
 build/arfanpeek pick -w "$w"                    # ask the person to click one
 build/arfanpeek eval 'document.querySelector("#save").click()' -w "$w"
 build/arfanpeek shot page.png -w "$w"
+build/arfanpeek preset "Left half" -w "$w"
+build/arfanpeek reload --hard -w "$w"
 ```
 
 `-w` can be left out when one window is open. The command talks to the app over a Unix socket that only your Mac user can open, the same approach as ArfanTerminal1's `arfanterm1`. `eval` runs with the page's own access, including your sign-ins there.
+
+## Updating Shiki
+
+Only needed when changing `Resources/vendor/entry.js` or upgrading. Builds don't need npm.
+
+```sh
+vendor="$PWD/Resources/vendor"
+cd "$(mktemp -d)" && cp "$vendor/entry.js" .
+npm install --ignore-scripts --no-audit --no-fund shiki@4.8.2 esbuild@0.28.2
+node_modules/.bin/esbuild entry.js --bundle --minify --charset=utf8 --target=safari17 --format=iife --outfile="$vendor/shiki.js"
+```
+
+`Resources/vendor/LICENSES.txt` holds the licenses of what is bundled; update it with the versions.

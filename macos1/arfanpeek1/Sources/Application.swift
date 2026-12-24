@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-@MainActor final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+@MainActor final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     private(set) var pages: [Page] = []
     private var count = 0
     private var corner = NSPoint.zero
@@ -20,6 +20,7 @@ import WebKit
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Attached, the inspector would take space from the page and change its layout.
         UserDefaults.standard.register(defaults:["__WebInspectorPageGroupLevel1__.WebKit2InspectorStartsAttached":false])
+        do { try PresetFiles.prepare() } catch { NSLog("ArfanPeek1: the presets could not be copied: \(error.localizedDescription)") }
         installMenu()
         if !ControlSocket.serve({ [weak self] in await self?.answer($0) ?? Data() }) {
             NSLog("ArfanPeek1: the arfanpeek command can't reach this copy; another one is running or \(ControlSocket.path) can't be made")
@@ -70,6 +71,8 @@ import WebKit
         pages.removeAll { $0 === page }
     }
     func renamed(_ page: Page) { NSApp.changeWindowsItem(page.window, title:page.window.title, filename:false) }
+    /// The page an action is for: the window that got the shortcut, or the one in front when the menu was used.
+    private func page(for sender: Any?) -> Page? { pages.first { $0.window === sender as AnyObject? } ?? front }
     private var front: Page? {
         let key = NSApp.keyWindow
         return pages.first { $0.window === key || $0.preview?.window === key } ?? pages.first { $0.window === NSApp.mainWindow }
@@ -98,18 +101,44 @@ import WebKit
         panel.allowedContentTypes = [.html, .svg]
         if panel.runModal() == .OK, let url = panel.url { open(URLRequest(url:url), focus:true) }
     }
-    @objc func pickElement() { front?.startPick() }
+    @objc func pickElement(_ sender: Any?) { page(for:sender)?.startPick() }
     @objc func togglePreview() { previewFirst.toggle() }
-    @objc func reloadPage() { front?.reload() }
-    @objc func inspectPage() { do { try front?.inspect() } catch { NSAlert(error:error).runModal() } }
-    @objc func closePage() {
-        guard let front else { NSApp.keyWindow?.performClose(nil); return }
+    @objc func reloadPage(_ sender: Any?) { page(for:sender)?.reload() }
+    @objc func hardReloadPage(_ sender: Any?) { page(for:sender)?.reload(hard:true) }
+    @objc func inspectPage(_ sender: Any?) { do { try page(for:sender)?.inspect() } catch { NSAlert(error:error).runModal() } }
+    @objc func closePage(_ sender: Any?) {
+        guard let front = page(for:sender) else { NSApp.keyWindow?.performClose(nil); return }
         if let preview = front.preview { preview.cancelPick() } else { front.window.close() }
     }
-    @objc func minimizePage() { front?.window.miniaturize(nil) }
+    @objc func minimizePage(_ sender: Any?) { page(for:sender)?.window.miniaturize(nil) }
+    // The Presets menu is made again from the files every time it opens.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for section in PresetFiles.load() {
+            for preset in section.presets {
+                let item = menu.addItem(withTitle:preset.name, action:#selector(choosePreset(_:)), keyEquivalent:"")
+                item.target = self; item.representedObject = preset
+            }
+            for problem in section.problems { menu.addItem(withTitle:"⚠︎ " + problem, action:nil, keyEquivalent:"") }
+            menu.addItem(.separator())
+        }
+        menu.addItem(withTitle:"Edit Presets…", action:#selector(editPresets), keyEquivalent:"").target = self
+    }
+    @objc func choosePreset(_ item: NSMenuItem) {
+        if let preset = item.representedObject as? Preset, let front { apply(preset, to:front) }
+    }
+    @objc func editPresets() {
+        do { try PresetFiles.prepare() } catch { NSAlert(error:error).runModal(); return }
+        NSWorkspace.shared.open(PresetFiles.folder)
+    }
+    func apply(_ preset: Preset, to page: Page) {
+        let window = page.window
+        guard !window.styleMask.contains(.fullScreen), let area = (window.screen ?? NSScreen.main)?.visibleFrame else { NSSound.beep(); return }
+        window.setFrame(preset.frame(in:area, minimum:window.minSize), display:true, animate:false)
+    }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(togglePreview) { item.state = previewFirst ? .on : .off }
-        let needsPage = [#selector(pickElement), #selector(reloadPage), #selector(inspectPage), #selector(minimizePage)]
+        let needsPage = [#selector(pickElement), #selector(reloadPage), #selector(hardReloadPage), #selector(inspectPage), #selector(minimizePage), #selector(choosePreset(_:))]
         return !needsPage.contains { $0 == item.action } || front != nil
     }
     private func installMenu() {
@@ -140,7 +169,9 @@ import WebKit
         add(page, "Show Preview Before Copying", #selector(togglePreview), "p", shift:true)
         page.addItem(.separator())
         add(page, "Reload", #selector(reloadPage), "r")
+        add(page, "Hard Reload", #selector(hardReloadPage), "r", shift:true)
         add(page, "Web Inspector", #selector(inspectPage), "i", shift:true)
+        menu("Presets").delegate = self
         let windows = menu("Window")
         add(windows, "Minimize", #selector(minimizePage), "m")
         NSApp.windowsMenu = windows

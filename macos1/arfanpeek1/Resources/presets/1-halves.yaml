@@ -1,0 +1,45 @@
+# ArfanPeek1 window presets: parts of the screen.
+#
+# ArfanPeek1 copies this folder to ~/Library/Application Support/ArfanPeek1/presets the first time it opens. Edit the
+# copies there (menu: Presets > Edit Presets…). Save, and the menu has your change the next time you open it.
+# Every .yaml file in the folder is one section of the menu, in order of file name. Delete the folder and reopen the
+# app to get these back.
+#
+# Each preset has a name and four values:
+#   x        where the left edge goes: left, center, right, points (120) or per cent of the screen (25%)
+#   y        where the top edge goes: top, center, bottom, points or per cent, counted down from the top
+#   width    points (800) or per cent (50%)
+#   height   points or per cent
+# The screen is the one the window is on, without the menu bar and the Dock. A window is never made larger than it.
+# Lines starting with # are notes.
+
+presets:
+  - name: "Fill screen"
+    x: left
+    y: top
+    width: 100%
+    height: 100%
+
+  - name: "Left half"
+    x: left
+    y: top
+    width: 50%
+    height: 100%
+
+  - name: "Right half"
+    x: right
+    y: top
+    width: 50%
+    height: 100%
+
+  - name: "Top right quarter"
+    x: right
+    y: top
+    width: 50%
+    height: 50%
+
+  - name: "Bottom right quarter"
+    x: right
+    y: bottom
+    width: 50%
+    height: 50%

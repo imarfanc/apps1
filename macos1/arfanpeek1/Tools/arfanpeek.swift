@@ -17,10 +17,12 @@ Usage:
   arfanpeek mode [copy|preview]     Show or set what a pick does: copy at once, or preview first
   arfanpeek eval JS                 Run JavaScript in the page and print its value
   arfanpeek shot [FILE]             Save a PNG of what the window shows and print its path
-  arfanpeek reload | focus | inspect | close
+  arfanpeek preset [NAME]           Move and resize the window with a preset, or list the presets
+  arfanpeek reload [--hard]         Load the page again; --hard skips every cache
+  arfanpeek focus | inspect | close
 
 PAGE is a URL, localhost:8000, :8000, or an HTML file. The app is opened when it isn't running.
-Every command but open, list and mode takes --window ID (-w ID). It is needed when several windows are open.
+Every command on a page takes --window ID (-w ID). It is needed when several windows are open.
 
   --at X,Y    CSS pixels from the page's top left corner on screen. A screenshot has 2 pixels for each on a Retina Mac.
   --up N      Go N parents up from the element.
@@ -94,7 +96,7 @@ func ask(_ request: [String:Any], timeout: Double = 60, start: Bool = false) -> 
         let takes: [String:Set<String>] = [
             "open":["--focus","--size","--timeout"], "list":["--json"], "mode":[], "get":["--window","--at","--up","--json"],
             "pick":["--window","--copy","--preview","--timeout","--json"], "eval":["--window"], "shot":["--window"],
-            "reload":["--window","--timeout"], "focus":["--window"], "inspect":["--window"], "close":["--window"]]
+            "reload":["--window","--timeout","--hard"], "preset":["--window"], "focus":["--window"], "inspect":["--window"], "close":["--window"]]
         guard let allowed = takes[command] else { fail("\(command) is not a command arfanpeek knows") }
         var options: [String:String] = [:], plain: [String] = []
         while !words.isEmpty {
@@ -108,7 +110,7 @@ func ask(_ request: [String:Any], timeout: Double = 60, start: Bool = false) -> 
                 options[word] = words.removeFirst()
             } else { options[word] = "" }
         }
-        let most = ["open","get","eval","shot","mode"].contains(command) ? 1 : 0
+        let most = ["open","get","eval","shot","mode","preset"].contains(command) ? 1 : 0
         if plain.count > most { fail("\(command) does not know what to do with \(plain[most]). Quote text with spaces") }
 
         func pair(_ option: String, _ separator: Character) -> (Double, Double)? {
@@ -139,7 +141,13 @@ func ask(_ request: [String:Any], timeout: Double = 60, start: Bool = false) -> 
             let window = ask(request, timeout:timeout, start:true)["window"] as? [String:Any] ?? [:]
             say(window["id"] as? String ?? "")
             finishLoad(window)
+        case "preset":
+            request["name"] = plain.first
+            let answer = ask(request, start:plain.isEmpty)
+            for name in answer["presets"] as? [String] ?? [] { say(name) }
+            for problem in answer["problems"] as? [String] ?? [] { warn(problem) }
         case "reload":
+            request["hard"] = options["--hard"] != nil
             finishLoad(ask(request, timeout:timeout)["window"] as? [String:Any] ?? [:])
         case "list":
             let windows = ask(request)["windows"] as? [[String:Any]] ?? []
