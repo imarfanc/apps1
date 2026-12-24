@@ -1,0 +1,513 @@
+{
+  "name": "explorer-2",
+  "displayName": "Explorer 2",
+  "description": "EXPLORER 2 and CHANGES 2: file and Git trees where a folder click opens, expands all, then collapses all.",
+  "version": "0.3.2",
+  "publisher": "local",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "extensionDependencies": [
+    "vscode.git"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "npx --yes @vscode/vsce@4.1.1 package --no-dependencies --allow-missing-repository --skip-license --out release/"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "explorer2-files",
+          "title": "EXPLORER 2",
+          "icon": "media/files.svg"
+        },
+        {
+          "id": "explorer2-changes",
+          "title": "CHANGES 2",
+          "icon": "media/changes.svg"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "explorer2.files",
+          "name": "EXPLORER 2",
+          "icon": "media/files.svg"
+        }
+      ],
+      "scm": [
+        {
+          "id": "explorer2.changes",
+          "name": "CHANGES 2",
+          "icon": "media/changes.svg"
+        }
+      ],
+      "explorer2-files": [
+        {
+          "id": "explorer2.filesBar",
+          "name": "EXPLORER 2",
+          "icon": "media/files.svg",
+          "when": "!explorer2.hide.files"
+        }
+      ],
+      "explorer2-changes": [
+        {
+          "id": "explorer2.changesBar",
+          "name": "CHANGES 2",
+          "icon": "media/changes.svg",
+          "when": "!explorer2.hide.changes"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Explorer 2",
+      "properties": {
+        "explorer2.filesInActivityBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Also show EXPLORER 2 as its own activity bar entry, with its own icon."
+        },
+        "explorer2.changesInActivityBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Also show CHANGES 2 as its own activity bar entry, with its own icon."
+        }
+      }
+    },
+    "viewsWelcome": [
+      {
+        "view": "explorer2.files",
+        "contents": "No folder is open.\n[Open Folder](command:vscode.openFolder)",
+        "when": "workspaceFolderCount == 0"
+      },
+      {
+        "view": "explorer2.filesBar",
+        "contents": "No folder is open.\n[Open Folder](command:vscode.openFolder)",
+        "when": "workspaceFolderCount == 0"
+      }
+    ],
+    "commands": [
+      {
+        "command": "explorer2.newFile",
+        "title": "New File...",
+        "category": "Explorer 2",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "explorer2.newFolder",
+        "title": "New Folder...",
+        "category": "Explorer 2",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "explorer2.rename",
+        "title": "Rename...",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.delete",
+        "title": "Move to Trash",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.refreshFiles",
+        "title": "Refresh",
+        "category": "Explorer 2",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "explorer2.collapseFiles",
+        "title": "Collapse All",
+        "category": "Explorer 2",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "explorer2.openToSide",
+        "title": "Open to the Side",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.copyPath",
+        "title": "Copy Path",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.copyRelativePath",
+        "title": "Copy Relative Path",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.revealInFinder",
+        "title": "Reveal in Finder",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.cycle",
+        "title": "Open, Expand All, Collapse All",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.openChange",
+        "title": "Open Change",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.openFile",
+        "title": "Open File",
+        "category": "Explorer 2",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "explorer2.stage",
+        "title": "Stage Changes",
+        "category": "Explorer 2",
+        "icon": "$(add)"
+      },
+      {
+        "command": "explorer2.unstage",
+        "title": "Unstage Changes",
+        "category": "Explorer 2",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "explorer2.discard",
+        "title": "Discard Changes...",
+        "category": "Explorer 2",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "explorer2.stageAll",
+        "title": "Stage All Changes",
+        "category": "Explorer 2",
+        "icon": "$(add)"
+      },
+      {
+        "command": "explorer2.unstageAll",
+        "title": "Unstage All Changes",
+        "category": "Explorer 2",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "explorer2.commit",
+        "title": "Commit...",
+        "category": "Explorer 2",
+        "icon": "$(check)"
+      },
+      {
+        "command": "explorer2.refreshChanges",
+        "title": "Refresh",
+        "category": "Explorer 2",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "explorer2.show",
+        "title": "Show",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.toggleActivityBar",
+        "title": "Show or Hide CHANGES 2 in the Activity Bar",
+        "category": "Explorer 2",
+        "icon": "$(layout-activitybar-left)"
+      },
+      {
+        "command": "explorer2.resetViews",
+        "title": "Put Dragged Views Back",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.toggleFilesActivityBar",
+        "title": "Show or Hide EXPLORER 2 in the Activity Bar",
+        "category": "Explorer 2"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "explorer2.newFile",
+          "when": "view =~ /^explorer2\\.files/ && workspaceFolderCount != 0",
+          "group": "navigation@1"
+        },
+        {
+          "command": "explorer2.newFolder",
+          "when": "view =~ /^explorer2\\.files/ && workspaceFolderCount != 0",
+          "group": "navigation@2"
+        },
+        {
+          "command": "explorer2.refreshFiles",
+          "when": "view =~ /^explorer2\\.files/",
+          "group": "navigation@3"
+        },
+        {
+          "command": "explorer2.collapseFiles",
+          "when": "view =~ /^explorer2\\.files/",
+          "group": "navigation@4"
+        },
+        {
+          "command": "explorer2.commit",
+          "when": "view =~ /^explorer2\\.changes/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "explorer2.stageAll",
+          "when": "view =~ /^explorer2\\.changes/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "explorer2.refreshChanges",
+          "when": "view =~ /^explorer2\\.changes/",
+          "group": "navigation@3"
+        },
+        {
+          "command": "explorer2.unstageAll",
+          "when": "view =~ /^explorer2\\.changes/",
+          "group": "1_git@1"
+        },
+        {
+          "command": "explorer2.toggleActivityBar",
+          "when": "view =~ /^explorer2\\.changes/",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "explorer2.newFile",
+          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(root|folder)$/ && !listMultiSelection",
+          "group": "1_new@1"
+        },
+        {
+          "command": "explorer2.newFolder",
+          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(root|folder)$/ && !listMultiSelection",
+          "group": "1_new@2"
+        },
+        {
+          "command": "explorer2.openToSide",
+          "when": "view =~ /^explorer2\\.files/ && viewItem == file && !listMultiSelection",
+          "group": "2_open@1"
+        },
+        {
+          "command": "explorer2.revealInFinder",
+          "when": "view =~ /^explorer2\\.files/ && !listMultiSelection",
+          "group": "2_open@2"
+        },
+        {
+          "command": "explorer2.copyPath",
+          "when": "view =~ /^explorer2\\.files/",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "explorer2.copyRelativePath",
+          "when": "view =~ /^explorer2\\.files/",
+          "group": "5_copy@2"
+        },
+        {
+          "command": "explorer2.rename",
+          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(file|folder)$/ && !listMultiSelection",
+          "group": "7_change@1"
+        },
+        {
+          "command": "explorer2.delete",
+          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(file|folder)$/",
+          "group": "7_change@2"
+        },
+        {
+          "command": "explorer2.openFile",
+          "when": "view == explorer2.changes && viewItem =~ /\\.file\\|/ && viewItem in explorer2.changes.selected",
+          "group": "inline@1"
+        },
+        {
+          "command": "explorer2.discard",
+          "when": "view == explorer2.changes && viewItem =~ /^(working|untracked)\\./ && viewItem in explorer2.changes.selected",
+          "group": "inline@2"
+        },
+        {
+          "command": "explorer2.discard",
+          "when": "view == explorer2.changes && viewItem =~ /^(working|untracked)\\./ && viewItem =~ /\\.group\\|/",
+          "group": "inline@2"
+        },
+        {
+          "command": "explorer2.stage",
+          "when": "view == explorer2.changes && viewItem =~ /^(merge|working|untracked)\\./ && viewItem in explorer2.changes.selected",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.stage",
+          "when": "view == explorer2.changes && viewItem =~ /^(merge|working|untracked)\\./ && viewItem =~ /\\.group\\|/",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.unstage",
+          "when": "view == explorer2.changes && viewItem =~ /^staged\\./ && viewItem in explorer2.changes.selected",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.unstage",
+          "when": "view == explorer2.changes && viewItem =~ /^staged\\./ && viewItem =~ /\\.group\\|/",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.openFile",
+          "when": "view == explorer2.changesBar && viewItem =~ /\\.file\\|/ && viewItem in explorer2.changesBar.selected",
+          "group": "inline@1"
+        },
+        {
+          "command": "explorer2.discard",
+          "when": "view == explorer2.changesBar && viewItem =~ /^(working|untracked)\\./ && viewItem in explorer2.changesBar.selected",
+          "group": "inline@2"
+        },
+        {
+          "command": "explorer2.discard",
+          "when": "view == explorer2.changesBar && viewItem =~ /^(working|untracked)\\./ && viewItem =~ /\\.group\\|/",
+          "group": "inline@2"
+        },
+        {
+          "command": "explorer2.stage",
+          "when": "view == explorer2.changesBar && viewItem =~ /^(merge|working|untracked)\\./ && viewItem in explorer2.changesBar.selected",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.stage",
+          "when": "view == explorer2.changesBar && viewItem =~ /^(merge|working|untracked)\\./ && viewItem =~ /\\.group\\|/",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.unstage",
+          "when": "view == explorer2.changesBar && viewItem =~ /^staged\\./ && viewItem in explorer2.changesBar.selected",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.unstage",
+          "when": "view == explorer2.changesBar && viewItem =~ /^staged\\./ && viewItem =~ /\\.group\\|/",
+          "group": "inline@3"
+        },
+        {
+          "command": "explorer2.commit",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^staged\\.group\\|/",
+          "group": "inline@4"
+        },
+        {
+          "command": "explorer2.openChange",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.file\\|/ && !listMultiSelection",
+          "group": "1_open@1"
+        },
+        {
+          "command": "explorer2.openFile",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.file\\|/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "explorer2.stage",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^(merge|working|untracked)\\./",
+          "group": "2_git@1"
+        },
+        {
+          "command": "explorer2.unstage",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^staged\\./",
+          "group": "2_git@1"
+        },
+        {
+          "command": "explorer2.discard",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^(working|untracked)\\./",
+          "group": "2_git@2"
+        },
+        {
+          "command": "explorer2.commit",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^staged\\.group\\|/",
+          "group": "2_git@3"
+        },
+        {
+          "command": "explorer2.revealInFinder",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.(file|folder)\\|/ && !listMultiSelection",
+          "group": "3_open@1"
+        },
+        {
+          "command": "explorer2.copyPath",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.(file|folder)\\|/",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "explorer2.copyRelativePath",
+          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.(file|folder)\\|/",
+          "group": "5_copy@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "explorer2.rename",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.delete",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.openToSide",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.copyRelativePath",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.revealInFinder",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.cycle",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.openChange",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.openFile",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.stage",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.unstage",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.discard",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.show",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "explorer2.rename",
+        "key": "f2",
+        "when": "listFocus && !inputFocus && focusedView =~ /^explorer2\\.files/"
+      },
+      {
+        "command": "explorer2.delete",
+        "key": "delete",
+        "mac": "cmd+backspace",
+        "when": "listFocus && !inputFocus && focusedView =~ /^explorer2\\.files/"
+      }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+.DS_Store
+.vscodeignore
+release/**
+test/**
