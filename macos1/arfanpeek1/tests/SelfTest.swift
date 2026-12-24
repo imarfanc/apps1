@@ -66,7 +66,7 @@ document.querySelector('x-box').attachShadow({mode:'open'}).innerHTML='<span cla
     check(await cli("eval", "[innerWidth, innerHeight]").out == "[800,600]", "the page has the whole window")
     let root = page.window.contentView!
     func under(_ x: Double, _ y: Double) -> NSView? { root.superview!.hitTest(root.superview!.convert(page.web.convert(NSPoint(x:x,y:y), to:nil), from:nil)) }
-    check(under(400, 6) is TopGrip && under(10, 14)?.isDescendant(of:page.web) == true && under(400, 14)?.isDescendant(of:page.web) == true, "the top edge moves the window; the page gets everything below it")
+check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true, "the window can't be dragged; the page gets the mouse right up to the top (\(under(400, 8).map { String(describing:type(of:$0)) } ?? "nothing"))")
     let got = await cli("get", "#save", "--json")
     let save = try? JSONDecoder().decode(Element.self, from:Data(got.out.utf8))
     check(save?.selector == "#save" && save?.width == 120 && save?.x == 60, "get by selector")
@@ -96,6 +96,52 @@ document.querySelector('x-box').attachShadow({mode:'open'}).innerHTML='<span cla
     check(await cli("open", ":1", "--timeout", "10").status == 1, "failed load is reported")
     check(await cli("shot").status == 1, "several windows need --window")
     check(await cli("close", "-w", "w2").status == 0 && app.pages.count == 1, "close")
+
+    // Presets
+    let area = NSRect(x:100, y:50, width:1000, height:800), least = NSSize(width:200,height:150)
+    let parsed = PresetFiles.parse("""
+        # note
+        presets:   # list
+          - name: "Right: half" # note
+            x: right
+            y: 25%
+            width: 50%
+            height: 400
+          - name: Huge
+            x: center
+            y: bottom
+            width: 9000
+            height: 1
+          - name: Bad
+            x: up
+            y: top
+            width: 1
+            height: 1
+          - name: Short
+            x: left
+          - name: Odd
+            colour: red
+        """, file:"t.yaml")
+    check(parsed.presets.map(\.name) == ["Right: half","Huge"], "good presets are read")
+    check(parsed.problems == ["t.yaml line 13: x of Bad can't be up","t.yaml line 18: Short has no y","t.yaml line 21: colour is not a preset value"], "bad presets are explained: \(parsed.problems)")
+    check(parsed.presets.map { $0.frame(in:area, minimum:least) } == [NSRect(x:600,y:250,width:500,height:400), NSRect(x:100,y:50,width:1000,height:150)], "presets give size and place, inside the screen")
+    let presets = await cli("preset")
+    check(presets.status == 0 && presets.out.hasPrefix("Fill screen\nLeft half"), "the app's own presets are listed without problems")
+    let menu = NSApp.mainMenu!.items.compactMap(\.submenu).first { $0.title == "Presets" }!
+    app.menuNeedsUpdate(menu)
+    check(menu.items.first?.title == "Fill screen" && menu.items.last?.title == "Edit Presets…", "Presets menu")
+    let usual = page.window.frame, screen = page.window.screen!.visibleFrame
+    check(await cli("preset", "right half").status == 0 && abs(page.window.frame.maxX - screen.maxX) <= 1 && abs(page.window.frame.width - screen.width/2) <= 1 && abs(page.window.frame.height - screen.height) <= 1, "a preset moves and resizes the window")
+    check(await cli("preset", "nope").status == 1, "unknown preset")
+    page.window.setFrame(usual, display:true)
+
+    check(await cli("eval", "window.mark = 1").out == "1", "mark the page")
+    let hard = await cli("reload", "--hard")
+    check(hard.status == 0, "hard reload")
+    check(await cli("eval", "typeof mark").out == "undefined", "hard reload really loads the page again")
+    if let html = page.web.title, let tokens = await Highlighter.shared.tokens("<p class=\"a\">\(html) &amp; é😀</p>\n<script>let a = 1</script>") {
+        check(tokens.map(\.text).joined() == "<p class=\"a\">Fixture &amp; é😀</p>\n<script>let a = 1</script>" && Set(tokens.map(\.light)).count > 3, "Shiki colors HTML and keeps the text")
+    } else { check(false, "Shiki colors HTML") }
 
     // Picking, with real events sent through the window.
     func at(_ x: Double, _ y: Double) -> NSPoint { page.overlay.convert(NSPoint(x:x,y:y), to:nil) }
@@ -147,16 +193,26 @@ document.querySelector('x-box').attachShadow({mode:'open'}).innerHTML='<span cla
     page.startPick(); mouse(.mouseMoved, 112, 80); await pause(); click(112, 80)
     await until { page.preview != nil }
     check(page.preview != nil && copied().isEmpty, "preview shows before anything is copied")
-    if let preview = page.preview?.window {
+    if let shown = page.preview {
+        let preview = shown.window
+        shown.parentElement(); await until { shown.element.selector == "#save" }
+        check(shown.element.selector == "#save", "Parent button goes to the parent")
+        _ = key(126, in:preview); _ = key(126, in:preview); await until { shown.element.tag == "body" }
+        check(shown.element.tag == "body", "two quick up arrows go two levels up")
+        _ = key(125, in:preview); await until { shown.element.selector == "#card" }
+        check(shown.element.selector == "#card" && copied().isEmpty, "down arrow goes back down")
         await pause()
+        var colors = Set<NSColor>()
+        shown.code.textStorage!.enumerateAttribute(.foregroundColor, in:NSRange(location:0, length:shown.code.string.utf16.count)) { value, _, _ in if let color = value as? NSColor { colors.insert(color) } }
+        check(colors.count > 2 && shown.code.string == shown.element.html, "the preview's HTML is colored")
         if let view = preview.contentView, let image = view.bitmapImageRepForCachingDisplay(in:view.bounds) {
             view.cacheDisplay(in:view.bounds, to:image)
             try? image.representation(using:.png, properties:[:])?.write(to:ControlSocket.home.appendingPathComponent("preview.png"))
         }
-        _ = key(36, "\r", in:preview)
+        _ = key(125, in:preview); _ = key(36, "\r", in:preview) // Copy right after an arrow.
         await until { page.pick == nil }
     }
-    check(has("b") && page.preview == nil, "Return in the preview copies")
+    check(has("#save") && page.preview == nil, "Return copies the element the arrows chose")
     app.pasteboard.clearContents()
     async let waiting = cli("pick", "--copy", "--timeout", "10")
     await until { page.pick != nil }
@@ -178,14 +234,14 @@ document.querySelector('x-box').attachShadow({mode:'open'}).innerHTML='<span cla
         other.makeKeyAndOrderFront(nil); await pause()
         _ = key(13, "w", [.command], in:other)
         await until { app.pages.count == 1 }
-        check(app.pages.count == 1 && app.pages.first === page, "⌘W closes only its window")
+        check(app.pages.count == 1 && app.pages.first === page, "⌘W closes only its window (\(app.pages.count) open, app active \(NSApp.isActive), key window \(NSApp.keyWindow?.title ?? "none"))")
     }
     app.show(page); await until { page.window.isKeyWindow }
     let before = NSApp.windows.count
     check(key(34, "i", [.command,.shift]), "⇧⌘I is handled")
     await until { NSApp.windows.count > before }
     let inspector = NSApp.windows.first { $0.title.hasPrefix("Web Inspector") }
-    check(inspector != nil, "Web Inspector opens")
+    check(inspector != nil, "Web Inspector opens (app active \(NSApp.isActive))")
     print(failures == 0 ? "    All checks passed" : "    \(failures) failed")
     exit(failures == 0 ? 0 : 1)
 }
