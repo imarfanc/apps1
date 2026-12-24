@@ -43,7 +43,13 @@ The app copies its own set (`Resources/presets/`) there the first time it opens,
 
 Move the pointer to highlight. ↑ goes to the parent, ↓ goes back down or to the first child. Click or press Return to choose, Escape to cancel. The page never receives the click.
 
-A pick copies text with the URL, selector, path, text, box, main styles, screenshot file and outer HTML, plus the screenshot itself as a PNG. With **Page → Show Preview Before Copying** on, a window shows all of that first, with the HTML colored by Shiki. Its Parent and Child buttons, or ↑ and ↓, move to another element before you copy.
+A pick copies text: the URL, selector, path, text, box, main styles, screenshot file and outer HTML. With **Page → Show Preview Before Copying** on, the Picked Element window shows all of that first, with the HTML colored by Shiki. Its Parent and Child buttons, or ↑ and ↓, move to another element before you copy.
+
+That window opens to the right of the page. Without room there it gets narrower, then goes left, below or above. Over a page that fills the screen it takes the corner that hides least.
+
+- **Copy Text** (Return) copies only the text.
+- **Copy Image** copies only the screenshot.
+- **Copy Both** copies the picture, and 1.2 seconds later the text, so a clipboard history gets one entry for each. The text also has a rich version with the picture inside: rich text apps can paste both at once, and plain text fields and terminals paste the text. If you copy something else in between, the text is not written.
 
 - `>>>` in a selector steps into a shadow root or a same-origin iframe. A cross-origin iframe can only be picked as a whole.
 - An element larger than the window is captured as far as it fits, and the text says so.

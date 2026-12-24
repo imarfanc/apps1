@@ -34,13 +34,7 @@ struct Element: Codable {
     var summary: String {
         details.map { "\($0.0): \($0.1)" }.joined(separator:"\n") + "\nOuter HTML:\n" + html
     }
-    @MainActor func copy(to pasteboard: NSPasteboard) {
-        let item = NSPasteboardItem()
-        item.setString(summary, forType:.string)
-        if let screenshot, let png = try? Data(contentsOf:URL(fileURLWithPath:screenshot)) { item.setData(png, forType:.png) }
-        pasteboard.clearContents()
-        pasteboard.writeObjects([item])
-    }
+    var png: Data? { screenshot.flatMap { try? Data(contentsOf:URL(fileURLWithPath:$0)) } }
 }
 
 @MainActor enum Shots {

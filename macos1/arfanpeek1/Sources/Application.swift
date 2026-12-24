@@ -10,10 +10,10 @@ import WebKit
     private var count = 0
     private var corner = NSPoint.zero
     #if LIVE_TESTS
-    let pasteboard = NSPasteboard.withUniqueName() // Tests must not touch the real clipboard or preferences.
+    let clipboard = Clipboard(.withUniqueName()) // Tests must not touch the real clipboard or preferences.
     var previewFirst = false
     #else
-    let pasteboard = NSPasteboard.general
+    let clipboard = Clipboard(.general)
     var previewFirst: Bool {
         get { UserDefaults.standard.bool(forKey:"previewFirst") }
         set { UserDefaults.standard.set(newValue, forKey:"previewFirst") }
@@ -42,6 +42,7 @@ import WebKit
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { open(URLRequest(url:url), focus:true) }
     }
+    func applicationWillTerminate(_ notification: Notification) { clipboard.finish() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool) -> Bool {
         if pages.isEmpty { askForPage(); return false }
         return true
@@ -128,6 +129,7 @@ import WebKit
         let window = page.window
         guard !window.styleMask.contains(.fullScreen), let area = (window.screen ?? NSScreen.main)?.visibleFrame else { NSSound.beep(); return }
         window.setFrame(preset.frame(in:area, minimum:window.minSize), display:true, animate:false)
+        page.preview?.place()
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(togglePreview) { item.state = previewFirst ? .on : .off }

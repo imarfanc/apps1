@@ -208,7 +208,6 @@ final class PageWindow: NSWindow {
         guard failure == nil else { NSSound.beep(); return nil }
         preview?.cancelPick()
         if let pick { if let wanted { pick.preview = wanted }; return pick }
-        Highlighter.shared.warm()
         let pick = Pick(preview:wanted ?? app?.previewFirst ?? false)
         self.pick = pick
         beginTracking()
@@ -243,7 +242,7 @@ final class PageWindow: NSWindow {
             do {
                 let element = try await describe(["x":point.x,"y":point.y,"current":true])
                 guard self.pick === pick else { return }
-                guard pick.preview else { copy(element); return }
+                guard pick.preview else { copy(element, .text); return }
                 stopTracking()
                 let preview = PreviewWindow(element, over:window, step:{ [weak self = self] in self?.step(up:$0) }) { [weak self = self] choice in
                     guard let self, let shown = self.preview else { return }
@@ -251,11 +250,11 @@ final class PageWindow: NSWindow {
                     overlay.pin(nil, "")
                     window.makeKeyAndOrderFront(nil)
                     switch choice {
-                    case .copy:
+                    case .copy(let what):
                         Task {
                             // An arrow just before Copy has to count.
                             while self.steps > 0 { try? await Task.sleep(for:.milliseconds(20)) }
-                            if self.pick === pick { self.copy(shown.element) }
+                            if self.pick === pick { self.copy(shown.element, what) }
                         }
                     case .again: beginTracking()
                     case .cancel: finish(.cancelled)
@@ -288,11 +287,17 @@ final class PageWindow: NSWindow {
             } catch { NSSound.beep(); overlay.flash(error.localizedDescription) }
         }
     }
-    private func copy(_ element: Element) {
+    private func copy(_ element: Element, _ what: Clipboard.What) {
         guard let app else { return }
-        element.copy(to:app.pasteboard)
-        finish(.copied(element))
-        overlay.flash("Copied")
+        let overlay = overlay
+        do {
+            if what == .both { overlay.flash("Copying the picture, then the text…") }
+            try app.clipboard.copy(element, what) {
+                let done = switch what { case .text: "Copied text"; case .image: "Copied picture"; case .both: "Copied both" }
+                overlay.flash(done)
+            }
+            finish(.copied(element))
+        } catch { NSSound.beep(); overlay.flash(error.localizedDescription); finish(.cancelled) }
     }
     private func stopTracking() {
         overlay.active = false

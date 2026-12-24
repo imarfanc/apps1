@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>New Window</title>
+<style>/*panel.css*/</style>
+<style>
+  form { padding: 4px 20px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .field { flex: 1 1 280px; min-width: 0; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 7px 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: 13px; box-shadow: 0 1px 2px rgb(0 0 0 / .06); color: var(--soft); }
+  .field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font: 15px -apple-system, system-ui; }
+  input::placeholder { color: var(--soft); opacity: .85; }
+  #problem { margin: 8px 2px 0; color: var(--bad); overflow-wrap: anywhere; }
+  #choose { height: 46px; padding: 0 15px 0 13px; border-radius: 13px; box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+  #choose svg { color: var(--soft); }
+  .bar { display: flex; align-items: center; padding: 14px 20px 6px 22px; min-height: 52px; }
+  h1 { margin: 0 auto 0 0; font-size: 15px; font-weight: 600; letter-spacing: -.1px; }
+  .bar button { height: 26px; padding: 0 9px; font-size: 12px; }
+  ul { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0 12px 14px; list-style: none; outline: 0; }
+  li { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px; border-radius: 10px; }
+  li:hover { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
+  li[aria-selected=true] { background: var(--accent-soft); }
+  ul:focus li[aria-selected=true] { background: var(--accent); color: #fff; }
+  ul:focus li[aria-selected=true] :is(small, .remove) { color: rgb(255 255 255 / .8); }
+  /* A light tile keeps dark and light favicons both readable. */
+  .tile { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 9px; background: light-dark(#fff, #e9eef6); border: 1px solid var(--line); color: #586779; }
+  .tile img { width: 22px; height: 22px; object-fit: contain; border-radius: 4px; }
+  .tile svg { width: 18px; height: 18px; stroke-width: 1.4; }
+  .words { flex: 1; min-width: 0; }
+  .words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  strong { font-weight: 500; }
+  /* The end of an address says most, so the middle is what gives way. */
+  .words small { font-size: 11.5px; color: var(--soft); display: flex; }
+  small span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+  small span:last-child { flex: 0 0 auto; max-width: 75%; }
+  .remove { width: 26px; height: 26px; padding: 0; border-radius: 7px; opacity: 0; }
+  li:hover .remove, li[aria-selected=true] .remove { opacity: 1; }
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; padding-bottom: 50px; color: var(--soft); text-align: center; }
+  .empty svg { width: 34px; height: 34px; stroke-width: 1; margin-bottom: 6px; opacity: .7; }
+</style>
+<form>
+  <div class="row"><div class="field">
+    <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+    <input id="address" aria-label="Page to open" placeholder="URL, localhost:8000 or HTML file" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <button class="primary">Open</button>
+  </div>
+  <button type="button" id="choose"><svg viewBox="0 0 16 16"><path d="M1.8 12.5v-9h4l1.6 2h6.8v7z"/></svg>Choose File…</button></div>
+  <p id="problem" role="alert" hidden></p>
+</form>
+<div class="bar" id="bar"><h1 id="heading">Recents</h1><button class="quiet" id="clear">Clear</button></div>
+<ul id="list" role="listbox" aria-labelledby="heading" tabindex="0"></ul>
+<div class="empty" id="empty"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.5V8l2.4 1.6"/></svg><div>Pages you open will be listed here</div></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const send = (action, more) => webkit.messageHandlers.panel.postMessage({action, ...more});
+const GLOBE = 'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zM1.8 8h12.4M8 1.8c4 4 4 8.4 0 12.4M8 1.8c-4 4-4 8.4 0 12.4', PAGE = 'M4 1.8h5l3 3v9.4H4zM9 1.8v3h3M6 8.5h4M6 11h4';
+const make = (tag, text) => { const el = document.createElement(tag); if (text != null) el.textContent = text; return el; };
+function drawing(path) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');
+  svg.setAttribute('viewBox', '0 0 16 16'); line.setAttribute('d', path); svg.append(line); return svg;
+}
+
+let items = [], selected = -1;
+const rows = () => [...$('list').children];
+function select(index) {
+  selected = Math.max(-1, Math.min(index, items.length - 1));
+  rows().forEach((row, i) => row.setAttribute('aria-selected', i === selected));
+  const row = rows()[selected];
+  if (row) { $('list').setAttribute('aria-activedescendant', row.id); row.scrollIntoView({block: 'nearest'}); }
+  else $('list').removeAttribute('aria-activedescendant');
+}
+function render(state) {
+  items = state.items;
+  $('list').replaceChildren(...items.map((item, i) => {
+    const row = make('li'), tile = make('div'), words = make('div'), remove = make('button');
+    row.id = 'row' + i; row.title = item.place; row.setAttribute('role', 'option');
+    tile.className = 'tile';
+    if (item.icon) { const image = make('img'); image.src = item.icon; image.alt = ''; tile.append(image); } else tile.append(drawing(item.file ? PAGE : GLOBE));
+    words.className = 'words'; words.append(make('strong', item.title));
+    const cut = item.place.replace(/\/[^/]*\/?$/, '').lastIndexOf('/') + 1, place = make('small');
+    place.append(make('span', item.place.slice(0, cut)), make('span', item.place.slice(cut)));
+    words.append(place);
+    remove.className = 'quiet remove'; remove.tabIndex = -1; remove.title = 'Remove from Recents'; remove.setAttribute('aria-label', 'Remove from Recents');
+    remove.append(drawing('m4.5 4.5 7 7m0-7-7 7'));
+    remove.onclick = e => { e.stopPropagation(); send('remove', {url: item.url}); };
+    row.onclick = () => send('open', {text: item.url});
+    row.append(tile, words, remove);
+    return row;
+  }));
+  $('bar').hidden = $('list').hidden = !items.length;
+  $('empty').hidden = !!items.length;
+  if (!items.length && document.activeElement === $('list')) $('address').focus();
+  select(selected);
+}
+function reset() { $('address').value = ''; $('problem').hidden = true; select(-1); $('list').scrollTop = 0; $('address').focus(); }
+function problem(text) { $('problem').textContent = text; $('problem').hidden = false; }
+
+document.querySelector('form').onsubmit = e => { e.preventDefault(); send('open', {text: $('address').value}); };
+$('address').oninput = () => { $('problem').hidden = true; };
+$('address').onkeydown = e => { if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); $('list').focus(); } };
+$('list').onfocus = () => { if (selected < 0) select(0); };
+$('list').onkeydown = e => {
+  const item = items[selected];
+  if (e.key === 'ArrowDown') select(selected + 1);
+  else if (e.key === 'ArrowUp') { if (selected > 0) select(selected - 1); else { select(-1); $('address').focus(); } }
+  else if (e.key === 'Home') select(0);
+  else if (e.key === 'End') select(items.length - 1);
+  else if (e.key === 'Enter' && item) send('open', {text: item.url});
+  else if ((e.key === 'Backspace' || e.key === 'Delete') && item) send('remove', {url: item.url});
+  else return;
+  e.preventDefault();
+};
+$('choose').onclick = () => send('choose');
+$('clear').onclick = () => send('clear');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); send('close'); } });
+document.addEventListener('contextmenu', e => { if (e.target !== $('address')) e.preventDefault(); });
+</script>
+</html>

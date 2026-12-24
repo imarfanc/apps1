@@ -1,122 +1,68 @@
 import AppKit
 
-/// Return, Escape and the arrows work wherever the focus is; the text views would otherwise keep them.
-private final class PreviewPanel: NSPanel {
-    var onKey: ((UInt16) -> Bool)?
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, event.modifierFlags.intersection([.command,.shift,.option,.control]).isEmpty, onKey?(event.keyCode) == true { return }
-        super.sendEvent(event)
-    }
-}
-
-/// Shows a picked element before it is copied. Return copies, Escape cancels, up and down go to the parent and child.
+/// Shows a picked element beside its page before it is copied. Return copies the text, Escape cancels, up and down go to
+/// the parent and child.
 @MainActor final class PreviewWindow: NSObject, NSWindowDelegate {
-    enum Choice { case copy, again, cancel }
-    let window: NSWindow
-    let code = PreviewWindow.text(), details = PreviewWindow.text()
+    enum Choice { case copy(Clipboard.What), again, cancel }
+    static let size = NSSize(width:520, height:700), minimum = NSSize(width:380, height:420)
+    let panel: WebPanel
+    var window: NSWindow { panel.window }
     private(set) var element: Element
-    private let image = NSImageView()
+    private weak var page: NSWindow?
     private var done: ((Choice) -> Void)?
     private let onStep: (_ up: Bool) -> Void
-    private static let mono = NSFont.monospacedSystemFont(ofSize:11, weight:.regular)
 
-    init(_ element: Element, over parent: NSWindow, step: @escaping (_ up: Bool) -> Void, done: @escaping (Choice) -> Void) {
-        self.element = element; self.done = done; onStep = step
-        let panel = PreviewPanel(contentRect:NSRect(x:0,y:0,width:640,height:620), styleMask:[.titled,.closable,.resizable], backing:.buffered, defer:false)
-        window = panel
+    init(_ element: Element, over page: NSWindow, step: @escaping (_ up: Bool) -> Void, done: @escaping (Choice) -> Void) {
+        self.element = element; self.page = page; self.done = done; onStep = step
+        panel = WebPanel("preview", title:"Picked Element", size:Self.size, minimum:Self.minimum, script:"shiki.js")
         super.init()
-        panel.onKey = { [weak self] key in
+        window.delegate = self
+        panel.window.onKey = { [weak self] key in
             switch key {
-            case 36, 76: self?.finish(.copy)
+            case 36, 76: self?.finish(.copy(.text))
             case 53: self?.finish(.cancel)
-            case 126: self?.parentElement()
-            case 125: self?.childElement()
+            case 126: self?.onStep(true)
+            case 125: self?.onStep(false)
             default: return false
             }
             return true
         }
-        window.title = "Picked Element"
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        window.minSize = NSSize(width:460,height:460)
-        window.delegate = self
-
-        image.imageScaling = .scaleProportionallyDown
-        image.wantsLayer = true
-        image.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
-        image.setAccessibilityLabel("Element screenshot")
-        for axis in [NSLayoutConstraint.Orientation.horizontal,.vertical] {
-            image.setContentCompressionResistancePriority(.init(1), for:axis); image.setContentHuggingPriority(.init(1), for:axis)
+        panel.onAction = { [weak self] action, _ in
+            switch action {
+            case "parent": self?.onStep(true)
+            case "child": self?.onStep(false)
+            case "text": self?.finish(.copy(.text))
+            case "image": self?.finish(.copy(.image))
+            case "both": self?.finish(.copy(.both))
+            case "again": self?.finish(.again)
+            case "cancel": self?.finish(.cancel)
+            default: break
+            }
         }
-        let copy = NSButton(title:"Copy", target:self, action:#selector(copyElement)); copy.keyEquivalent = "\r"
-        let again = NSButton(title:"Pick Again", target:self, action:#selector(pickAgain))
-        let cancel = NSButton(title:"Cancel", target:self, action:#selector(cancelPick)); cancel.keyEquivalent = "\u{1b}"
-        func arrow(_ title: String, _ symbol: String, _ tip: String, _ action: Selector) -> NSButton {
-            let button = NSButton(title:title, target:self, action:action)
-            button.image = NSImage(systemSymbolName:symbol, accessibilityDescription:nil); button.imagePosition = .imageLeading
-            button.toolTip = tip
-            return button
-        }
-        let up = arrow("Parent", "arrow.up", "Go to the parent element (↑)", #selector(parentElement))
-        let down = arrow("Child", "arrow.down", "Go to the child element (↓)", #selector(childElement))
-        let buttons = NSStackView(views:[up, down, again, NSView(), cancel, copy])
-
-        let detailsBox = details.enclosingScrollView!
-        let stack = NSStackView(views:[image, detailsBox, code.enclosingScrollView!, buttons])
-        stack.orientation = .vertical; stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top:14,left:14,bottom:14,right:14)
-        window.contentView = stack
-        for view in stack.arrangedSubviews { view.widthAnchor.constraint(equalTo:stack.widthAnchor, constant:-28).isActive = true }
-        image.heightAnchor.constraint(equalTo:stack.heightAnchor, multiplier:0.28).isActive = true
-        detailsBox.heightAnchor.constraint(equalTo:stack.heightAnchor, multiplier:0.33).isActive = true
         show(element)
-
-        let page = parent.frame
-        window.setContentSize(NSSize(width:640,height:620))
-        window.setFrameOrigin(NSPoint(x:page.midX - window.frame.width/2, y:page.midY - window.frame.height/2))
-        window.setFrame(window.constrainFrameRect(window.frame, to:parent.screen), display:false)
-        parent.addChildWindow(window, ordered:.above)
-        window.makeKeyAndOrderFront(nil)
+        place()
+        panel.whenDrawn { [weak self] in
+            guard let self, self.done != nil, let page = self.page else { return }
+            page.addChildWindow(window, ordered:.above)
+            window.makeKeyAndOrderFront(nil)
+        }
     }
-
+    /// Next to the page, wherever that is now.
+    func place() {
+        guard let page, let area = (page.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let picked = NSRect(x:page.frame.minX + CGFloat(element.x), y:page.frame.maxY - CGFloat(element.y + element.height),
+                            width:CGFloat(element.width), height:CGFloat(element.height)).intersection(page.frame)
+        // `size` is the content's; the title bar comes on top.
+        func whole(_ size: NSSize) -> NSSize { window.frameRect(forContentRect:NSRect(origin:.zero,size:size)).size }
+        window.setFrame(Beside.place(whole(Self.size), minimum:whole(Self.minimum), page:page.frame, element:picked, in:area), display:false)
+    }
     func show(_ element: Element) {
         self.element = element
-        image.image = element.screenshot.flatMap { NSImage(contentsOfFile:$0) }
-        let rows = NSMutableAttributedString()
-        for (name, value) in element.details {
-            rows.append(NSAttributedString(string:name + "  ", attributes:[.font:NSFont.systemFont(ofSize:11, weight:.semibold), .foregroundColor:NSColor.secondaryLabelColor]))
-            rows.append(NSAttributedString(string:value + "\n", attributes:[.font:Self.mono, .foregroundColor:NSColor.labelColor]))
-        }
-        details.textStorage?.setAttributedString(rows)
-        code.textStorage?.setAttributedString(NSAttributedString(string:element.html, attributes:[.font:Self.mono, .foregroundColor:NSColor.labelColor]))
-        for view in [details, code] { view.scroll(.zero) }
-        Task {
-            // Colors go on top of the plain text, unless another element is showing by then.
-            guard let tokens = await Highlighter.shared.tokens(element.html), self.element.html == element.html, let storage = code.textStorage else { return }
-            guard tokens.map(\.text).joined() == storage.string else { return }
-            storage.beginEditing()
-            var start = 0
-            for token in tokens {
-                let length = token.text.utf16.count
-                if !token.light.isEmpty { storage.addAttribute(.foregroundColor, value:NSColor.pair(token.light, token.dark), range:NSRange(location:start, length:length)) }
-                start += length
-            }
-            storage.endEditing()
-        }
+        guard var state = (try? JSONSerialization.jsonObject(with:JSONEncoder().encode(element))) as? [String:Any] else { return }
+        if let png = element.png { state["image"] = "data:image/png;base64," + png.base64EncodedString() }
+        panel.render(state)
     }
-    private static func text() -> NSTextView {
-        let scroll = NSTextView.scrollableTextView()
-        scroll.borderType = .lineBorder
-        let view = scroll.documentView as! NSTextView
-        view.isEditable = false
-        view.textContainerInset = NSSize(width:6,height:6)
-        return view
-    }
-    @objc func parentElement() { onStep(true) }
-    @objc func childElement() { onStep(false) }
-    @objc func copyElement() { finish(.copy) }
-    @objc func pickAgain() { finish(.again) }
-    @objc func cancelPick() { finish(.cancel) }
+    func cancelPick() { finish(.cancel) }
     func windowWillClose(_ notification: Notification) { finish(.cancel) }
     private func finish(_ choice: Choice) {
         guard let done else { return }

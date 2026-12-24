@@ -76,12 +76,12 @@ final class PickOverlay: NSView {
             let y = rect.minY >= 24 ? rect.minY - 22 : min(rect.maxY + 4, bounds.maxY - 22)
             tag(label, at:NSPoint(x:rect.minX, y:y), color:blue)
         }
-        if let notice { tag(notice, at:NSPoint(x:bounds.midX - 40, y:12), color:.black.withAlphaComponent(0.8)) }
+        if let notice { tag(notice, at:NSPoint(x:bounds.midX, y:12), color:.black.withAlphaComponent(0.8), centered:true) }
     }
-    private func tag(_ text: String, at point: NSPoint, color: NSColor) {
+    private func tag(_ text: String, at point: NSPoint, color: NSColor, centered: Bool = false) {
         let string = NSAttributedString(string:text, attributes:[.font:NSFont.monospacedSystemFont(ofSize:11, weight:.medium), .foregroundColor:NSColor.white])
         let size = string.size()
-        let frame = NSRect(x:max(2, min(point.x, bounds.maxX - size.width - 14)), y:point.y, width:size.width + 12, height:18)
+        let frame = NSRect(x:max(2, min(point.x - (centered ? size.width/2 + 6 : 0), bounds.maxX - size.width - 14)), y:point.y, width:size.width + 12, height:18)
         color.setFill(); NSBezierPath(roundedRect:frame, xRadius:4, yRadius:4).fill()
         string.draw(at:NSPoint(x:frame.minX + 6, y:frame.minY + 2))
     }

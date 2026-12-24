@@ -48,8 +48,8 @@ if [[ $action == --selftest ]]; then
   plutil -replace CFBundleIdentifier -string io.github.imarfanc.arfanpeek1.tests "$app/Contents/Info.plist"
 fi
 cp Resources/vendor/shiki.js Resources/vendor/LICENSES.txt "$resources/"
-rm -rf "$resources/presets"
-cp -R Resources/presets "$resources/"
+rm -rf "$resources/presets" "$resources/Web"
+cp -R Resources/presets Resources/Web "$resources/"
 if [[ ! -f "$resources/AppIcon.icns" || Resources/AppIcon.png -nt "$resources/AppIcon.icns" ]]; then
   iconset="$(dirname "$app")/AppIcon.iconset"
   mkdir -p "$iconset"

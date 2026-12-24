@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Picked Element</title>
+<style>/*panel.css*/</style>
+<style>
+  header { display: flex; align-items: center; gap: 10px; padding: 2px 16px 12px; }
+  #name { font: 600 14px var(--mono); color: var(--mark); background: var(--mark-soft); border-radius: 7px; padding: 4px 9px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #size { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: auto; }
+  .steps { display: flex; }
+  .steps button { padding: 0 10px; height: 30px; }
+  .steps button:first-child { border-radius: 8px 0 0 8px; }
+  .steps button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+  .steps button:hover { z-index: 1; position: relative; }
+  main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+  main > * { flex: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  /* Checks show where a screenshot ends, on any color. */
+  #shot { display: grid; place-items: center; padding: 16px; min-height: 84px; background: conic-gradient(var(--well) 25%, var(--card) 0 50%, var(--well) 0 75%, var(--card) 0) 0 0 / 16px 16px; }
+  #shot img { display: block; max-width: 100%; max-height: 150px; object-fit: contain; border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent), 0 4px 14px rgb(0 0 0 / .18); }
+  #note { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--soft); font-size: 12px; }
+  .where { padding: 11px 14px 10px; }
+  #selector { font: 600 13px/1.5 var(--mono); overflow-wrap: anywhere; margin-bottom: 5px; }
+  #path { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; font: 11.5px/1.7 var(--mono); color: var(--soft); overflow-wrap: anywhere; }
+  #path li + li::before { content: "›"; margin: 0 6px; opacity: .6; }
+  #path li:last-child { color: var(--mark); font-weight: 600; }
+  dl { margin: 0; padding: 4px 14px; }
+  dl div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 7px 0; }
+  dl div + div { border-top: 1px solid var(--line); }
+  dt { color: var(--soft); font-size: 12px; line-height: 19px; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  dd.code { font: 12px/19px var(--mono); }
+  .styles { display: flex; flex-wrap: wrap; gap: 5px; }
+  .styles span { font: 11px/18px var(--mono); background: var(--well); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .styles b { font-weight: 400; color: var(--soft); }
+  .styles i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent); }
+  h2 { margin: 0; padding: 9px 14px; font-size: 12px; font-weight: 500; color: var(--soft); border-bottom: 1px solid var(--line); }
+  pre { margin: 0; padding: 12px 14px; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; max-height: 236px; overflow-y: auto; }
+  pre span { color: light-dark(var(--l), var(--d)); }
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  footer .quiet { padding: 0 9px; }
+  #again { margin-left: -9px; }
+  footer .copy { display: flex; gap: 8px; margin-left: auto; }
+  kbd { font: inherit; opacity: .75; }
+  @media (max-width: 499px) {
+    footer .copy { order: -1; width: 100%; }
+    footer .copy button { flex: 1; }
+    #cancel { margin-left: auto; }
+  }
+</style>
+<header>
+  <span id="name"></span><span id="size"></span>
+  <div class="steps">
+    <button data-action="parent" title="Go to the parent element (↑)"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg>Parent</button>
+    <button data-action="child" title="Go to the child element (↓)"><svg viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg>Child</button>
+  </div>
+</header>
+<main tabindex="-1">
+  <div class="card"><div id="shot"><img id="image" alt="Screenshot of the element"></div><p id="note"></p></div>
+  <div class="card where selectable"><div id="selector" title="CSS selector"></div><ol id="path" aria-label="Path"></ol></div>
+  <section class="card"><h2 id="code-title">Outer HTML</h2><pre id="code" class="selectable"></pre></section>
+  <dl id="facts" class="card selectable"></dl>
+</main>
+<footer>
+  <button class="quiet" id="again" data-action="again">Pick Again</button>
+  <button class="quiet" id="cancel" data-action="cancel" title="Cancel (Esc)">Cancel</button>
+  <div class="copy">
+    <button data-action="both" id="both" title="The picture, then the text: two entries in a clipboard history">Copy Both</button>
+    <button data-action="image" id="copy-image" title="Only the screenshot">Copy Image</button>
+    <button class="primary" data-action="text" title="Only the text, with the screenshot's file path (Return)">Copy Text <kbd>⏎</kbd></button>
+  </div>
+</footer>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const send = action => webkit.messageHandlers.panel.postMessage({action});
+document.addEventListener('click', e => { const b = e.target.closest('[data-action]'); if (b) send(b.dataset.action); });
+document.addEventListener('contextmenu', e => { if (getSelection().isCollapsed) e.preventDefault(); });
+// The element comes from a web page. It only ever becomes text, never markup.
+const make = (tag, text, className) => { const el = document.createElement(tag); if (text != null) el.textContent = text; if (className) el.className = className; return el; };
+
+let turn = 0;
+function render(e) {
+  $('name').textContent = $('name').title = e.path.split(' > ').pop();
+  $('size').textContent = `${e.width} × ${e.height}`;
+  $('image').hidden = !e.image;
+  if (e.image) $('image').src = e.image;
+  $('both').disabled = $('copy-image').disabled = !e.image;
+  $('note').textContent = e.screenshotNote || '';
+  $('note').hidden = !e.screenshotNote;
+  $('path').replaceChildren(...e.path.split(' > ').map(p => make('li', p)));
+
+  $('selector').textContent = e.selector;
+  const facts = [['Text', e.text], ['Label', e.label], ['Role', e.role], ['Page', e.title],
+    ['URL', e.url, 'code'], ['Frame', e.frameURL, 'code'], ['Position', `${e.x}, ${e.y} in a ${e.viewportWidth} × ${e.viewportHeight} viewport`]];
+  const rows = facts.filter(f => f[1]).map(([name, value, kind]) => { const row = make('div'); row.append(make('dt', name), make('dd', value, kind)); return row; });
+  const styles = make('dd', null, 'styles');
+  for (const [name, value] of Object.entries(e.style).sort()) {
+    const chip = make('span');
+    if (name.endsWith('color')) { const dot = make('i'); dot.style.background = value; chip.append(dot); }
+    chip.append(make('b', name + ' '), value);
+    styles.append(chip);
+  }
+  const row = make('div'); row.append(make('dt', 'Style'), styles); rows.push(row);
+  for (const [name, value] of [['Screenshot', e.screenshot], ['Full HTML', e.htmlFile]]) {
+    if (value) { const row = make('div'); row.append(make('dt', name), make('dd', value, 'code')); rows.push(row); }
+  }
+  $('facts').replaceChildren(...rows);
+
+  $('code').textContent = e.html;
+  document.querySelector('main').scrollTop = $('code').scrollTop = 0;
+  // Plain text shows at once; the colors follow, unless another element is showing by then.
+  const mine = ++turn;
+  setTimeout(() => {
+    if (mine !== turn || !globalThis.highlight) return;
+    const tokens = JSON.parse(highlight(e.html));
+    if (tokens.map(t => t[0]).join('') !== e.html) return;
+    $('code').replaceChildren(...tokens.map(([text, light, dark]) => {
+      if (!light) return document.createTextNode(text);
+      const span = make('span', text); span.style.setProperty('--l', light); span.style.setProperty('--d', dark); return span;
+    }));
+  }, 30);
+}
+</script>
+</html>

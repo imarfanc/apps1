@@ -42,6 +42,12 @@ document.querySelector('x-box').attachShadow({mode:'open'}).innerHTML='<span cla
     /// Displays round colors a little, so compare loosely.
     func near(_ a: [Int], _ b: [Int]) -> Bool { a.count == 3 && zip(a, b).allSatisfy { abs($0 - $1) < 60 } }
 
+    /// Keeps a picture of a window for looking at after the test.
+    func shoot(_ panel: WebPanel, _ name: String) async throws {
+        let image = try await panel.web.takeSnapshot(configuration:nil)
+        try NSBitmapImageRep(data:image.tiffRepresentation!)!.representation(using:.png, properties:[:])!.write(to:ControlSocket.home.appendingPathComponent(name + ".png"))
+    }
+
     // Addresses
     func address(_ text: String) -> String { (try? PageURL.parse(text, in:"/tmp"))?.absoluteString ?? "error" }
     for (text, wanted) in [("localhost:8000","http://localhost:8000"),(":3000/a?b=1","http://localhost:3000/a?b=1"),("127.0.0.1:80","http://127.0.0.1:80"),
@@ -112,12 +118,29 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     check(app.recents.items.count == Recents.limit && app.recents.items[0].title == "Again" && app.recents.items[1].url == "http://localhost/38", "newest first, once each, up to the limit, no passwords")
     app.recents.clear()
     app.recents.add(folder.appendingPathComponent("gone.html"), title:"Gone"); app.recents.add(file, title:"Fixture")
+    app.recents.update(file, title:"", icon:save?.screenshot.flatMap { try? Data(contentsOf:URL(fileURLWithPath:$0)) })
     app.askForPage()
     let opener = app.opener
-    check(opener.window.isVisible && opener.table.numberOfRows == 2, "New Window lists recents")
-    opener.openRow(1)
+    await until { opener.window.isVisible }; await pause()
+    let titles = await opener.panel.run("return rows().map(r => r.querySelector('strong').textContent).join()") as? String
+    check(opener.window.isVisible && titles == "Fixture,Gone", "New Window lists recents")
+    check(await opener.panel.run("return rows().map(r => !!r.querySelector('img')?.naturalWidth).join()") as? String == "true,false", "with favicons, or a drawn icon")
+    check(await opener.panel.run("return document.activeElement.id") as? String == "address", "the address field has the keyboard")
+    await pause(100)
+    try? await shoot(opener.panel, "open")
+    func press(_ code: UInt16, _ text: String) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            NSApp.sendEvent(NSEvent.keyEvent(with:type, location:.zero, modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime,
+                windowNumber:opener.window.windowNumber, context:nil, characters:text, charactersIgnoringModifiers:text, isARepeat:false, keyCode:code)!)
+        }
+    }
+    await opener.panel.run("send('open', {text: items[1].url})"); await pause()
+    check(await opener.panel.run("return $('problem').hidden ? '' : $('problem').textContent") as? String == "There is no file at \(folder.path)/gone.html.", "the reason is shown")
     check(opener.window.isVisible && app.pages.count == 1, "a missing file is explained and opens nothing")
-    opener.openRow(0)
+    press(125, "\u{F701}"); await pause(); press(125, "\u{F701}"); await pause(100); press(51, "\u{7F}")
+    await until { app.recents.items.count == 1 }
+    check(app.recents.items.map(\.title) == ["Fixture"], "down arrow goes to the list; Delete removes the selected page")
+    press(36, "\r")
     await until { app.pages.count == 2 && app.pages.last?.loading == false }
     check(app.pages.count == 2 && !opener.window.isVisible && app.pages.last?.web.title == "Fixture", "a recent opens in a new window")
     if app.pages.count == 2 { app.pages.last?.window.close() }
@@ -164,9 +187,20 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     let hard = await cli("reload", "--hard")
     check(hard.status == 0, "hard reload")
     check(await cli("eval", "typeof mark").out == "undefined", "hard reload really loads the page again")
-    if let html = page.web.title, let tokens = await Highlighter.shared.tokens("<p class=\"a\">\(html) &amp; é😀</p>\n<script>let a = 1</script>") {
-        check(tokens.map(\.text).joined() == "<p class=\"a\">Fixture &amp; é😀</p>\n<script>let a = 1</script>" && Set(tokens.map(\.light)).count > 3, "Shiki colors HTML and keeps the text")
-    } else { check(false, "Shiki colors HTML") }
+
+    // Where the Picked Element window goes
+    do {
+        let screen = NSRect(x:0,y:0,width:2000,height:1200), size = NSSize(width:500,height:700), least = NSSize(width:380,height:450), none = NSRect.null
+        func place(_ page: NSRect, _ element: NSRect = none) -> NSRect { Beside.place(size, minimum:least, page:page, element:element, in:screen) }
+        check(place(NSRect(x:100,y:300,width:1100,height:760)) == NSRect(x:1212,y:360,width:500,height:700), "right of the page, level with its top")
+        check(place(NSRect(x:200,y:300,width:1360,height:760)) == NSRect(x:1572,y:360,width:428,height:700), "narrower when that is enough to fit on the right")
+        check(place(NSRect(x:900,y:0,width:1100,height:500)) == NSRect(x:388,y:0,width:500,height:700), "left when the right is full, and never below the screen")
+        check(place(NSRect(x:0,y:600,width:2000,height:600)) == NSRect(x:0,y:0,width:500,height:588), "below when both sides are full")
+        check(place(NSRect(x:0,y:0,width:2000,height:600)) == NSRect(x:0,y:612,width:500,height:588), "above when only that is free")
+        let full = place(screen), clear = place(screen, NSRect(x:1800,y:1000,width:100,height:100))
+        check(full == NSRect(x:1620,y:750,width:380,height:450) && clear == NSRect(x:1620,y:0,width:380,height:450), "over a full-screen page: smallest, in a corner, off the picked element")
+        check(place(NSRect(x:300,y:0,width:1700,height:1200)).minX == 0, "with no room anywhere, the corner that hides least")
+    }
 
     // Picking, with real events sent through the window.
     func at(_ x: Double, _ y: Double) -> NSPoint { page.overlay.convert(NSPoint(x:x,y:y), to:nil) }
@@ -183,7 +217,11 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
         if !flags.isEmpty { return window.performKeyEquivalent(with:event) || NSApp.mainMenu!.performKeyEquivalent(with:event) }
         NSApp.sendEvent(event); return true
     }
-    func copied() -> String { app.pasteboard.string(forType:.string) ?? "" }
+    func copied() -> String { app.clipboard.board.string(forType:.string) ?? "" }
+    func onlyText() -> Bool {
+        let types = app.clipboard.board.types ?? []
+        return types.contains(.string) && [NSPasteboard.PasteboardType.png, .tiff, .rtfd, .rtf, .fileURL].allSatisfy { !types.contains($0) }
+    }
     func has(_ selector: String) -> Bool { copied().contains("\nSelector: \(selector)\n") }
 
     app.show(page); await pause(500)
@@ -195,13 +233,14 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     click(112, 80); await until { page.pick == nil }
     check(has("b"), "click copies the element under the pointer: \(copied().split(separator:"\n").dropFirst().first ?? "")")
     check(copied().hasPrefix("URL: file://") && copied().contains("Outer HTML:\n<b>Sa</b>"), "copied text has the URL and HTML")
-    check(app.pasteboard.data(forType:.png) != nil && copied().contains("Screenshot: /"), "copied PNG and its path")
-    check(await cli("eval", "clicks").out == "0", "the page never saw the click")
+    check(onlyText() && copied().contains("Screenshot: /"), "without the preview only text is copied, with the screenshot's path")
+    let clicks = await cli("eval", "clicks").out
+    check(clicks == "0", "the page never saw the click (\(clicks))")
 
     page.startPick(); mouse(.mouseMoved, 112, 80); await pause()
     _ = key(126); _ = key(126); await pause()
     click(114, 81); await until { page.pick == nil }
-    check(has("#card"), "up arrow twice selects the grandparent, and a small pointer move keeps it")
+    check(has("#card"), "up arrow twice selects the grandparent, and a small pointer move keeps it (app active \(NSApp.isActive), page key \(page.window.isKeyWindow))")
     page.startPick(); mouse(.mouseMoved, 112, 80); await pause()
     _ = key(126); _ = key(126); _ = key(125); await pause()
     _ = key(36); await until { page.pick == nil }
@@ -209,36 +248,66 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     page.startPick()
     check(under(10, 14) === page.overlay && under(400, 6) === page.overlay, "picking reaches the top edge")
     page.finish(.cancelled)
-    app.pasteboard.clearContents()
+    app.clipboard.board.clearContents()
     page.startPick(); _ = key(53); await pause()
     check(page.pick == nil && !page.overlay.active && copied().isEmpty, "Escape cancels")
 
     // Preview
     check(await cli("mode", "preview").out == "preview", "mode preview")
     page.startPick(); mouse(.mouseMoved, 112, 80); await pause(); click(112, 80)
-    await until { page.preview != nil }
-    check(page.preview != nil && copied().isEmpty, "preview shows before anything is copied")
+    await until { page.preview?.window.isKeyWindow == true }
+    check(page.preview?.window.isVisible == true && copied().isEmpty, "preview shows before anything is copied")
     if let shown = page.preview {
         let preview = shown.window
-        shown.parentElement(); await until { shown.element.selector == "#save" }
+        func press(_ action: String) async { await shown.panel.run("document.querySelector(`[data-action=${action}]`).click()", ["action":action]) }
+        check(preview.frame.intersection(page.window.frame).isEmpty && preview.screen?.visibleFrame.contains(preview.frame) == true, "the preview is beside the page, on screen")
+        await press("parent"); await until { shown.element.selector == "#save" }
         check(shown.element.selector == "#save", "Parent button goes to the parent")
         _ = key(126, in:preview); _ = key(126, in:preview); await until { shown.element.tag == "body" }
         check(shown.element.tag == "body", "two quick up arrows go two levels up")
         _ = key(125, in:preview); await until { shown.element.selector == "#card" }
         check(shown.element.selector == "#card" && copied().isEmpty, "down arrow goes back down")
         await pause()
-        var colors = Set<NSColor>()
-        shown.code.textStorage!.enumerateAttribute(.foregroundColor, in:NSRange(location:0, length:shown.code.string.utf16.count)) { value, _, _ in if let color = value as? NSColor { colors.insert(color) } }
-        check(colors.count > 2 && shown.code.string == shown.element.html, "the preview's HTML is colored")
-        if let view = preview.contentView, let image = view.bitmapImageRepForCachingDisplay(in:view.bounds) {
-            view.cacheDisplay(in:view.bounds, to:image)
-            try? image.representation(using:.png, properties:[:])?.write(to:ControlSocket.home.appendingPathComponent("preview.png"))
-        }
+        check(await shown.panel.run("return $('code').textContent") as? String == shown.element.html, "the preview shows the HTML")
+        for _ in 0..<40 where await shown.panel.run("return document.querySelectorAll('#code span').length") as? Int == 0 { await pause(50) }
+        check(await shown.panel.run("return new Set([...document.querySelectorAll('#code span')].map(s => getComputedStyle(s).color)).size") as? Int ?? 0 > 2, "colored by Shiki")
+        check(await shown.panel.run("return $('image').naturalWidth") as? Int ?? 0 > 0, "and the screenshot")
+        try? await shoot(shown.panel, "preview")
         _ = key(125, in:preview); _ = key(36, "\r", in:preview) // Copy right after an arrow.
         await until { page.pick == nil }
     }
-    check(has("#save") && page.preview == nil, "Return copies the element the arrows chose")
-    app.pasteboard.clearContents()
+    check(has("#save") && page.preview == nil && onlyText(), "Return copies the text of the element the arrows chose, and only that")
+
+    /// Picks with the preview and presses one of its buttons.
+    func pick(then action: String) async {
+        app.clipboard.board.clearContents()
+        page.startPick(preview:true); mouse(.mouseMoved, 112, 80); await pause(); click(112, 80)
+        await until { page.preview?.window.isKeyWindow == true }
+        await page.preview?.panel.run("document.querySelector(`[data-action=${action}]`).click()", ["action":action])
+        await until { page.preview == nil }
+        await pause(100)
+    }
+    let board = app.clipboard.board
+    await pick(then:"image")
+    check(board.data(forType:.png) != nil && board.string(forType:.string) == nil && page.pick == nil, "Copy Image copies only the picture")
+    await pick(then:"text")
+    check(has("b") && onlyText(), "Copy Text copies only the text")
+    await pick(then:"both")
+    check(board.data(forType:.png) != nil && board.string(forType:.string) == nil, "Copy Both starts with the picture alone")
+    await until { board.string(forType:.string) != nil }
+    let rich = board.data(forType:.rtfd).flatMap { NSAttributedString(rtfd:$0, documentAttributes:nil) }
+    check(has("b") && board.data(forType:.png) == nil && board.data(forType:.tiff) == nil, "then the text, with no separate picture to hide it")
+    check(rich?.containsAttachments(in:NSRange(location:0, length:rich!.length)) == true && rich?.string.contains("Selector: b") == true, "with both inside its rich text")
+    await pick(then:"both")
+    board.clearContents(); board.setString("newer", forType:.string); await pause(1500)
+    check(copied() == "newer", "Copy Both never replaces something copied in between")
+    await pick(then:"again")
+    check(page.pick != nil && page.overlay.active, "Pick Again picks again")
+    page.finish(.cancelled)
+    await pick(then:"cancel")
+    check(page.pick == nil && copied().isEmpty, "Cancel copies nothing")
+
+    app.clipboard.board.clearContents()
     async let waiting = cli("pick", "--copy", "--timeout", "10")
     await until { page.pick != nil }
     mouse(.mouseMoved, 112, 80); await pause(); click(112, 80)
