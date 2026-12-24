@@ -3,6 +3,7 @@
 A Mac window that shows exactly one page, made for telling an agent precisely which element you mean. AppKit and WKWebView, Swift only. Needs macOS 14.5 and Apple's Swift 6 Command Line Tools.
 
 - `./build.sh --run` builds and opens `build/ArfanPeek1.app`. Add `--release` first to optimize.
+- `./build.sh --install` builds an optimized app and puts it in `/Applications`, replacing the one there. Quit the old one first. `APPLICATIONS_DIR` picks another folder.
 - `./build.sh --selftest` runs the tests against a separate copy, with its own clipboard and settings.
 
 ## Window
@@ -66,6 +67,10 @@ build/arfanpeek reload --hard -w "$w"
 ```
 
 `-w` can be left out when one window is open. The command talks to the app over a Unix socket that only your Mac user can open, the same approach as ArfanTerminal1's `arfanterm1`. `eval` runs with the page's own access, including your sign-ins there.
+
+## Icon
+
+`Resources/AppIcon.png` is the icon. macOS remembers an app's icon by the date of the app's folder, and copying a build over an installed app keeps the old date, so the Dock can go on showing an old or blank icon. `./build.sh --install` replaces the whole app and avoids that. After copying by hand, run `touch /Applications/ArfanPeek1.app` and reopen the app.
 
 ## Updating Shiki
 

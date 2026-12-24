@@ -5,9 +5,10 @@ name=ArfanPeek1
 app="build/$name.app"
 flags=(-Onone)
 if [[ ${1:-} == --release ]]; then flags=(-O); shift; fi
+if [[ ${1:-} == --install ]]; then flags=(-O); fi
 action=${1:-}
-if (( $# > 1 )) || [[ -n $action && $action != --run && $action != --selftest ]]; then
-  echo "Usage: ./build.sh [--release] [--run | --selftest]" >&2
+if (( $# > 1 )) || [[ -n $action && $action != --run && $action != --install && $action != --selftest ]]; then
+  echo "Usage: ./build.sh [--release] [--run | --install | --selftest]" >&2
   exit 2
 fi
 bold='' cyan='' green='' reset=''
@@ -42,6 +43,10 @@ progress 'Bundle resources'
 resources="$app/Contents/Resources"
 mkdir -p "$resources"
 cp Resources/Info.plist "$app/Contents/"
+if [[ $action == --selftest ]]; then
+  # Its own identity, so macOS never mistakes the test copy for the app.
+  plutil -replace CFBundleIdentifier -string io.github.imarfanc.arfanpeek1.tests "$app/Contents/Info.plist"
+fi
 cp Resources/vendor/shiki.js Resources/vendor/LICENSES.txt "$resources/"
 rm -rf "$resources/presets"
 cp -R Resources/presets "$resources/"
@@ -58,9 +63,30 @@ progress 'Sign and verify'
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$macos/arfanpeek" 2>&1 | sed '/: replacing existing signature$/d' >&2
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
 codesign --verify --strict "$app"
+# macOS caches an app's icon by the date of its folder, which updating files inside does not change.
+# Copying over an installed app keeps the old date too, so --install swaps the whole folder.
+touch "$app"
 
 case $action in
   --run) progress 'Open app'; open "$app";;
+  --install)
+    applications=${APPLICATIONS_DIR:-/Applications}
+    destination="$applications/$name.app"
+    progress "Install in $applications"
+    if [[ -e $destination && $(plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist" 2>/dev/null) != $(plutil -extract CFBundleIdentifier raw Resources/Info.plist) ]]; then
+      echo "Cannot install: $destination is another app." >&2
+      exit 1
+    fi
+    staging=$(mktemp -d "$applications/.$name.XXXXXXXX")
+    trap 'rm -rf "$staging"' EXIT
+    ditto "$app" "$staging/new.app"
+    codesign --verify --strict "$staging/new.app"
+    if [[ -e $destination ]]; then mv "$destination" "$staging/old.app"; fi
+    if ! mv "$staging/new.app" "$destination"; then
+      if [[ -e $staging/old.app ]]; then mv "$staging/old.app" "$destination"; fi
+      exit 1
+    fi
+    touch "$destination";;
   --selftest)
     progress 'Run self-test'
     mkdir -p build/tests/home
