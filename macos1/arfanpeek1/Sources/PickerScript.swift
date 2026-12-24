@@ -178,6 +178,15 @@ function choose(how) {
   prepare(el);
   return answer;
 }
+// The page's icon addresses, best first: SVG, then the largest. Sites without one often have /favicon.ico.
+function icons() {
+  const size = l => l.type === 'image/svg+xml' || /\.svg(\?|$)/i.test(l.href) ? 1e6 : parseInt(l.getAttribute('sizes')) || 0;
+  const links = [...document.querySelectorAll('link[rel~="icon" i], link[rel="apple-touch-icon" i]')]
+    .filter(l => l.href && (!l.media || matchMedia(l.media).matches));
+  const own = l => l.relList.contains('icon') ? 1 : 0;
+  const found = links.sort((a, b) => own(b) - own(a) || size(b) - size(a)).map(l => l.href);
+  return /^http/.test(location.protocol) ? [...found, new URL('/favicon.ico', location.href).href] : found;
+}
 const targetBox = () => measure(target);
-globalThis.peek = {hover, move, step, selected, reset, choose, targetBox, unprepare};
+globalThis.peek = {hover, move, step, selected, reset, choose, targetBox, unprepare, icons};
 """#

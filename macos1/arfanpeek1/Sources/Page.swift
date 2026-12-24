@@ -45,6 +45,8 @@ final class PageWindow: NSWindow {
     private weak var app: Application?
     private var address: URL?
     private(set) var loading = false
+    /// The address to list under Recents once it has loaded.
+    var remember: URL?
     private(set) var failure: String?
     private(set) var status: Int?
     private(set) var pick: Pick?
@@ -336,7 +338,7 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
         func bare(_ url: URL?) -> String? { url?.absoluteString.split(separator:"#", maxSplits:1, omittingEmptySubsequences:false).first.map(String.init) }
         if clicked, action.targetFrame?.isMainFrame == true, ["http","https","file"].contains(scheme), bare(url) != bare(view.url) {
             decisionHandler(.cancel)
-            if scheme != "file" || view.url?.isFileURL == true { app?.open(action.request, focus:true) }
+            if scheme != "file" || view.url?.isFileURL == true { app?.open(action.request, focus:true, remember:false) }
             return
         }
         decisionHandler(.allow)
@@ -366,6 +368,15 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
         loading = false
         window.title = view.title.flatMap { $0.isEmpty ? nil : $0 } ?? url
         app?.renamed(self)
+        if let remember, let recents = app?.recents, status ?? 200 < 400 {
+            self.remember = nil
+            recents.add(remember, title:view.title ?? "")
+            Task {
+                let icons = (try? await ask([String].self, "return peek.icons()")) ?? []
+                let icon = await Favicon.load(icons, for:view.url ?? remember)
+                recents.update(remember, title:view.title ?? "", icon:icon) // Scripts often set the title late.
+            }
+        }
     }
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
     func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }

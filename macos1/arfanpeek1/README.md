@@ -21,6 +21,8 @@ There is no title bar and there are no buttons. Drag an edge to resize. The wind
 | ⌘N, ⌘O | Open a URL, open a file |
 | ⌘W, ⌘M | Close, minimize |
 
+⌘N shows an address field and your recents: the last 30 pages opened from there, from Finder or by an agent, with their icons. Click one, or press ↓ and Return. Delete takes one off the list. A page is listed once it has loaded; links you follow are not. They are kept in `~/Library/Application Support/ArfanPeek1/recents.json`.
+
 ## Presets
 
 Each preset in the **Presets** menu sets the window's size and location. They are YAML files in `~/Library/Application Support/ArfanPeek1/presets`; **Presets → Edit Presets…** opens that folder. The notes in `1-halves.yaml` explain the values. Save a file and the menu shows the change the next time you open it, with no restart. A preset with a mistake is left out, and the menu says which line is wrong. Every `.yaml` file there is a section of the menu.

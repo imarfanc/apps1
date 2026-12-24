@@ -3,6 +3,10 @@ import WebKit
 
 @MainActor final class Application: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     private(set) var pages: [Page] = []
+    let recents = Recents()
+    private(set) lazy var opener = OpenWindow(recents, choose:{ [weak self] in self?.chooseFile() }) { [weak self] in
+        self?.open(URLRequest(url:$0), focus:true)
+    }
     private var count = 0
     private var corner = NSPoint.zero
     #if LIVE_TESTS
@@ -45,8 +49,9 @@ import WebKit
 
     // MARK: Windows
 
-    @discardableResult func open(_ request: URLRequest, focus: Bool, size: NSSize? = nil) -> Page {
+    @discardableResult func open(_ request: URLRequest, focus: Bool, size: NSSize? = nil, remember: Bool = true) -> Page {
         let page = add(Page.configuration(), focus:focus, size:size)
+        if remember { page.remember = request.url }
         page.load(request)
         return page
     }
@@ -81,20 +86,8 @@ import WebKit
     // MARK: Menu
 
     @objc func askForPage() {
-        let alert = NSAlert()
-        alert.messageText = "Open a page"
-        alert.informativeText = "A URL, a port such as localhost:8000, or the path of an HTML file."
-        let input = NSTextField(frame:NSRect(x:0,y:0,width:320,height:24))
-        input.placeholderString = "localhost:8000"
-        alert.accessoryView = input
-        alert.addButton(withTitle:"Open"); alert.addButton(withTitle:"Choose File…"); alert.addButton(withTitle:"Cancel")
-        alert.window.initialFirstResponder = input
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            do { open(URLRequest(url:try PageURL.parse(input.stringValue)), focus:true) } catch { NSAlert(error:error).runModal() }
-        case .alertSecondButtonReturn: chooseFile()
-        default: break
-        }
+        opener.show()
+        NSApp.activate()
     }
     @objc func chooseFile() {
         let panel = NSOpenPanel()
