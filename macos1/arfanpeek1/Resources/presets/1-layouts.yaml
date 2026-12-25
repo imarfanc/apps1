@@ -1,0 +1,47 @@
+# ArfanPeek1 window layouts. Edit your copies via Presets > Edit Presets….
+# Each YAML file is a menu section, ordered by filename.
+#
+# Each preset has a name and four values:
+#   x        where the left edge goes: left, center, right, points (120) or per cent of the screen (25%)
+#   y        where the top edge goes: top, center, bottom, points or per cent, counted down from the top
+#   width    points (800) or per cent (50%)
+#   height   points, per cent, or a width:height ratio (16:9)
+# The screen is the one the window is on, without the menu bar and the Dock. A window is never made larger than it.
+# Lines starting with # are notes.
+
+presets:
+  - name: "Left reference panel"
+    x: left
+    y: top
+    width: 30%
+    height: 100%
+
+  - name: "Right reference panel"
+    x: right
+    y: top
+    width: 30%
+    height: 100%
+
+  - name: "Reading window"
+    x: center
+    y: center
+    width: 900
+    height: 100%
+
+  - name: "Video, 16:9"
+    x: center
+    y: center
+    width: 1280
+    height: 16:9
+
+  - name: "Compact phone preview"
+    x: center
+    y: center
+    width: 360
+    height: 640
+
+  - name: "Landscape tablet preview"
+    x: center
+    y: center
+    width: 1180
+    height: 820

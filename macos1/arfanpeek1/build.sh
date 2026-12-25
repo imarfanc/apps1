@@ -49,7 +49,7 @@ if [[ $action == --selftest ]]; then
 fi
 cp Resources/vendor/shiki.js Resources/vendor/LICENSES.txt "$resources/"
 rm -rf "$resources/presets" "$resources/Web"
-cp -R Resources/presets Resources/Web "$resources/"
+cp -R Resources/presets Resources/Web Resources/legacy-halves.yaml "$resources/"
 if [[ ! -f "$resources/AppIcon.icns" || Resources/AppIcon.png -nt "$resources/AppIcon.icns" ]]; then
   iconset="$(dirname "$app")/AppIcon.iconset"
   mkdir -p "$iconset"
@@ -89,8 +89,9 @@ case $action in
     touch "$destination";;
   --selftest)
     progress 'Run self-test'
-    mkdir -p build/tests/home
-    ARFANPEEK_HOME="$PWD/build/tests/home" "$macos/$name";;
+    test_home=$(mktemp -d "$PWD/build/tests/home.XXXXXXXX")
+    trap 'rm -rf "$test_home"' EXIT
+    ARFANPEEK_HOME="$test_home" "$macos/$name";;
 esac
 if [[ $action != --selftest ]]; then ln -sfn "$name.app/Contents/MacOS/arfanpeek" build/arfanpeek; fi
 printf '\n  %s✓%s  Built %s in %ss\n\n' "$green" "$reset" "$app" "$SECONDS"

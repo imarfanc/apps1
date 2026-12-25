@@ -17,12 +17,24 @@ struct Preset {
             switch self { case .start: 0; case .center: (whole - size) / 2; case .end: whole - size; case .at(let length): length.of(whole) }
         }
     }
-    var name: String, x: Place, y: Place, width: Length, height: Length
+    enum Height { case length(Length), aspect(Double) }
+    struct ID: Equatable { let file: String, line: Int }
+    let id: ID
+    var name: String, x: Place, y: Place, width: Length, height: Height
 
     /// `area` is the usable part of a screen, measured from its bottom left as AppKit does.
     func frame(in area: NSRect, minimum: NSSize) -> NSRect {
-        let size = NSSize(width:min(area.width, max(minimum.width, width.of(area.width))).rounded(),
-                          height:min(area.height, max(minimum.height, height.of(area.height))).rounded())
+        let desiredWidth = min(area.width, max(minimum.width, width.of(area.width)))
+        let size: NSSize
+        switch height {
+        case .length(let length):
+            size = NSSize(width:desiredWidth.rounded(),
+                          height:min(area.height, max(minimum.height, length.of(area.height))).rounded())
+        case .aspect(let ratio):
+            let fittedWidth = min(area.width, area.height * ratio,
+                                  max(desiredWidth, minimum.height * ratio))
+            size = NSSize(width:fittedWidth.rounded(), height:(fittedWidth / ratio).rounded())
+        }
         // Keep all of it on the screen.
         let left = min(max(0, x.of(area.width, size:size.width)), area.width - size.width)
         let top = min(max(0, y.of(area.height, size:size.height)), area.height - size.height)
@@ -36,17 +48,38 @@ enum PresetFiles {
     struct Section { var presets: [Preset] = [], problems: [String] = [] }
     static var folder: URL { ControlSocket.home.appendingPathComponent("presets") }
 
-    /// Puts the app's own presets in the folder when there is none yet.
+    private static var legacyName: String { "1-halves.yaml" }
+    private static var layoutName: String { "1-layouts.yaml" }
+
+    /// Seeds a new folder or adds the new layouts alongside an existing legacy file.
     static func prepare() throws {
-        guard !FileManager.default.fileExists(atPath:folder.path), let source = Bundle.main.url(forResource:"presets", withExtension:nil) else { return }
-        try FileManager.default.createDirectory(at:ControlSocket.home, withIntermediateDirectories:true, attributes:[.posixPermissions:0o700])
-        try FileManager.default.copyItem(at:source, to:folder)
+        let files = FileManager.default
+        guard let source = Bundle.main.url(forResource:"presets", withExtension:nil) else { return }
+        if !files.fileExists(atPath:folder.path) {
+            try files.createDirectory(at:ControlSocket.home, withIntermediateDirectories:true, attributes:[.posixPermissions:0o700])
+            try files.copyItem(at:source, to:folder)
+            return
+        }
+        let receipt = folder.appendingPathComponent(".layouts-added")
+        guard files.fileExists(atPath:folder.appendingPathComponent(legacyName).path),
+              !files.fileExists(atPath:receipt.path) else { return }
+        let destination = folder.appendingPathComponent(layoutName)
+        if !files.fileExists(atPath:destination.path) {
+            try files.copyItem(at:source.appendingPathComponent(layoutName), to:destination)
+        }
+        try Data().write(to:receipt, options:.withoutOverwriting)
     }
+
     static func load() -> [Section] {
         let files = (try? FileManager.default.contentsOfDirectory(at:folder, includingPropertiesForKeys:nil)) ?? []
+        let legacy = Bundle.main.url(forResource:"legacy-halves", withExtension:"yaml")
+            .flatMap { try? Data(contentsOf:$0) }
         return files.filter { ["yaml","yml"].contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            .map { file in
+            .compactMap { file in
+                // Keep the original copy available for editing, but hide the retired defaults.
+                if file.lastPathComponent == legacyName, let legacy,
+                   (try? Data(contentsOf:file)) == legacy { return nil }
                 guard let text = try? String(contentsOf:file, encoding:.utf8) else { return Section(problems:["\(file.lastPathComponent) can't be read"]) }
                 return parse(text, file:file.lastPathComponent)
             }
@@ -67,8 +100,20 @@ enum PresetFiles {
             guard let x = place("x", "left", "right") else { return fail("x of \(name) can't be \(item["x"]!)") }
             guard let y = place("y", "top", "bottom") else { return fail("y of \(name) can't be \(item["y"]!)") }
             guard let width = Preset.Length(item["width"]!) else { return fail("width of \(name) can't be \(item["width"]!)") }
-            guard let height = Preset.Length(item["height"]!) else { return fail("height of \(name) can't be \(item["height"]!)") }
-            section.presets.append(Preset(name:name, x:x, y:y, width:width, height:height))
+            let heightText = item["height"]!
+            let height: Preset.Height
+            if let length = Preset.Length(heightText) {
+                height = .length(length)
+            } else {
+                let parts = heightText.components(separatedBy:":")
+                guard parts.count == 2, let wide = Double(parts[0]), let tall = Double(parts[1]),
+                      wide.isFinite, tall.isFinite, wide > 0, tall > 0,
+                      (wide / tall).isFinite, wide / tall > 0 else {
+                    return fail("height of \(name) can't be \(heightText)")
+                }
+                height = .aspect(wide / tall)
+            }
+            section.presets.append(Preset(id:.init(file:file, line:itemLine), name:name, x:x, y:y, width:width, height:height))
         }
         for (index, raw) in text.components(separatedBy:.newlines).enumerated() {
             var line = raw.trimmingCharacters(in:.whitespaces)

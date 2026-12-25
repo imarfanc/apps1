@@ -173,13 +173,56 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     check(parsed.presets.map(\.name) == ["Right: half","Huge"], "good presets are read")
     check(parsed.problems == ["t.yaml line 13: x of Bad can't be up","t.yaml line 18: Short has no y","t.yaml line 21: colour is not a preset value"], "bad presets are explained: \(parsed.problems)")
     check(parsed.presets.map { $0.frame(in:area, minimum:least) } == [NSRect(x:600,y:250,width:500,height:400), NSRect(x:100,y:50,width:1000,height:150)], "presets give size and place, inside the screen")
+    let defaults = ["Left reference panel", "Right reference panel", "Reading window", "Video, 16:9",
+                    "Compact phone preview", "Landscape tablet preview", "Desktop, centered",
+                    "Tablet, centered", "Phone, right edge"]
     let presets = await cli("preset")
-    check(presets.status == 0 && presets.out.hasPrefix("Fill screen\nLeft half"), "the app's own presets are listed without problems")
+    check(presets.status == 0 && presets.out.components(separatedBy:.newlines) == defaults, "the app lists all nine defaults")
     let menu = NSApp.mainMenu!.items.compactMap(\.submenu).first { $0.title == "Presets" }!
-    app.menuNeedsUpdate(menu)
-    check(menu.items.first?.title == "Fill screen" && menu.items.last?.title == "Edit Presets…", "Presets menu")
+    func menuTitles() -> [String] {
+        app.menuNeedsUpdate(menu)
+        return menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+    }
+    check(menuTitles() == defaults + ["Next Preset", "Edit Presets…"], "Presets menu lists all defaults")
+    check(menu.item(withTitle:"Next Preset")?.keyEquivalent == PageWindow.nextPresetKey
+          && menu.item(withTitle:"Next Preset")?.keyEquivalentModifierMask == [.command,.option],
+          "Next Preset advertises Command Option Right Arrow")
+    let shortcut = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[.command,.option,.function],
+                                   timestamp:0, windowNumber:page.window.windowNumber, context:nil,
+                                   characters:PageWindow.nextPresetKey, charactersIgnoringModifiers:PageWindow.nextPresetKey,
+                                   isARepeat:false, keyCode:124)!
+    let initialFrame = page.window.frame
+    let cyclePresets = PresetFiles.load().flatMap(\.presets)
+    for preset in cyclePresets + cyclePresets.prefix(1) {
+        let expected = preset.frame(in:page.window.screen!.visibleFrame, minimum:page.window.minSize)
+        check(page.window.performKeyEquivalent(with:shortcut) && page.lastPreset == preset.id
+              && page.window.frame == expected, "shortcut applies \(preset.name) in menu order")
+    }
+    page.window.setFrame(initialFrame, display:true)
+    let video = PresetFiles.load().flatMap(\.presets).first { $0.name == "Video, 16:9" }
+    check(video?.frame(in:NSRect(x:100,y:50,width:1200,height:450), minimum:least)
+          == NSRect(x:300,y:50,width:800,height:450), "video stays centered and 16:9 on a short screen")
+
+    let legacy = PresetFiles.folder.appendingPathComponent("1-halves.yaml")
+    let layouts = PresetFiles.folder.appendingPathComponent("1-layouts.yaml")
+    let original = try! Data(contentsOf:Bundle.main.url(forResource:"legacy-halves", withExtension:"yaml")!)
+    try! original.write(to:legacy)
+    try! FileManager.default.removeItem(at:layouts)
+    try! PresetFiles.prepare()
+    check(menuTitles() == defaults + ["Next Preset", "Edit Presets…"] && (try? Data(contentsOf:legacy)) == original,
+          "upgrade replaces pristine stock entries in the menu and preserves the file")
+    let edited = String(decoding:original, as:UTF8.self).replacingOccurrences(of:"Left half", with:"My reference")
+    try! edited.write(to:legacy, atomically:true, encoding:.utf8)
+    try! PresetFiles.prepare()
+    check(menuTitles().contains("My reference") && menuTitles().contains("Left reference panel")
+          && (try? String(contentsOf:legacy, encoding:.utf8)) == edited,
+          "an edited legacy file stays visible alongside the new layouts")
+    try! FileManager.default.removeItem(at:layouts)
+    try! PresetFiles.prepare()
+    check(!FileManager.default.fileExists(atPath:layouts.path), "upgrade respects removal of the new layout file")
+    try! FileManager.default.copyItem(at:Bundle.main.url(forResource:"presets", withExtension:nil)!.appendingPathComponent("1-layouts.yaml"), to:layouts)
     let usual = page.window.frame, screen = page.window.screen!.visibleFrame
-    check(await cli("preset", "right half").status == 0 && abs(page.window.frame.maxX - screen.maxX) <= 1 && abs(page.window.frame.width - screen.width/2) <= 1 && abs(page.window.frame.height - screen.height) <= 1, "a preset moves and resizes the window")
+    check(await cli("preset", "right reference panel").status == 0 && abs(page.window.frame.maxX - screen.maxX) <= 1 && abs(page.window.frame.width - max(page.window.minSize.width, screen.width * 0.3)) <= 1 && abs(page.window.frame.height - screen.height) <= 1, "a preset moves and resizes the window")
     check(await cli("preset", "nope").status == 1, "unknown preset")
     page.window.setFrame(usual, display:true)
 

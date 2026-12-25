@@ -6,6 +6,8 @@ import WebKit
 /// The buttons are hidden too; ⌘W and ⌘M do their work.
 /// It can't be dragged, on purpose: presets set where it goes. The edges still resize it.
 final class PageWindow: NSWindow {
+    static let nextPresetKey = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+
     init(size: NSSize) {
         super.init(contentRect:NSRect(origin:.zero,size:size),
             styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView], backing:.buffered, defer:false)
@@ -26,6 +28,7 @@ final class PageWindow: NSWindow {
             case ([.command,.shift], "i"): #selector(Application.inspectPage)
             case ([.command], "w"): #selector(Application.closePage)
             case ([.command], "m"): #selector(Application.minimizePage)
+            case ([.command,.option], Self.nextPresetKey): #selector(Application.nextPreset)
             default: nil
             }
             if let action, NSApp.sendAction(action, to:NSApp.delegate, from:self) { return true }
@@ -38,6 +41,7 @@ final class PageWindow: NSWindow {
     enum Outcome { case copied(Element), cancelled }
     final class Pick { var outcome: Outcome?; var preview: Bool; init(preview: Bool) { self.preview = preview } }
 
+    var lastPreset: Preset.ID?
     let id: String
     let window: PageWindow
     let web: WKWebView

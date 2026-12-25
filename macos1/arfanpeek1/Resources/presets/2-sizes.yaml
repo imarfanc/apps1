@@ -1,4 +1,4 @@
-# ArfanPeek1 window presets: page sizes. The notes at the top of 1-halves.yaml explain the values.
+# ArfanPeek1 window presets: page sizes. The notes at the top of 1-layouts.yaml explain the values.
 
 presets:
   - name: "Desktop, centered"

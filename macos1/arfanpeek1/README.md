@@ -26,18 +26,22 @@ There is no title bar and there are no buttons. Drag an edge to resize. The wind
 
 ## Presets
 
-Each preset in the **Presets** menu sets the window's size and location. They are YAML files in `~/Library/Application Support/ArfanPeek1/presets`; **Presets → Edit Presets…** opens that folder. The notes in `1-halves.yaml` explain the values. Save a file and the menu shows the change the next time you open it, with no restart. A preset with a mistake is left out, and the menu says which line is wrong. Every `.yaml` file there is a section of the menu.
+Each preset in the **Presets** menu sets the window's size and location. They are YAML files in `~/Library/Application Support/ArfanPeek1/presets`; **Presets → Edit Presets…** opens that folder. The notes in `1-layouts.yaml` explain the values. Save a file and the menu shows the change the next time you open it, with no restart. A preset with a mistake is left out, and the menu says which line is wrong. Every `.yaml` file there is a section of the menu.
 
 ```yaml
 presets:
-  - name: "Left half"
+  - name: "Left reference panel"
     x: left        # left, center, right, points or per cent
     y: top         # top, center, bottom, points or per cent
-    width: 50%     # points or per cent
-    height: 100%
+    width: 30%     # points or per cent
+    height: 100%   # points, per cent or a width:height ratio
 ```
 
-The app copies its own set (`Resources/presets/`) there the first time it opens, and never changes your files after that.
+**Presets → Next Preset** (⌘⌥→) cycles the front window through valid presets in menu order and wraps to the first. Cycling starts at the first preset for a window that has yet to apply one.
+
+The default layouts include 30% left and right reference panels, a centered 900-point reading window, a centered 16:9 video window that scales to fit the usable screen, a 360 × 640 phone preview, and an 1180 × 820 landscape tablet preview. The three device sizes are also available.
+
+The app copies the bundled presets on first launch. When upgrading a folder with `1-halves.yaml`, it adds `1-layouts.yaml` once if that filename is available. An exact copy of the old stock file stays on disk and is skipped by the menu and CLI. Edited legacy files continue to appear, and existing files are never overwritten.
 
 ## Picking
 
@@ -68,7 +72,7 @@ build/arfanpeek get --at 120,340 --up 1 -w "$w" # or by position
 build/arfanpeek pick -w "$w"                    # ask the person to click one
 build/arfanpeek eval 'document.querySelector("#save").click()' -w "$w"
 build/arfanpeek shot page.png -w "$w"
-build/arfanpeek preset "Left half" -w "$w"
+build/arfanpeek preset "Left reference panel" -w "$w"
 build/arfanpeek reload --hard -w "$w"
 ```
 

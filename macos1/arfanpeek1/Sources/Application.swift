@@ -116,10 +116,20 @@ import WebKit
             for problem in section.problems { menu.addItem(withTitle:"⚠︎ " + problem, action:nil, keyEquivalent:"") }
             menu.addItem(.separator())
         }
+        let next = menu.addItem(withTitle:"Next Preset", action:#selector(nextPreset), keyEquivalent:PageWindow.nextPresetKey)
+        next.keyEquivalentModifierMask = [.command,.option]
+        next.target = self
         menu.addItem(withTitle:"Edit Presets…", action:#selector(editPresets), keyEquivalent:"").target = self
     }
     @objc func choosePreset(_ item: NSMenuItem) {
         if let preset = item.representedObject as? Preset, let front { apply(preset, to:front) }
+    }
+    @objc func nextPreset(_ sender: Any?) {
+        guard let page = page(for:sender) else { return }
+        let presets = PresetFiles.load().flatMap(\.presets)
+        guard !presets.isEmpty else { return }
+        let previous = presets.firstIndex { $0.id == page.lastPreset } ?? -1
+        apply(presets[(previous + 1) % presets.count], to:page)
     }
     @objc func editPresets() {
         do { try PresetFiles.prepare() } catch { NSAlert(error:error).runModal(); return }
@@ -129,10 +139,14 @@ import WebKit
         let window = page.window
         guard !window.styleMask.contains(.fullScreen), let area = (window.screen ?? NSScreen.main)?.visibleFrame else { NSSound.beep(); return }
         window.setFrame(preset.frame(in:area, minimum:window.minSize), display:true, animate:false)
+        page.lastPreset = preset.id
         page.preview?.place()
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(togglePreview) { item.state = previewFirst ? .on : .off }
+        if item.action == #selector(nextPreset) {
+            return front != nil && PresetFiles.load().contains { !$0.presets.isEmpty }
+        }
         let needsPage = [#selector(pickElement), #selector(reloadPage), #selector(hardReloadPage), #selector(inspectPage), #selector(minimizePage), #selector(choosePreset(_:))]
         return !needsPage.contains { $0 == item.action } || front != nil
     }
@@ -166,7 +180,9 @@ import WebKit
         add(page, "Reload", #selector(reloadPage), "r")
         add(page, "Hard Reload", #selector(hardReloadPage), "r", shift:true)
         add(page, "Web Inspector", #selector(inspectPage), "i", shift:true)
-        menu("Presets").delegate = self
+        let presets = menu("Presets")
+        presets.delegate = self
+        menuNeedsUpdate(presets)
         let windows = menu("Window")
         add(windows, "Minimize", #selector(minimizePage), "m")
         NSApp.windowsMenu = windows
