@@ -1,8 +1,8 @@
 import AppKit
 
 /// A window size and place from a YAML file.
-struct Preset {
-    enum Length {
+struct Preset: Encodable {
+    enum Length: Encodable {
         case points(Double), percent(Double)
         func of(_ whole: Double) -> Double { switch self { case .points(let value): value; case .percent(let value): whole * value / 100 } }
         init?(_ text: String) {
@@ -11,14 +11,14 @@ struct Preset {
             self = percent ? .percent(value) : .points(value)
         }
     }
-    enum Place {
+    enum Place: Encodable {
         case start, center, end, at(Length)
         func of(_ whole: Double, size: Double) -> Double {
             switch self { case .start: 0; case .center: (whole - size) / 2; case .end: whole - size; case .at(let length): length.of(whole) }
         }
     }
-    enum Height { case length(Length), aspect(Double) }
-    struct ID: Equatable { let file: String, line: Int }
+    enum Height: Encodable { case length(Length), aspect(Double) }
+    struct ID: Equatable, Encodable { let file: String, line: Int }
     let id: ID
     var name: String, x: Place, y: Place, width: Length, height: Height
 

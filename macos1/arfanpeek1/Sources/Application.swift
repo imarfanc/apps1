@@ -7,6 +7,7 @@ import WebKit
     private(set) lazy var opener = OpenWindow(recents, choose:{ [weak self] in self?.chooseFile() }) { [weak self] in
         self?.open(URLRequest(url:$0), focus:true)
     }
+    let layoutSession = UUID()
     private var count = 0
     private var corner = NSPoint.zero
     #if LIVE_TESTS
@@ -127,18 +128,30 @@ import WebKit
     @objc func nextPreset(_ sender: Any?) {
         guard let page = page(for:sender) else { return }
         let presets = PresetFiles.load().flatMap(\.presets)
-        guard !presets.isEmpty else { return }
+        if let preset = followingPreset(for:page, in:presets) { apply(preset, to:page) }
+    }
+    func followingPreset(for page: Page, in presets: [Preset]) -> Preset? {
+        guard !presets.isEmpty else { return nil }
         let previous = presets.firstIndex { $0.id == page.lastPreset } ?? -1
-        apply(presets[(previous + 1) % presets.count], to:page)
+        return presets[(previous + 1) % presets.count]
     }
     @objc func editPresets() {
         do { try PresetFiles.prepare() } catch { NSAlert(error:error).runModal(); return }
         NSWorkspace.shared.open(PresetFiles.folder)
     }
     func apply(_ preset: Preset, to page: Page) {
-        let window = page.window
-        guard !window.styleMask.contains(.fullScreen), let area = (window.screen ?? NSScreen.main)?.visibleFrame else { NSSound.beep(); return }
-        window.setFrame(preset.frame(in:area, minimum:window.minSize), display:true, animate:false)
+        guard let frame = presetFrame(preset, for:page) else { NSSound.beep(); return }
+        apply(preset, frame:frame, to:page)
+    }
+    func presetArea(for page: Page) -> NSRect? {
+        guard !page.window.styleMask.contains(.fullScreen) else { return nil }
+        return (page.window.screen ?? NSScreen.main)?.visibleFrame
+    }
+    func presetFrame(_ preset: Preset, for page: Page) -> NSRect? {
+        presetArea(for:page).map { preset.frame(in:$0, minimum:page.window.minSize) }
+    }
+    func apply(_ preset: Preset, frame: NSRect, to page: Page) {
+        page.window.setFrame(frame, display:true, animate:false)
         page.lastPreset = preset.id
         page.preview?.place()
     }

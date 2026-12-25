@@ -226,6 +226,67 @@ check(!page.window.isMovable && under(400, 8)?.isDescendant(of:page.web) == true
     check(await cli("preset", "nope").status == 1, "unknown preset")
     page.window.setFrame(usual, display:true)
 
+    // Agent layout commands use the same isolated app, socket, and preset files.
+    func object(_ text: String) -> [String:Any] {
+        (try? JSONSerialization.jsonObject(with:Data(text.utf8))) as? [String:Any] ?? [:]
+    }
+    let layout = await cli("layout", "inspect", "--json")
+    app.menuNeedsUpdate(menu)
+    let menuPresets = menu.items.compactMap { $0.representedObject as? Preset }
+    let readingIndex = menuPresets.firstIndex { $0.name == "Reading window" }!
+    let inspected = object(layout.out)
+    let window = (inspected["windows"] as? [[String:Any]])?.first
+    guard let revision = inspected["revision"] as? String else {
+        check(false, "layout inspection returned a revision: \(layout.out)")
+        exit(1)
+    }
+    check(layout.status == 0 && window?["id"] as? String == page.id && window?["frame"] != nil
+          && window?["visibleFrame"] != nil && inspected["mode"] as? String == "copy"
+          && (inspected["presets"] as? [[String:Any]])?.compactMap { $0["name"] as? String } == menuPresets.map(\.name),
+          "layout inspection returns geometry, mode, and preset order")
+    check(!layout.out.contains("Fixture") && !layout.out.contains("file:") && !layout.out.contains(".yaml"),
+          "layout inspection omits page details and preset filenames")
+
+    let planURL = ControlSocket.home.appendingPathComponent("layout-plan.json")
+    func writePlan(_ changes: [[String:Any]]) {
+        try! JSONSerialization.data(withJSONObject:["expectedRevision":revision, "changes":changes]).write(to:planURL)
+    }
+    let modeChange = ["op":"mode", "mode":"preview"]
+    let presetChange: [String:Any] = ["op":"preset", "window":page.id, "preset":readingIndex]
+    let layoutBefore = page.window.frame
+    writePlan([modeChange, ["op":"preset", "window":page.id, "preset":true]])
+    let rejected = await cli("layout", "apply", planURL.path)
+    check(rejected.status == 1 && object(rejected.out)["changeIndex"] as? Int == 1
+          && !app.previewFirst && page.window.frame == layoutBefore,
+          "a bad later change rejects the whole plan")
+    writePlan([modeChange, presetChange])
+    let dry = await cli("layout", "apply", planURL.path, "--dry-run")
+    let preview = object(dry.out)
+    check(dry.status == 0 && preview["dryRun"] as? Bool == true && preview["revision"] as? String == revision
+          && (preview["changes"] as? [[String:Any]])?.count == 2 && !app.previewFirst && page.window.frame == layoutBefore,
+          "dry run reports both changes and leaves mode and geometry intact")
+    try! edited.replacingOccurrences(of:"50%", with:"51%").write(to:legacy, atomically:true, encoding:.utf8)
+    let changedPreset = await cli("layout", "apply", planURL.path)
+    check(changedPreset.status == 1 && object(changedPreset.out)["code"] as? String == "stale",
+          "editing a preset geometry invalidates the revision even when its name is unchanged")
+    try! edited.write(to:legacy, atomically:true, encoding:.utf8)
+    let committed = await cli("layout", "apply", planURL.path)
+    let applied = object(committed.out)
+    let livePresets = PresetFiles.load().flatMap(\.presets)
+    check(committed.status == 0 && applied["previousRevision"] as? String == revision
+          && applied["revision"] as? String != revision && app.previewFirst
+          && page.lastPreset == livePresets[readingIndex].id && page.window.frame == app.presetFrame(livePresets[readingIndex], for:page),
+          "layout apply changes mode and geometry using native placement")
+    let stale = await cli("layout", "apply", planURL.path)
+    check(stale.status == 1 && object(stale.out)["code"] as? String == "stale", "layout apply refuses stale revisions")
+    app.apply(livePresets.last!, to:page)
+    let next = await cli("layout", "next", "--window", page.id)
+    check(next.status == 0 && (object(next.out)["changes"] as? [[String:Any]])?.first?["preset"] as? Int == 0
+          && page.lastPreset == livePresets[0].id, "layout next uses native wraparound")
+    check((try? String(contentsOf:legacy, encoding:.utf8)) == edited, "layout commands preserve the edited preset file")
+    app.previewFirst = false
+    page.window.setFrame(layoutBefore, display:true)
+
     check(await cli("eval", "window.mark = 1").out == "1", "mark the page")
     let hard = await cli("reload", "--hard")
     check(hard.status == 0, "hard reload")

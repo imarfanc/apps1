@@ -94,3 +94,33 @@ node_modules/.bin/esbuild entry.js --bundle --minify --charset=utf8 --target=saf
 ```
 
 `Resources/vendor/LICENSES.txt` holds the licenses of what is bundled; update it with the versions.
+
+
+### Layout control for agents
+
+These commands require a running ArfanPeek1 and return one JSON object on stdout, including on refusal.
+
+```sh
+arfanpeek layout inspect --json
+arfanpeek layout apply plan.json --dry-run
+arfanpeek layout apply plan.json
+arfanpeek layout next --window w1
+```
+
+Inspection returns a revision, the current pick mode, valid presets in menu order, and window IDs, frames, visible screen frames, minimum sizes, and last selected preset indices. Geometry is in AppKit points from the bottom left. A null visible frame means the window cannot currently be positioned. Preset labels come from the menu. Layout responses omit page URLs, titles, page content, preset file paths, and raw YAML diagnostics.
+
+Supply the revision from inspection and use zero-based preset indices from that same response. Pass `-` for a plan on stdin.
+
+```json
+{
+  "expectedRevision": "paste the current revision here",
+  "changes": [
+    {"op": "preset", "window": "w1", "preset": 2},
+    {"op": "mode", "mode": "preview"}
+  ]
+}
+```
+
+Plans accept 1 to 128 changes, with at most one preset selection per window and one mode change. The app validates the whole plan before making changes. A stale revision requires a new inspection. A dry run reports the intended changes and current state without moving windows or saving mode. Applying returns the requested changes and resulting state, including its revision. Refusals include a code and, for an invalid change, its zero-based index. Layout commands only read the preset files.
+
+`layout next` uses the same cycle as **Next Preset** and returns the resulting state. Specify a window ID when multiple windows are open.

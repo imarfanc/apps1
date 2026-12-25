@@ -18,11 +18,18 @@ Usage:
   arfanpeek eval JS                 Run JavaScript in the page and print its value
   arfanpeek shot [FILE]             Save a PNG of what the window shows and print its path
   arfanpeek preset [NAME]           Move and resize the window with a preset, or list the presets
+  arfanpeek layout inspect [--json]   Inspect preset order, window geometry and pick mode
+  arfanpeek layout apply PLAN.json [--dry-run]
+                                      Validate and apply changes against expectedRevision (use - for stdin)
+  arfanpeek layout next [--window ID]  Cycle a window to its next preset
   arfanpeek reload [--hard]         Load the page again; --hard skips every cache
   arfanpeek focus | inspect | close
 
 PAGE is a URL, localhost:8000, :8000, or an HTML file. The app is opened when it isn't running.
 Every command on a page takes --window ID (-w ID). It is needed when several windows are open.
+Layout commands require a running app and always return JSON. Layout apply accepts 1 to 128
+changes with op "mode" and mode "copy" or "preview", or op "preset" with a window ID and
+zero-based preset index from layout inspect. Use the inspection revision as expectedRevision.
 
   --at X,Y    CSS pixels from the page's top left corner on screen. A screenshot has 2 pixels for each on a Retina Mac.
   --up N      Go N parents up from the element.
@@ -90,6 +97,7 @@ func ask(_ request: [String:Any], timeout: Double = 60, start: Bool = false) -> 
         var words = Array(CommandLine.arguments.dropFirst())
         guard let command = words.first, !["help","--help","-h"].contains(command) else { say(help); exit(0) }
         words.removeFirst()
+        if command == "layout" { runLayout(words); return }
 
         // Options each command takes; the ones in `valued` have a value after them.
         let valued: Set = ["--window","--size","--timeout","--at","--up"]
@@ -192,6 +200,48 @@ func ask(_ request: [String:Any], timeout: Double = 60, start: Bool = false) -> 
             say(target.path)
         default: _ = ask(request)
         }
+    }
+    static func runLayout(_ words: [String]) {
+        func reject(_ code: String, _ message: String, _ status: Int32) -> Never {
+            say(json(["ok":false, "code":code, "error":message]))
+            exit(status)
+        }
+        var request: [String:Any]
+        switch words.first {
+        case "inspect" where words == ["inspect"] || words == ["inspect","--json"]:
+            request = ["op":"layout-inspect"]
+        case "apply" where words.count == 2 || (words.count == 3 && words[2] == "--dry-run"):
+            let input = words[1] == "-" ? FileHandle.standardInput : FileHandle(forReadingAtPath:words[1])
+            guard let input else { reject("input", "Cannot open plan.", 2) }
+            let limit = 128 * 1024
+            var data = Data()
+            do {
+                while let chunk = try input.read(upToCount:16 * 1024), !chunk.isEmpty {
+                    data.append(chunk)
+                    guard data.count <= limit else { reject("input", "Plan exceeds 128 KiB.", 2) }
+                }
+            } catch { reject("input", "Cannot read plan.", 2) }
+            guard let plan = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else {
+                reject("input", "Plan must be a JSON object.", 2)
+            }
+            request = ["op":"layout-apply", "plan":plan, "dryRun":words.count == 3]
+        case "next" where words.count == 1 || (words.count == 3 && ["--window","-w"].contains(words[1])):
+            request = ["op":"layout-next"]
+            if words.count == 3 { request["window"] = words[2] }
+        default:
+            reject("usage", "Use layout inspect, layout apply PLAN.json [--dry-run], or layout next [--window ID].", 2)
+        }
+        guard let line = try? JSONSerialization.data(withJSONObject:request),
+              let reply = ControlSocket.send(line, timeout:15),
+              let result = (try? JSONSerialization.jsonObject(with:reply)) as? [String:Any],
+              let ok = result["ok"] as? Bool else {
+            reject("unavailable", "A running ArfanPeek1 with layout control is required.", 3)
+        }
+        if !ok, result["code"] == nil {
+            reject("unavailable", "A running ArfanPeek1 with layout control is required.", 3)
+        }
+        say(json(result))
+        if !ok { exit(1) }
     }
     static func finishLoad(_ window: [String:Any]) {
         if let error = window["error"] as? String { fail("the page did not load: \(error)", 1) }

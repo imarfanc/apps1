@@ -11,6 +11,10 @@ extension Application {
     }
 
     func answer(_ line: Data) async -> Data {
+        if let request = (try? JSONSerialization.jsonObject(with:line)) as? [String:Any],
+           let op = request["op"] as? String, ["layout-inspect","layout-apply","layout-next"].contains(op) {
+            return layoutAnswer(op, request:request)
+        }
         var reply: [String:Any]
         do {
             reply = try await perform(try JSONDecoder().decode(Request.self, from:line))
