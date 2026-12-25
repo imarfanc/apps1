@@ -1,0 +1,12 @@
+{
+  "category": "Keyboards",
+  "name": "Mac Compact",
+  "rows": [
+    [{ "key": "esc", "w": 1.25 }, "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", { "key": "delete", "w": 1.25 }],
+    [{ "key": "tab", "w": 1.5 }, "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]", "\\"],
+    [{ "key": "caps", "w": 1.75 }, "a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'", { "key": "return", "w": 1.75 }],
+    [{ "key": "shift", "w": 2.25 }, "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", { "key": "rshift", "w": 2.25 }],
+    ["ctrl", "opt", { "key": "cmd", "w": 1.25 }, { "key": "space", "w": 6 }, { "key": "rcmd", "w": 1.25 }, "`",
+      "left", { "stack": ["up", "down"] }, "right"]
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "category": "Shortcuts",
+  "name": "Mac Shortcuts",
+  "rows": [
+    [
+      { "key": "z", "mods": ["cmd"], "label": "Undo" },
+      { "key": "a", "mods": ["cmd"], "label": "Select All" },
+      { "key": "x", "mods": ["cmd"], "label": "Cut" },
+      { "key": "c", "mods": ["cmd"], "label": "Copy" },
+      { "key": "v", "mods": ["cmd"], "label": "Paste" },
+      { "key": "v", "mods": ["cmd", "shift"], "label": "Paste App" },
+      { "key": "s", "mods": ["cmd"], "label": "Save" },
+      { "key": "r", "mods": ["cmd"], "label": "Reload" },
+      { "key": "h", "mods": ["cmd"], "label": "Hide" },
+      { "key": "q", "mods": ["cmd"], "label": "Quit" },
+      { "open": "Google Chrome" }
+    ],
+    [{ "key": "esc", "w": 1.25 }, "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", { "key": "delete", "w": 1.25 }],
+    [{ "key": "tab", "w": 1.5 }, "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]", "\\"],
+    [{ "key": "caps", "w": 1.75 }, "a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'", { "key": "return", "w": 1.75 }],
+    [{ "key": "shift", "w": 2.25 }, "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", { "key": "rshift", "w": 2.25 }],
+    ["fn", "ctrl", "opt", { "key": "cmd", "w": 1.25 }, { "key": "space", "w": 4 }, { "key": "rcmd", "w": 1.25 }, "ropt", "`",
+      { "stack": [null, "left"] }, { "stack": ["up", "down"] }, { "stack": [null, "right"] }]
+  ]
+}

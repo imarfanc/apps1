@@ -1,0 +1,11 @@
+{
+  "category": "Keyboards",
+  "name": "Number Pad",
+  "rows": [
+    ["kpclear", "kp=", "kp/", "kp*"],
+    ["kp7", "kp8", "kp9", "kp-"],
+    ["kp4", "kp5", "kp6", "kp+"],
+    ["kp1", "kp2", "kp3", { "key": "kpenter", "label": "↩" }],
+    [{ "key": "kp0", "w": 2 }, "kp.", "delete"]
+  ]
+}

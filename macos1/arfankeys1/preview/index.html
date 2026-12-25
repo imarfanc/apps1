@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>ArfanKeys1 preview</title>
+    <link rel="icon" href="./Resources/AppIcon.png">
+    <link rel="stylesheet" href="./launcher.css">
+  </head>
+  <body>
+    <header>
+      <div><img src="./Resources/AppIcon.png" alt=""><div><strong>ArfanKeys1 · look-alike</strong><p>A re-creation of the native keyboard, drawn in HTML from the Swift: not the app's real interface. Real layouts and word lists; it types into a sample box. Typing into other apps, the shortcut, hot corners, volume and API keys need the app.</p></div></div>
+      <nav id="views" aria-label="Preview states"></nav>
+      <button id="reset" type="button" title="Forget the settings, learned words and size saved by the preview">Reset saved state</button>
+    </header>
+    <main><iframe id="frame" name="app" title="ArfanKeys1 keyboard look-alike"></iframe></main>
+    <script type="module">
+      import { launch } from "./launcher.mjs";
+      launch({ storage: "arfankeys1", views: [
+        "Keyboards",
+        ["Mac ANSI", "app.html?layout=mac-ansi"],
+        ["Mac Full", "app.html?layout=mac-full"],
+        ["Mac Compact", "app.html?layout=mac-compact"],
+        ["Number Pad", "app.html?layout=numpad"],
+        "Shortcut sets",
+        ["Mac Shortcuts", "app.html?layout=shortcuts1"],
+        ["shortcuts2", "app.html?layout=shortcuts2&tooltip=Paste"],
+        ["shortcuts3", "app.html?layout=shortcuts3"],
+        ["shortcuts2-full", "app.html?layout=shortcuts2-full"],
+        ["youtube1", "app.html?layout=youtube1"],
+        ["youtube2", "app.html?layout=youtube2"],
+        "Suggestions",
+        ["Words", "app.html?layout=shortcuts2&provider=off&text=i%20want%20to%20do%20a%20major%20"],
+        ["Jev", "app.html?layout=shortcuts2&provider=jev&split=1&text=i%20want%20to%20do%20a%20major%20"],
+        "States",
+        ["Modifiers latched", "app.html?layout=mac-ansi&latch=shift&lock=command&caps=1"],
+        ["••• menu", "app.html?layout=mac-ansi&menu=1"],
+        ["Needs Accessibility", "app.html?layout=mac-ansi&trusted=0"],
+        "Settings",
+        ["General", "app.html?settings=general"],
+        ["Suggestions", "app.html?settings=suggestions&provider=jev"],
+        ["Show & Hide", "app.html?settings=showhide"],
+        ["Advanced", "app.html?settings=advanced&sample=1"],
+      ] });
+    </script>
+  </body>
+</html>

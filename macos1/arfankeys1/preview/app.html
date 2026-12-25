@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>ArfanKeys1 look-alike</title>
+    <link rel="icon" href="./Resources/AppIcon.png">
+    <link rel="stylesheet" href="app.css">
+  </head>
+  <body>
+    <div id="menubar" class="menubar">
+      <span class="menubar-note">Menu bar (acted out)</span>
+      <button id="status-item" class="status-item" type="button" title="ArfanKeys1: click to show or hide the keyboard. Right-click for the menu." aria-label="ArfanKeys1 menu bar icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 9.5h.01M9 9.5h.01M12 9.5h.01M15 9.5h.01M18 9.5h.01M6 12.5h.01M9 12.5h.01M12 12.5h.01M15 12.5h.01M18 12.5h.01M8 15.5h8"/></svg>
+      </button>
+    </div>
+    <main class="desktop">
+      <section class="front-app" aria-labelledby="front-title">
+        <div class="front-titlebar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="front-title">Sample text · stands in for the app in front</span></div>
+        <textarea id="sample" spellcheck="false" aria-label="Sample text box" placeholder="Click keys on the keyboard below, or type here. In the app, keys go to whichever app is in front."></textarea>
+      </section>
+      <p id="quit-note" class="quit-note" hidden>ArfanKeys1 has quit. Reload the page to start it again.</p>
+    </main>
+    <div id="panel"><p class="loading">Loading the keyboard…</p></div>
+    <div id="settings" class="settings-layer" hidden></div>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

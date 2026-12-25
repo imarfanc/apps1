@@ -1,0 +1,284 @@
+{
+  "category": "YouTube",
+  "name": "youtube1",
+  "suggestions": false,
+  "rows": [
+    {
+      "h": 1.25,
+      "keys": [
+        {
+          "key": "p",
+          "mods": [
+            "shift"
+          ],
+          "label": "Previous",
+          "symbol": "backward.end.fill",
+          "w": 1.75,
+          "tooltip": "Previous video in playlist\n⇧P"
+        },
+        {
+          "key": "j",
+          "label": "Back 10s",
+          "symbol": "gobackward.10",
+          "w": 1.75,
+          "tooltip": "Back 10 seconds\nJ\nMiddle-click: back 5 seconds",
+          "middleClick": {
+            "key": "left",
+            "label": "Back 5s"
+          }
+        },
+        {
+          "key": "k",
+          "label": "Play / Pause",
+          "symbol": "playpause.fill",
+          "w": 3,
+          "tooltip": "Play or pause\nK"
+        },
+        {
+          "key": "l",
+          "label": "Forward 10s",
+          "symbol": "goforward.10",
+          "w": 1.75,
+          "tooltip": "Forward 10 seconds\nL\nMiddle-click: forward 5 seconds",
+          "middleClick": {
+            "key": "right",
+            "label": "Forward 5s"
+          }
+        },
+        {
+          "key": "n",
+          "mods": [
+            "shift"
+          ],
+          "label": "Next",
+          "symbol": "forward.end.fill",
+          "w": 1.75,
+          "tooltip": "Next video\n⇧N"
+        }
+      ]
+    },
+    [
+      {
+        "key": "left",
+        "label": "Back 5s",
+        "symbol": "gobackward.5",
+        "w": 1.6667,
+        "tooltip": "Back 5 seconds\n←"
+      },
+      {
+        "key": ",",
+        "label": "Previous Frame",
+        "symbol": "backward.frame.fill",
+        "w": 1.6667,
+        "tooltip": "Previous frame, while paused\n,"
+      },
+      {
+        "key": ",",
+        "mods": [
+          "shift"
+        ],
+        "label": "Slower",
+        "symbol": "tortoise.fill",
+        "w": 1.6667,
+        "tooltip": "Slower playback\n⇧,  (<)"
+      },
+      {
+        "key": ".",
+        "mods": [
+          "shift"
+        ],
+        "label": "Faster",
+        "symbol": "hare.fill",
+        "w": 1.6667,
+        "tooltip": "Faster playback\n⇧.  (>)"
+      },
+      {
+        "key": ".",
+        "label": "Next Frame",
+        "symbol": "forward.frame.fill",
+        "w": 1.6667,
+        "tooltip": "Next frame, while paused\n."
+      },
+      {
+        "key": "right",
+        "label": "Forward 5s",
+        "symbol": "goforward.5",
+        "w": 1.6667,
+        "tooltip": "Forward 5 seconds\n→"
+      }
+    ],
+    [
+      {
+        "key": "down",
+        "label": "Volume Down",
+        "symbol": "speaker.wave.1.fill",
+        "w": 1.25,
+        "tooltip": "Volume down\n↓"
+      },
+      {
+        "key": "m",
+        "label": "Mute",
+        "symbol": "speaker.slash.fill",
+        "w": 1.25,
+        "tooltip": "Mute or unmute\nM"
+      },
+      {
+        "key": "up",
+        "label": "Volume Up",
+        "symbol": "speaker.wave.3.fill",
+        "w": 1.25,
+        "tooltip": "Volume up\n↑"
+      },
+      {
+        "gap": 0.25
+      },
+      {
+        "key": "c",
+        "label": "Captions",
+        "symbol": "captions.bubble",
+        "w": 1.5,
+        "tooltip": "Captions on or off\nC"
+      },
+      {
+        "key": "t",
+        "label": "Theater",
+        "symbol": "rectangle.ratio.16.to.9",
+        "w": 1.5,
+        "tooltip": "Theater mode\nT"
+      },
+      {
+        "key": "i",
+        "label": "Miniplayer",
+        "symbol": "pip",
+        "w": 1.5,
+        "tooltip": "Miniplayer\nI"
+      },
+      {
+        "key": "f",
+        "label": "Full Screen",
+        "symbol": "arrow.up.left.and.arrow.down.right",
+        "w": 1.5,
+        "tooltip": "Full screen\nF"
+      }
+    ],
+    [
+      {
+        "key": "0",
+        "label": "0%",
+        "tooltip": "Jump to the start\n0"
+      },
+      {
+        "key": "1",
+        "label": "10%",
+        "tooltip": "Jump to 10%\n1"
+      },
+      {
+        "key": "2",
+        "label": "20%",
+        "tooltip": "Jump to 20%\n2"
+      },
+      {
+        "key": "3",
+        "label": "30%",
+        "tooltip": "Jump to 30%\n3"
+      },
+      {
+        "key": "4",
+        "label": "40%",
+        "tooltip": "Jump to 40%\n4"
+      },
+      {
+        "key": "5",
+        "label": "50%",
+        "tooltip": "Jump to 50%\n5"
+      },
+      {
+        "key": "6",
+        "label": "60%",
+        "tooltip": "Jump to 60%\n6"
+      },
+      {
+        "key": "7",
+        "label": "70%",
+        "tooltip": "Jump to 70%\n7"
+      },
+      {
+        "key": "8",
+        "label": "80%",
+        "tooltip": "Jump to 80%\n8"
+      },
+      {
+        "key": "9",
+        "label": "90%",
+        "tooltip": "Jump to 90%\n9"
+      }
+    ],
+    [
+      {
+        "key": "[",
+        "mods": [
+          "cmd"
+        ],
+        "label": "Back",
+        "symbol": "chevron.backward",
+        "tooltip": "Back to the previous page\n⌘["
+      },
+      {
+        "key": "]",
+        "mods": [
+          "cmd"
+        ],
+        "label": "Forward",
+        "symbol": "chevron.forward",
+        "tooltip": "Forward\n⌘]"
+      },
+      {
+        "key": "/",
+        "label": "Search",
+        "symbol": "magnifyingglass",
+        "w": 2,
+        "tooltip": "Search YouTube\n/"
+      },
+      {
+        "key": "esc",
+        "w": 1
+      },
+      {
+        "key": "-",
+        "label": "CC −",
+        "tooltip": "Smaller captions\n-"
+      },
+      {
+        "key": "=",
+        "mods": [
+          "shift"
+        ],
+        "label": "CC +",
+        "tooltip": "Larger captions\n⇧=  (+)"
+      },
+      {
+        "key": "/",
+        "mods": [
+          "shift"
+        ],
+        "label": "Shortcuts",
+        "symbol": "questionmark.circle",
+        "tooltip": "YouTube keyboard shortcuts\n⇧/  (?)"
+      },
+      {
+        "open": "Google Chrome",
+        "tooltip": "Open Google Chrome"
+      },
+      {
+        "layout": "shortcuts2-full",
+        "label": "Keyboard",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M4 19q-.825 0-1.412-.587T2 17V7q0-.825.588-1.412T4 5h16q.825 0 1.413.588T22 7v10q0 .825-.587 1.413T20 19zm5-3h6q.425 0 .713-.288T16 15t-.288-.712T15 14H9q-.425 0-.712.288T8 15t.288.713T9 16M6.713 9.712Q7 9.425 7 9t-.288-.712T6 8t-.712.288T5 9t.288.713T6 10t.713-.288m3 0Q10 9.426 10 9t-.288-.712T9 8t-.712.288T8 9t.288.713T9 10t.713-.288m3 0Q13 9.426 13 9t-.288-.712T12 8t-.712.288T11 9t.288.713T12 10t.713-.288m3 0Q16 9.426 16 9t-.288-.712T15 8t-.712.288T14 9t.288.713T15 10t.713-.288m3 0Q19 9.426 19 9t-.288-.712T18 8t-.712.288T17 9t.288.713T18 10t.713-.288m-12 3Q7 12.426 7 12t-.288-.712T6 11t-.712.288T5 12t.288.713T6 13t.713-.288m3 0Q10 12.426 10 12t-.288-.712T9 11t-.712.288T8 12t.288.713T9 13t.713-.288m3 0Q13 12.426 13 12t-.288-.712T12 11t-.712.288T11 12t.288.713T12 13t.713-.288m3 0Q16 12.426 16 12t-.288-.712T15 11t-.712.288T14 12t.288.713T15 13t.713-.288m3 0Q19 12.426 19 12t-.288-.712T18 11t-.712.288T17 12t.288.713T18 13t.713-.288\"/></svg>",
+        "tooltip": "Back to shortcuts2-full\nRight-click: switch to youtube2",
+        "rightClick": {
+          "layout": "youtube2",
+          "label": "youtube2"
+        }
+      }
+    ]
+  ]
+}
