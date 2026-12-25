@@ -1,8 +1,8 @@
 {
   "name": "icons2",
-  "displayName": "icons 2",
+  "displayName": "icons2",
   "description": "Personal file and folder icons based on Material Icon Theme.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,

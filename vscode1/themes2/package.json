@@ -1,0 +1,22 @@
+{
+  "name": "red-dusk",
+  "displayName": "themes2",
+  "description": "Six readable color themes: four dark and two light, including Red Dusk.",
+  "version": "0.2.2",
+  "icon": "icon.png",
+  "publisher": "local",
+  "private": true,
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Themes"],
+  "contributes": {
+    "themes": [
+      { "id": "Red Dusk", "label": "themes2 - Red Dusk", "uiTheme": "vs-dark", "path": "./theme.json" },
+      { "label": "themes2 - Harbor Night", "uiTheme": "vs-dark", "path": "./themes/harbor-night.json" },
+      { "label": "themes2 - Moss Grove", "uiTheme": "vs-dark", "path": "./themes/moss-grove.json" },
+      { "label": "themes2 - Violet Hour", "uiTheme": "vs-dark", "path": "./themes/violet-hour.json" },
+      { "label": "themes2 - Paper Lantern", "uiTheme": "vs", "path": "./themes/paper-lantern.json" },
+      { "label": "themes2 - Glacier Day", "uiTheme": "vs", "path": "./themes/glacier-day.json" }
+    ]
+  }
+}

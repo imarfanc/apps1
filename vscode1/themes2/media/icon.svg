@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f9a8d4"/><stop offset="1" stop-color="#be185d"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ec4899"/><stop offset="1" stop-color="#86198f"/></linearGradient>
+  </defs>
+  <!-- Fanned swatch cards behind the front card -->
+  <rect x="62" y="22" width="150" height="180" rx="22" fill="url(#back)" transform="rotate(14 137 200)"/>
+  <rect x="50" y="24" width="150" height="180" rx="20" fill="#fcd34d" transform="rotate(5 125 200)"/>
+  <rect x="38" y="30" width="154" height="180" rx="20" fill="#fdf2f8" transform="rotate(-4 115 200)"/>
+  <path fill="url(#front)" d="M34 76h182a22 22 0 0 1 22 22v114a24 24 0 0 1-24 24H36a24 24 0 0 1-24-24V98a22 22 0 0 1 22-22z"/>
+  <g stroke="#fff" stroke-width="5"><circle cx="62" cy="116" r="17" fill="#fb7185"/><circle cx="62" cy="157" r="17" fill="#fcd34d"/><circle cx="62" cy="198" r="17" fill="#2dd4bf"/></g>
+  <path fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" d="M122 138c2-18 17-28 35-28 20 0 34 11 34 29 0 14-8 23-20 33l-47 33h70"/>
+</svg>

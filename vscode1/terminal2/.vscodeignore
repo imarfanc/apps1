@@ -1,0 +1,7 @@
+node_modules/**
+release/**
+.gitignore
+.vscodeignore
+package-lock.json
+test/**
+media/icon.svg

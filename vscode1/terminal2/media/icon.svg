@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94a3b8"/><stop offset="1" stop-color="#334155"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b4a63"/><stop offset="1" stop-color="#0f172a"/></linearGradient>
+  </defs>
+  <!-- A window whose title bar sits behind the sheets, like the folder tabs -->
+  <path fill="url(#back)" d="M36 26h184a24 24 0 0 1 24 24v90H12V50a24 24 0 0 1 24-24z"/>
+  <g><circle cx="40" cy="48" r="8" fill="#fb7185"/><circle cx="64" cy="48" r="8" fill="#fcd34d"/><circle cx="88" cy="48" r="8" fill="#4ade80"/></g>
+  <path fill="#4ade80" d="M40 80l158-13a14 14 0 0 1 15 12l3 33H28V94a14 14 0 0 1 12-14z"/>
+  <path fill="#f0fdf4" d="M48 84h162a13 13 0 0 1 13 13v20H35V97a13 13 0 0 1 13-13z"/>
+  <path fill="url(#front)" d="M28 97h200a16 16 0 0 1 16 16v93a24 24 0 0 1-24 24H36a24 24 0 0 1-24-24v-93a16 16 0 0 1 16-16z"/>
+  <path fill="none" stroke="#4ade80" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M46 134l34 29-34 29"/>
+  <path fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M138 147c2-14 13-22 27-22 16 0 27 9 27 23 0 11-6 18-16 26l-37 27h55"/>
+</svg>
