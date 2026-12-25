@@ -2,6 +2,7 @@
 
 ## apps1 port — 2026-12-24
 
+- App Switcher now has separate distances from the placement and alignment edges. Both start at your previous screen-edge distance.
 - Removed automatic crash reporting and usage analytics. Local statistics and user-submitted feedback remain available.
 
 ## 1.20.10 Beta — 2026-12-17

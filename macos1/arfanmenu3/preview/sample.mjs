@@ -142,7 +142,7 @@ export function snapshot() {
     // AppSwitcherConfiguration defaults
     appSwitcher: {
       configuration: { singleClickAction: "activateOrCycle", doubleClickAction: "none", middleClickAction: "quit", rightClickAction: "menu", mode: "persistent", displayID: "main",
-        edge: "right", alignment: "start", iconSize: 40, spacing: 8, padding: 8, margin: 8, autoShowDelay: 0, autoHideDelay: 0, windowSort: "layout", cycleFullScreen: true, windowNames: "full", appearance: "system",
+        edge: "right", alignment: "start", iconSize: 40, spacing: 8, padding: 8, margin: 8, alignmentMargin: 8, autoShowDelay: 0, autoHideDelay: 0, windowSort: "layout", cycleFullScreen: true, windowNames: "full", appearance: "system",
         material: "hud", backgroundMode: "material", sort: "name", reverseSort: false, showRunningIndicator: true, showActiveIndicator: true, showPinnedSeparator: true,
         showAppCount: false, hoverRAM: false, hoverCPU: false, hoverDisk: false, hoverNetwork: false,
         centerEnabled: true, centerModifier: "option", centerIconSize: 96, centerShowWindows: true, centerWindowStyle: "previews", centerWindowScope: "selected", centerWindowSize: 176, centerCycleAllWindows: true, centerStopAtEnd: true,

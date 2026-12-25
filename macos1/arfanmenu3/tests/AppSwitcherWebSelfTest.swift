@@ -264,7 +264,15 @@ enum AppSwitcherWebSelfTest {
         _ = evaluate("window.menu3.activate('shortcuts'); window.menu3.dispatch({event:'navigate',payload:{route:'settings'}}); true")
         expect(evaluate("window.menu3.section === 'settings' && !document.getElementById('page-appSwitcher').hidden && document.getElementById('page-home').hidden") as? Bool == true,
                "reopening Settings returns to the Page it was left on, not Home")
-        expect(evaluate("document.querySelectorAll('#page-appSwitcher .number-stepper').length") as? Int == 8, "Settings renders eight consistent numeric steppers")
+        expect(evaluate("document.querySelectorAll('#page-appSwitcher .number-stepper').length") as? Int == 9, "Settings renders nine consistent numeric steppers")
+        for (edge, alignment, other) in [("top", "start", "left"), ("right", "end", "bottom")] {
+            _ = evaluate("window.menu3.request('state.get').then(s => { Object.assign(s.appSwitcher.configuration, {edge:'\(edge)', alignment:'\(alignment)', margin:13, alignmentMargin:27}); window.menu3.dispatch({event:'state',payload:s}); }); true")
+            let check = "document.querySelector('input[aria-label=\"Distance from \(edge) edge\"]')?.value === '13' && document.querySelector('input[aria-label=\"Distance from \(other) edge\"]')?.value === '27'"
+            wait { evaluate(check) as? Bool == true }
+            expect(evaluate(check) as? Bool == true, "distance controls follow \(edge) and \(alignment)")
+        }
+        _ = evaluate("window.menu3.request('state.get').then(s => window.menu3.dispatch({event:'state',payload:s})); true")
+        wait { evaluate("document.querySelector('input[aria-label=\"Distance from right edge\"]')?.value") as? String == "8" }
         expect(evaluate("getComputedStyle(document.querySelector('.number-stepper')).height") as? String == "30px", "stepper height is fixed")
         expect(evaluate("getComputedStyle(document.querySelector('#page-appSwitcher .switch'),'::after').width") as? String == "22px", "switch thumb includes its border in its 22-point width")
         expect(evaluate("document.querySelectorAll('#page-appSwitcher [role=tab]').length") as? Int == 5, "App Switcher settings has five tabs")

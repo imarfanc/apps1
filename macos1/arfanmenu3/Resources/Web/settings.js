@@ -792,6 +792,12 @@
 
     appSwitcher(page) {
       const switcher = state.appSwitcher;
+      const { edge, alignment } = switcher.configuration;
+      const [startEdge, endEdge] = edge === "left" || edge === "right" ? ["top", "bottom"] : ["left", "right"];
+      const distanceRow = (side, key) => {
+        const label = `Distance from ${side} edge`;
+        return row(label, `Space between the switcher and the ${side} edge (0–64 points).`, [switcherNumber(label, key, 0, 64)]);
+      };
       const displays = [["main", "Main display"], ...switcher.displays.map((d) => [d.id, d.name])];
       if (!displays.some(([id]) => id === switcher.configuration.displayID)) displays.push([switcher.configuration.displayID, "Disconnected display (using main)"]);
       const clickActions = [["menu", "Open menu"], ["newWindow", "New window"], ["hide", "Hide app"], ["quit", "Quit app"], ["activate", "Activate one window"], ["activateOrCycle", "Activate one window, then cycle"], ["showAllOrCycle", "Show all windows, then cycle"], ["showAll", "Show all windows"], ["reveal", "Reveal in Finder"], ["none", "Do nothing"]];
@@ -898,7 +904,11 @@
           row("Display", "One switcher on the selected display.", [switcherChoice("Display", "displayID", displays)]),
           row("Edge", "Left and right are vertical; top and bottom are horizontal.", [switcherChoice("Edge", "edge", [["left", "Left"], ["right", "Right"], ["top", "Top"], ["bottom", "Bottom"]])]),
           row("Alignment", "Start means top on the left and right edges, and left on the top and bottom.", [switcherChoice("Alignment", "alignment", [["start", "Start"], ["center", "Center"], ["end", "End"]])]),
-          row("Screen-edge distance", "Space between the switcher and the screen edge.", [switcherNumber("Screen-edge distance", "margin", 0, 64)]),
+          distanceRow(edge, "margin"),
+          alignment === "center"
+            ? row(`Minimum ${startEdge} and ${endEdge} gaps`, "Keep this much space at both ends when the centered switcher fills up (0–64 points).",
+                [switcherNumber(`Minimum ${startEdge} and ${endEdge} gaps`, "alignmentMargin", 0, 64)])
+            : distanceRow(alignment === "end" ? endEdge : startEdge, "alignmentMargin"),
         ]),
         card("Appearance", [
           row("Appearance", "Independent of the Window’s theme. System follows macOS.", [switcherChoice("Switcher appearance", "appearance", [["system", "System"], ["light", "Light"], ["dark", "Dark"]])]),

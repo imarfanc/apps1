@@ -140,11 +140,25 @@ enum AppSwitcherSelfTest {
         let normal = AppSwitcherLayout.frame(configuration: config, available: screen, count: 4)
         expect(normal.maxX == screen.maxX - 8 && normal.maxY == screen.maxY - 8, "right start-aligned geometry on a negative-origin display")
         expect(normal.width == 56 && normal.height == 200, "native geometry matches tile and padding dimensions")
+        config.margin = 13
+        config.alignmentMargin = 27
         for edge in [AppSwitcherConfiguration.Edge.left, .right, .top, .bottom] {
             config.edge = edge
             for alignment in [AppSwitcherConfiguration.Alignment.start, .center, .end] {
                 config.alignment = alignment
+                let placed = AppSwitcherLayout.frame(configuration: config, available: screen, count: 4)
+                let left = placed.minX - screen.minX, right = screen.maxX - placed.maxX
+                let top = screen.maxY - placed.maxY, bottom = placed.minY - screen.minY
+                let gap = config.vertical ? (edge == .left ? left : right) : (edge == .top ? top : bottom)
+                let (start, end) = config.vertical ? (top, bottom) : (left, right)
+                expect(gap == 13, "placement distance for \(edge) \(alignment)")
+                switch alignment {
+                case .start: expect(start == 27, "start distance for \(edge)")
+                case .end: expect(end == 27, "end distance for \(edge)")
+                case .center: expect(start == end, "centered on \(edge)")
+                }
                 let frame = AppSwitcherLayout.frame(configuration: config, available: screen, count: 100)
+                expect((config.vertical ? frame.height : frame.width) == (config.vertical ? screen.height : screen.width) - 54, "overflow respects both end gaps")
                 expect(screen.contains(frame), "overflow is constrained for \(edge) \(alignment)")
                 let trigger = AppSwitcherLayout.trigger(frame: frame, screen: screen, edge: edge)
                 expect(screen.intersects(trigger), "edge trigger lies on its display")
@@ -208,6 +222,7 @@ enum AppSwitcherSelfTest {
             let cleared = AppSettings(defaults: defaults)
             expect(!cleared.windowCycleEnabled && !cleared.dockMiddleClickNewWindowEnabled && cleared.appSwitcherPins.isEmpty, "saved off switches and unpinned Finder remain unchanged")
             settings.appSwitcher.mode = .autoHide
+            settings.appSwitcher.alignmentMargin = 35
             settings.appSwitcher.autoHideDelay = 750
             settings.appSwitcher.autoShowDelay = 250
             settings.appSwitcher.displayID = UUID().uuidString
@@ -245,10 +260,11 @@ enum AppSwitcherSelfTest {
                    && settings.appSwitcher.isValid, "an identifier too long to save is refused")
         }
 
-        let configuration: [String: Any] = ["mode": "autoHide", "edge": "right", "alignment": "center", "displayID": "main", "iconSize": 40, "spacing": 8, "margin": 8]
+        let configuration: [String: Any] = ["mode": "autoHide", "edge": "right", "alignment": "center", "displayID": "main", "iconSize": 40, "spacing": 8, "margin": 19]
         expect((try? BridgeRequest.decode(type: "settings.set", payload: ["key": "appSwitcher", "value": configuration])) != nil, "valid configuration decodes")
         let legacyData = try! JSONSerialization.data(withJSONObject: configuration)
         let migrated = try! JSONDecoder().decode(AppSwitcherConfiguration.self, from: legacyData)
+        expect(migrated.margin == 19 && migrated.alignmentMargin == 19, "legacy distance applies to both axes")
         expect(!migrated.hasHoverUsage && !AppSwitcherConfiguration().hasHoverUsage, "hover usage defaults off for new and existing configurations")
         expect(migrated.backgroundMode == .material, "old switchers keep their translucent background")
         expect(migrated.middleClickAction == .quit && migrated.rightClickAction == .menu, "legacy configurations receive click defaults")
@@ -290,7 +306,7 @@ enum AppSwitcherSelfTest {
         customized.backgroundMode = .image
         customized.hoverRAM = true; customized.hoverCPU = true; customized.hoverDisk = true; customized.hoverNetwork = true
         expect((try? JSONDecoder().decode(AppSwitcherConfiguration.self, from: JSONEncoder().encode(customized))) == customized, "new options round-trip")
-        for (key, value) in [("windowSort", "bad" as Any), ("singleClickAction", "bad" as Any), ("doubleClickAction", true), ("middleClickAction", "bad" as Any), ("rightClickAction", true), ("autoShowDelay", -1 as Any), ("autoShowDelay", 5001), ("autoShowDelay", true), ("autoShowDelay", 0.5), ("autoHideDelay", -1 as Any), ("autoHideDelay", 5001), ("autoHideDelay", true), ("autoHideDelay", 0.5), ("mode", "bad" as Any), ("iconSize", 500), ("iconSize", true), ("iconSize", 40.5), ("spacing", -1), ("padding", -1), ("padding", 65), ("padding", true), ("displayID", "bad"), ("appearance", "bad"), ("material", "bad"), ("sort", "bad"), ("showRunningIndicator", 1), ("cycleFullScreen", 1), ("windowNames", "bad")] {
+        for (key, value) in [("windowSort", "bad" as Any), ("singleClickAction", "bad" as Any), ("doubleClickAction", true), ("middleClickAction", "bad" as Any), ("rightClickAction", true), ("autoShowDelay", -1 as Any), ("autoShowDelay", 5001), ("autoShowDelay", true), ("autoShowDelay", 0.5), ("autoHideDelay", -1 as Any), ("autoHideDelay", 5001), ("autoHideDelay", true), ("autoHideDelay", 0.5), ("mode", "bad" as Any), ("iconSize", 500), ("iconSize", true), ("iconSize", 40.5), ("spacing", -1), ("alignmentMargin", -1), ("alignmentMargin", 65), ("padding", -1), ("padding", 65), ("padding", true), ("displayID", "bad"), ("appearance", "bad"), ("material", "bad"), ("sort", "bad"), ("showRunningIndicator", 1), ("cycleFullScreen", 1), ("windowNames", "bad")] {
             var invalid = configuration; invalid[key] = value
             expect((try? BridgeRequest.decode(type: "settings.set", payload: ["key": "appSwitcher", "value": invalid])) == nil, "rejects invalid \(key)")
         }

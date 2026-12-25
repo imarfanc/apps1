@@ -68,7 +68,7 @@ struct AppSwitcherConfiguration: Codable, Equatable {
     // Explicit migration: configurations saved before these options keep their
     // placement and mode; only missing new fields receive defaults.
     enum CodingKeys: String, CodingKey {
-        case singleClickAction, doubleClickAction, middleClickAction, rightClickAction, mode, displayID, edge, alignment, iconSize, spacing, margin, padding, autoHideDelay, autoShowDelay
+        case singleClickAction, doubleClickAction, middleClickAction, rightClickAction, mode, displayID, edge, alignment, iconSize, spacing, margin, alignmentMargin, padding, autoHideDelay, autoShowDelay
         case windowSort, cycleFullScreen, windowNames, appearance, material, backgroundMode, sort, reverseSort, showRunningIndicator, showActiveIndicator, showPinnedSeparator, showAppCount
         case hoverRAM, hoverCPU, hoverDisk, hoverNetwork
         case centerEnabled, centerModifier, centerIconSize, centerShowWindows, centerWindowStyle, centerWindowScope, centerWindowSize, centerCycleAllWindows, centerStopAtEnd, centerKeyActions
@@ -90,6 +90,8 @@ struct AppSwitcherConfiguration: Codable, Equatable {
         spacing = try c.decode(Int.self, forKey: .spacing)
         padding = try c.decodeIfPresent(Int.self, forKey: .padding) ?? 8
         margin = try c.decode(Int.self, forKey: .margin)
+        // Older configurations used the same distance on both axes.
+        alignmentMargin = try c.decodeIfPresent(Int.self, forKey: .alignmentMargin) ?? margin
         autoShowDelay = try c.decodeIfPresent(Int.self, forKey: .autoShowDelay) ?? 0
         autoHideDelay = try c.decodeIfPresent(Int.self, forKey: .autoHideDelay) ?? 0
         appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? .system
@@ -127,12 +129,14 @@ struct AppSwitcherConfiguration: Codable, Equatable {
     var spacing = 8
     var padding = 8
     var margin = 8
+    var alignmentMargin = 8
     var autoShowDelay = 0 // milliseconds
     var autoHideDelay = 0 // milliseconds
     var vertical: Bool { edge == .left || edge == .right }
     var isValid: Bool {
         (displayID == "main" || UUID(uuidString: displayID) != nil)
-            && (0...5000).contains(autoShowDelay) && (0...5000).contains(autoHideDelay) && (24...96).contains(iconSize) && (0...24).contains(spacing) && (0...64).contains(margin) && (0...64).contains(padding)
+            && (0...5000).contains(autoShowDelay) && (0...5000).contains(autoHideDelay) && (24...96).contains(iconSize) && (0...24).contains(spacing)
+            && (0...64).contains(margin) && (0...64).contains(alignmentMargin) && (0...64).contains(padding)
             && (48...160).contains(centerIconSize) && (120...320).contains(centerWindowSize)
             && clickExceptions.count <= Self.maximumClickExceptions && clickExceptions.allSatisfy(\.isValid)
             && Set(clickExceptions.map { $0.bundleID.lowercased() }).count == clickExceptions.count
@@ -247,8 +251,9 @@ enum AppSwitcherLayout {
     }
 
     static func frame(configuration c: AppSwitcherConfiguration, available: CGRect, count: Int, hasPinnedBoundary: Bool = false) -> CGRect {
-        let margin = CGFloat(c.margin)
-        let bounds = available.insetBy(dx: min(margin, available.width / 4), dy: min(margin, available.height / 4))
+        let horizontal = CGFloat(c.vertical ? c.margin : c.alignmentMargin)
+        let vertical = CGFloat(c.vertical ? c.alignmentMargin : c.margin)
+        let bounds = available.insetBy(dx: min(horizontal, available.width / 4), dy: min(vertical, available.height / 4))
         let cell = CGFloat(c.iconSize)
         let accessories = (c.showPinnedSeparator && hasPinnedBoundary ? 1 + c.spacing : 0) + (c.showAppCount ? 28 + c.spacing : 0)
         let length = CGFloat(accessories) + CGFloat(max(1, count)) * cell + CGFloat(max(0, count - 1) * c.spacing) + CGFloat(c.padding * 2)

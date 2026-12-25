@@ -229,6 +229,11 @@ other apps' windows and to send them keys.
 App Switcher was called App Palette up to 1.6.0. Its settings, pins, statistics, background image and
 any gesture, corner or menu that opened it carry over under the new name.
 
+In **Settings › App Switcher › Appearance › Placement**, set the distance from the chosen edge
+and the distance from the Start or End edge independently (0–64 points). For example, Top + Start
+uses top and left; Right + End uses right and bottom. Center keeps the switcher centered and uses
+the second distance as a minimum gap at both ends. Both distances inherit your previous setting.
+
 Drag a pinned app onto another pinned app to move it there, on the switcher or in
 **Settings › App Switcher › Apps**. Drag files or folders onto an app icon to open them with that app, like the Dock.
 The icon highlights as a drop target; missing apps and empty space do not accept
@@ -477,7 +482,12 @@ From `macos1/arfanmenu3` on macOS 14 or newer with Apple Command Line Tools:
 ./build.sh --run           # build and open
 ./build.sh --selftest      # separate test app under build/tests/
 ./build.sh --release       # optimized build
-./build.sh --install       # optimized build and install, without launching
+./build.sh --release --run # optimized build and open
+./build.sh --install       # install or update, then open the installed app
+./build.sh --install-only  # install or update without opening
+./build.sh --zip           # build both optimized ZIPs in build/release/
+./build.sh --zip-arm       # only ArfanMenu3-<version>-arm64.zip (Apple silicon)
+./build.sh --zip-x86       # only ArfanMenu3-<version>-x86_64.zip (Intel)
 ./preview/preview.sh       # optional local browser preview with sample data
 ```
 
@@ -485,7 +495,15 @@ The app uses Apple frameworks and local web resources. It builds without downloa
 The Swift compiler runs in Swift 5 language mode for the existing callback-based engines.
 Run tests in a graphical login session with `uv` available for the Python shortcut test.
 When Node is on PATH the build also runs all `tests/*.test.cjs` checks.
-Set `APPLICATIONS_DIR` to install somewhere other than `/Applications`.
+
+Both install commands build an optimized app only when the installed copy is missing or older.
+An equal or newer version stays in place; `--install` opens it without rebuilding. To try local
+changes at the same version, use `--release --run`. Set `APPLICATIONS_DIR` to target an existing
+folder instead of `/Applications`.
+
+Each ZIP is unpacked to verify the signature and executable architecture before publication.
+To install manually, unzip the archive for your Mac and drag `ArfanMenu3.app` into Applications.
+The default build is ad hoc signed and not notarized, so macOS may block it on another Mac.
 
 ## Debug Page
 

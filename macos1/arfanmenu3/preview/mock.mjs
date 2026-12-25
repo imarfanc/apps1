@@ -208,7 +208,7 @@ export async function install({ notify, surface, theme, layout, access, macos })
       case "settings.set": {
         const { key, value } = payload;
         if (key === "menuBarItems") state.menuBarItems = value;
-        else if (key === "appSwitcher") state.appSwitcher.configuration = value;
+        else if (key === "appSwitcher") state.appSwitcher.configuration = { alignmentMargin: value.margin, ...value };
         else if (key === "appSwitcherHotkey") { state.appSwitcher.hotkey = value; state.appSwitcher.hotkeyDisplayName = value ? "⌥⌘P" : null; }
         else if (key === "launcher") state.launcher.configuration = value;
         else if (key === "appPalette") {
