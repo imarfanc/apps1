@@ -1,7 +1,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { Folds, Redraw } = require('./folds');
-const { folderIcon } = require('./icons');
+const { fileIcon, folderIcon } = require('./icons');
 const { Notice } = require('./notice');
 const { changeTree, diffSides, isUntracked, statusInfo } = require('./model');
 
@@ -261,6 +261,7 @@ class ChangesTree {
       const { status, originalUri, uri } = node.change;
       const renamed = originalUri && originalUri.fsPath !== uri.fsPath;
       item.resourceUri = uri.with({ scheme: SCHEME, query: String(status) });
+      item.iconPath = fileIcon(path.basename(uri.fsPath));
       item.tooltip = `${renamed ? `${originalUri.fsPath} → ` : ''}${uri.fsPath} • ${statusInfo(status).text}`;
       // The letter is text because VSRustium does not draw decoration badges in extension views.
       item.description = statusInfo(status).letter + (renamed ? ` ← ${path.basename(originalUri.fsPath)}` : '');

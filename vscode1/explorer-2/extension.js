@@ -64,9 +64,15 @@ function activate(context) {
     vscode.window.registerFileDecorationProvider(changeColors),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('explorer2')) updateActivityBar();
+      if (e.affectsConfiguration('workbench.iconTheme')) {
+        changes.refresh();
+        changesBar.refresh();
+      }
     }),
     vscode.extensions.onDidChange(() => {
       resetIcons();
+      changes.refresh();
+      changesBar.refresh();
       files.refresh();
       filesBar.refresh();
     }),

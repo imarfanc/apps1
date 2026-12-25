@@ -245,3 +245,21 @@ test('Changes 2 expands a group without replacing rows or redrawing the tree', a
   assert.equal(tree.getTreeItem(folder).id, id);
   assert.deepEqual(redraws, []);
 });
+
+test('Changes resolves Icons 2 by current filename and longest suffix without losing Git colors', async (t) => {
+  const { resetIcons } = require('../lib/icons');
+  const { tree, at } = await setup([fakeRepo('/r', {
+    staged: [['package.json', 3, 'old.js']], working: [['types.d.ts', 5], ['app.JS', 5]],
+  })]);
+  state.settings['workbench.iconTheme'] = 'icons2';
+  state.extensions['local.icons2'] = { extensionPath: require('path').resolve(__dirname, '../../icons2') };
+  resetIcons();
+  t.after(resetIcons);
+  const row = tree.getTreeItem(at('staged', 'package.json'));
+  assert.match(row.iconPath.fsPath, /nodejs\.svg$/);
+  assert.ok(changeColors.provideFileDecoration(row.resourceUri));
+  assert.match(tree.getTreeItem(at('working', 'types.d.ts')).iconPath.fsPath, /typescript-def\.svg$/);
+  assert.match(tree.getTreeItem(at('working', 'app.JS')).iconPath.fsPath, /javascript\.svg$/);
+  state.settings['workbench.iconTheme'] = 'other';
+  assert.equal(tree.getTreeItem(at('working', 'app.JS')).iconPath, undefined);
+});

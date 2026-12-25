@@ -2,7 +2,7 @@ const vscode = require('vscode');
 const path = require('path');
 const fs = require('fs');
 
-// Folder pictures from the "icons 2" theme (apps1/vscode1/icons2). VS Code does
+// Tree icons from the "icons 2" theme (apps1/vscode1/icons2). VS Code does
 // not use a theme's named folder icons in extension views, so they are set here.
 let theme;
 
@@ -21,18 +21,41 @@ function resetIcons() {
   theme = undefined;
 }
 
+function iconUri(id) {
+  const icon = theme.iconDefinitions?.[id];
+  return icon?.iconPath && vscode.Uri.file(path.join(theme.dir, icon.iconPath));
+}
+
+// Changes uses a status URI, which RSCode does not recognize as a local file.
+function fileIcon(name) {
+  if (vscode.workspace.getConfiguration('workbench').get('iconTheme') !== 'icons2') return;
+  if (theme === undefined) theme = load();
+  if (!theme) return;
+  const lower = name.toLowerCase();
+  const lookup = (kind, key) => {
+    const id = theme[kind]?.[key];
+    const dark = id && iconUri(id);
+    if (!dark) return;
+    const light = iconUri(theme.light?.[kind]?.[key]);
+    return light ? { light, dark } : dark;
+  };
+  const named = lookup('fileNames', name) || lookup('fileNames', lower);
+  if (named) return named;
+  // Prefer compound extensions such as d.ts over ts.
+  for (let dot = lower.indexOf('.'); dot !== -1; dot = lower.indexOf('.', dot + 1)) {
+    const icon = lookup('fileExtensions', lower.slice(dot + 1));
+    if (icon) return icon;
+  }
+}
+
 function folderIcon(name, isRoot = false) {
   if (theme === undefined) theme = load();
   if (!theme) return vscode.ThemeIcon.Folder;
   const lookUp = (names) => names && (names[name] || names[name.toLowerCase()]);
-  const file = (id) => {
-    const icon = theme.iconDefinitions && theme.iconDefinitions[id];
-    return icon && icon.iconPath && vscode.Uri.file(path.join(theme.dir, icon.iconPath));
-  };
-  const dark = file(lookUp(theme.folderNames) || (isRoot && theme.rootFolder) || theme.folder);
+  const dark = iconUri(lookUp(theme.folderNames) || (isRoot && theme.rootFolder) || theme.folder);
   if (!dark) return vscode.ThemeIcon.Folder;
-  const light = file(lookUp(theme.light && theme.light.folderNames));
+  const light = iconUri(lookUp(theme.light && theme.light.folderNames));
   return light ? { light, dark } : dark;
 }
 
-module.exports = { folderIcon, resetIcons };
+module.exports = { fileIcon, folderIcon, resetIcons };
