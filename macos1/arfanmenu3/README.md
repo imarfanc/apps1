@@ -64,6 +64,54 @@ Apps are found in `/Applications`, `/System/Applications`, `~/Applications` (two
 `/System/Library/CoreServices/Applications`, plus Finder, and the folders are read again each time the
 App Launcher opens. What you open is counted on this Mac, for ranking, and left out of settings backups.
 
+### Launcher CLI
+
+Run the bundled Swift client while ArfanMenu3 is running. Relaunch once after upgrading from an
+older build. For a local build, substitute `build` for `/Applications`.
+
+```sh
+cli=/Applications/ArfanMenu3.app/Contents/MacOS/arfanmenu
+"$cli" launcher inspect --json
+```
+
+Wait for `launcher.scanned` to be true. Use the returned top-level `revision`, app IDs from
+`launcher.apps` and existing category IDs from `launcher.categories`. The app list reflects the
+last launcher scan. The response also includes ordered `launcher.pins` and `launcher.hidden`.
+For example, save this as `plan.json`, substituting the revision and IDs from your inspection.
+
+```json
+{
+  "version": 1,
+  "expectedRevision": "replace-with-current-revision",
+  "pins": [
+    {"id": "com.apple.Notes", "categoryID": "first"},
+    {"id": "com.apple.Terminal", "categoryID": "second"}
+  ]
+}
+```
+
+```sh
+"$cli" launcher apply plan.json --dry-run
+"$cli" launcher apply plan.json
+"$cli" launcher inspect --json
+```
+
+Use `-` in place of a filename to read stdin (1 MiB maximum). Omit `categoryID` to keep the
+current assignment, or pass JSON `null` to unassign. New pins append in request order.
+Existing pins retain their positions. Only pins change. Plans with duplicate, hidden or
+unindexed apps, unknown categories, stale revisions, or more than 200 resulting pins fail
+as a whole. Supply 1–200 entries per request. Category creation and removal stay in Settings.
+
+Both modes return JSON with `changes` (before and after), `dryRun`, current `revision` and
+`plannedRevision`. Check the preview before applying and compare the resulting revision with
+a fresh inspection. Reapplying unchanged rows with the latest revision yields no changes.
+Errors exit nonzero with JSON `code` and `message` on stderr. After a stale revision or a
+transport failure, inspect again before planning a retry.
+
+The app listens on a local Unix socket in a private user directory. Both ends verify the peer
+UID. Any process running as your user can inspect launcher data and change pins. The endpoint
+excludes usage history, hotkeys, scripts and general WebKit bridge calls.
+
 ## App volume
 
 The Popover's first tab, **Sound & display**, sets a volume for each app on its own. The **Volume**
@@ -496,14 +544,15 @@ The Swift compiler runs in Swift 5 language mode for the existing callback-based
 Run tests in a graphical login session with `uv` available for the Python shortcut test.
 When Node is on PATH the build also runs all `tests/*.test.cjs` checks.
 
-Both install commands build an optimized app only when the installed copy is missing or older.
-An equal or newer version stays in place; `--install` opens it without rebuilding. To try local
-changes at the same version, use `--release --run`. Set `APPLICATIONS_DIR` to target an existing
-folder instead of `/Applications`.
+Both install commands build an optimized app when the installed copy is missing or older.
+They also replace an equal version if the app or CLI fails signature or signer verification.
+A newer version stays in place. A matching, correctly signed version skips the build.
+Use `--release --run` to try source changes at the same version. Set `APPLICATIONS_DIR` to target
+an existing folder instead of `/Applications`. Quit and reopen the app after replacing a running copy.
 
 Each ZIP is unpacked to verify the signature and executable architecture before publication.
 To install manually, unzip the archive for your Mac and drag `ArfanMenu3.app` into Applications.
-The default build is ad hoc signed and not notarized, so macOS may block it on another Mac.
+ZIPs default to ad hoc signing and are not notarized, so macOS may block them on another Mac.
 
 ## Debug Page
 
@@ -525,9 +574,25 @@ To add ArfanMenu3 to one of those lists, open **Settings › About**, press **Op
 
 ### Keeping permissions across rebuilds
 
-Set `SIGN_IDENTITY` to a local code-signing identity to keep the signature stable across builds.
-The default ad hoc signature may require granting Accessibility again. This port keeps the original
-bundle identifier and preferences. Quit the old copy before launching this one.
+Normal builds, runs and installs sign the bundled CLI first, then the app, with the same
+persistent keychain identity. The script prints the selected certificate and checks both signatures
+and identifiers. It tries **ArfanMenu3 Local Signing**, then the older **t1 Local Signing**.
+An explicit `SIGN_IDENTITY` (exact certificate name or full SHA-1 fingerprint) overrides discovery.
+Missing or ambiguous identities stop the build. Local builds reject `SIGN_IDENTITY=-`.
+Self-tests and ZIPs explicitly report ad hoc signing by default and accept an identity override.
+
+On a new Mac, use Keychain Access to create a dedicated self-signed Code Signing identity
+named **ArfanMenu3 Local Signing** in the login keychain, or select an existing code-signing
+identity. Keep the same certificate and key across builds. No change to system trust is required.
+Run `security find-identity -p codesigning` without `-v` to include local self-signed identities.
+Run builds in your login session with keychain access. If macOS asks, confirm the named key and
+`/usr/bin/codesign` before authorizing its use.
+
+After switching from ad hoc signing or changing certificates, grant Accessibility once for
+`/Applications/ArfanMenu3.app` and reauthorize other features as needed. Recreating a certificate
+with the same name changes its identity. Compare `codesign -d -r- /Applications/ArfanMenu3.app`
+between builds to check the designated requirement. The local certificate identifies builds on
+this Mac and does not provide distribution trust or notarization.
 
 Local statistics stay on this Mac. This build has no automatic crash reporting or usage analytics.
 The Feedback window sends your message to a public page only when you press Send (see [Feedback](#feedback)).

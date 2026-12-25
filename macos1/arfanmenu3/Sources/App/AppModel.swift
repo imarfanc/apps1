@@ -744,10 +744,10 @@ final class AppModel: ObservableObject {
         switch action {
         case .pin, .hide:
             var list = action == .pin ? settings.launcherPins : settings.launcherHidden
-            guard !list.contains(where: { $0.id == id }) else { return nil }
-            guard let name else { return "That app is no longer installed." }
-            guard list.count < LauncherSavedApp.maximumCount else { return "Remove an app from the list before adding another." }
-            list.append(LauncherSavedApp(id: id, name: name))
+            let original = list
+            do { try LauncherPins.pin(id, name: name, in: &list) }
+            catch { return (error as? ControlError)?.message ?? error.localizedDescription }
+            guard list != original else { return nil }
             if action == .pin { settings.launcherPins = list } else { settings.launcherHidden = list }
         case .unpin: settings.launcherPins.removeAll { $0.id == id }
         case .unhide: settings.launcherHidden.removeAll { $0.id == id }
@@ -777,9 +777,10 @@ final class AppModel: ObservableObject {
 
     /// A nil category unassigns the pin.
     func setLauncherPinCategory(id: String, categoryID: String?) -> String? {
-        guard categoryID == nil || settings.launcherCategories.contains(where: { $0.id == categoryID }) else { return "That category no longer exists." }
-        guard let index = settings.launcherPins.firstIndex(where: { $0.id == id }) else { return "That app is no longer pinned." }
-        settings.launcherPins[index].categoryID = categoryID
+        var pins = settings.launcherPins
+        do { try LauncherPins.assign(id, to: categoryID, categories: settings.launcherCategories, in: &pins) }
+        catch { return (error as? ControlError)?.message ?? error.localizedDescription }
+        if pins != settings.launcherPins { settings.launcherPins = pins }
         return nil
     }
 

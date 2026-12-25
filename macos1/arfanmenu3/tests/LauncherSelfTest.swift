@@ -81,6 +81,7 @@ enum LauncherSelfTest {
         expect(model.hotkeyConflict(AppSettings.defaultLauncherHotkey) == "This hotkey opens the App Launcher.", "a script cannot take the App Launcher's hotkey")
         expect(model.panelHotkeyConflict(AppSettings.defaultLauncherHotkey) != nil, "the Quick Panel cannot take the App Launcher's hotkey")
         model.launcherIndex.scanNowForTesting()
+        failures += LauncherControlSelfTest.run(model, defaults: defaults)
         expect(model.editLauncher(id: "com.apple.Notes", action: .pin) == nil && model.editLauncher(id: "com.apple.Terminal", action: .pin) == nil,
                "installed apps can be pinned")
         expect(model.editLauncher(id: "com.apple.Notes", action: .pin) == nil && settings.launcherPins.count == 2, "pinning twice keeps one pin")

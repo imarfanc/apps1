@@ -30,11 +30,17 @@ enum ArfanMenu3Main {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel?
+    private var launcherServer: LauncherServer?
     private var statusItem: StatusItemController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = AppModel()
         self.model = model
+        do {
+            launcherServer = try LauncherServer(handle: model.launcherControl)
+        } catch {
+            NSLog("Launcher control unavailable: %@", String(describing: error))
+        }
         WindowManager.shared.configure(model: model)
         statusItem = StatusItemController(model: model)
         NSApp.mainMenu = MainMenu.build(settingsTarget: statusItem)
@@ -50,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        launcherServer = nil
         model?.statistics.setKeepAwakeRunning(false)
         model?.statistics.flush()
         model?.clipboardHistory.saveNow()

@@ -24,6 +24,57 @@ progress() {
   printf '  %s[%d/%d]%s  %s\n' "$cyan" "$step" "$total" "$reset" "$1"
 }
 ok() { printf '  %s✓%s  %s\n' "$green" "$reset" "$1"; }
+identifier=$(plutil -extract CFBundleIdentifier raw Resources/Info.plist)
+cli_identifier="$identifier.cli"
+if [[ $action == --selftest ]]; then cli_identifier="$identifier.tests.cli"; fi
+
+# Local self-signed identities appear in the full list, not the trusted-only (-v) list.
+# Resolve exactly once so the nested executable and bundle use the same certificate.
+select_signer() {
+  if [[ $action == --zip* || $action == --selftest ]] && [[ -z ${SIGN_IDENTITY:-} || $SIGN_IDENTITY == - ]]; then
+    signer=-
+    echo "Signing ad hoc for $action (separate from local builds)."
+    return
+  fi
+  local identities candidate matches
+  identities=$(/usr/bin/security find-identity -p codesigning)
+  local candidates=("ArfanMenu3 Local Signing" "t1 Local Signing")
+  if [[ -n ${SIGN_IDENTITY:-} ]]; then candidates=("$SIGN_IDENTITY"); fi
+  for candidate in "${candidates[@]}"; do
+    matches=$(awk -F'"' -v wanted="$candidate" '
+      /^[[:space:]]*[0-9]+[)] / {
+        split($1, parts, " ")
+        hash=parts[2]
+        if ($2 == wanted || toupper(hash) == toupper(wanted)) print hash
+      }' <<< "$identities")
+    if [[ -z $matches ]]; then continue; fi
+    if [[ ! $matches =~ ^[[:xdigit:]]{40}$ ]]; then
+      echo "Ambiguous signing identity: $candidate. Set SIGN_IDENTITY to the full certificate fingerprint." >&2
+      exit 1
+    fi
+    signer=$matches
+    echo "Signing app and CLI with $candidate ($signer)"
+    return
+  done
+  echo "Stable signing identity required. Check the login keychain or set SIGN_IDENTITY. See README.md." >&2
+  exit 1
+}
+
+verify_bundle() {
+  local bundle=$1
+  /usr/bin/codesign --verify --deep --strict "$bundle" || return 1
+  if [[ $signer != - ]]; then
+    local bundle_id="$identifier"
+    if [[ $action == --selftest ]]; then bundle_id="$identifier.tests"; fi
+    /usr/bin/codesign --verify --strict -R "=identifier \"$bundle_id\" and certificate leaf = H\"$signer\"" "$bundle" || return 1
+    /usr/bin/codesign --verify --strict -R "=identifier \"$cli_identifier\" and certificate leaf = H\"$signer\"" "$bundle/Contents/MacOS/arfanmenu" || return 1
+  fi
+}
+
+case $action in
+  ""|--run|--install|--install-only|--selftest|--zip|--zip-arm|--zip-x86) select_signer;;
+  *) usage;;
+esac
 if [[ $action == --install || $action == --install-only ]]; then
   flags=(-O)
   applications=${APPLICATIONS_DIR:-/Applications}
@@ -31,7 +82,6 @@ if [[ $action == --install || $action == --install-only ]]; then
   installed=''
   if [[ -e "$destination" || -L "$destination" ]]; then
     plist="$destination/Contents/Info.plist"
-    identifier=$(plutil -extract CFBundleIdentifier raw Resources/Info.plist)
     if [[ -L "$destination" || ! -d "$destination" || $(plutil -extract CFBundleIdentifier raw "$plist" 2>/dev/null) != "$identifier" ]]; then
       echo "Cannot install: $destination is not a matching app bundle." >&2
       exit 1
@@ -47,12 +97,16 @@ if [[ $action == --install || $action == --install-only ]]; then
       split(current,a,"[.]"); split(target,b,"[.]")
       for (i=1; i<=3; i++) if (a[i]+0 != b[i]+0) exit (a[i]+0 < b[i]+0)
     }'; then
-      label='Up to date'
-      if [[ $installed != "$version" ]]; then label="Keeping installed version (project v$version)"; fi
-      banner "v$installed" "$label"
-      printf '  %s\n' "$destination"
-      if [[ $action == --install ]]; then open "$destination"; ok 'Opened existing app'; fi
-      exit 0
+      if [[ $installed == "$version" ]] && ! verify_bundle "$destination" 2>/dev/null; then
+        echo "Rebuilding v$version to repair app and CLI signatures."
+      else
+        label='Up to date'
+        if [[ $installed != "$version" ]]; then label="Keeping installed version (project v$version)"; fi
+        banner "v$installed" "$label"
+        printf '  %s\n' "$destination"
+        if [[ $action == --install ]]; then open "$destination"; ok 'Opened existing app'; fi
+        exit 0
+      fi
     fi
     previous=$(stat -f '%d:%i' "$destination")
   fi
@@ -103,6 +157,9 @@ build_app() {
   progress "Compile Swift ($arch)"
   xcrun swiftc -target "$arch-apple-macosx$minimum" -swift-version 5 -parse-as-library \
     -framework Carbon -warnings-as-errors "${flags[@]}" -module-name "$name" "${sources[@]}" -o "$macos/$name"
+  xcrun swiftc -target "$arch-apple-macosx$minimum" -swift-version 5 -parse-as-library \
+    -warnings-as-errors "${flags[@]}" Sources/Control/LauncherSocket.swift Tools/arfanmenu.swift -o "$macos/arfanmenu"
+  /usr/bin/codesign --force --options runtime --identifier "$cli_identifier" --sign "$signer" "$macos/arfanmenu" 2>&1 | sed '/: replacing existing signature$/d' >&2
   progress 'Bundle resources'
   cp Resources/Info.plist "$app/Contents/"
   if [[ $action == --selftest ]]; then
@@ -122,8 +179,8 @@ build_app() {
     iconutil -c icns "$iconset" -o "$resources/AppIcon.icns"
   fi
   progress 'Sign and verify'
-  codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
-  codesign --verify --strict "$app"
+  /usr/bin/codesign --force --options runtime --sign "$signer" "$app" 2>&1 | sed '/: replacing existing signature$/d' >&2
+  verify_bundle "$app"
   # macOS caches an app's icon by the date of its folder, which updating files inside does not change.
   # Copying over an installed app keeps the old date too, so --install swaps the whole folder.
   touch "$app"
@@ -138,7 +195,7 @@ if [[ $action == --zip* ]]; then
     ditto -c -k --sequesterRsrc --keepParent "$bundle" "$archive"
     ditto -x -k "$archive" "$staging/check-$arch"
     extracted="$staging/check-$arch/$name.app"
-    codesign --verify --strict "$extracted"
+    verify_bundle "$extracted"
     if [[ $(xcrun lipo -archs "$extracted/Contents/MacOS/$name") != "$arch" ]]; then
       echo "Unexpected executable architecture in $arch ZIP" >&2
       exit 1
@@ -163,7 +220,7 @@ case $action in
     staging=$(mktemp -d "$applications/.$name.XXXXXXXX")
     trap 'rm -rf "$staging"' EXIT
     ditto "$app" "$staging/$name.app"
-    codesign --verify --strict "$staging/$name.app"
+    verify_bundle "$staging/$name.app"
     if [[ -n $installed && ( -L $destination || $(stat -f '%d:%i' "$destination") != "$previous" ) ]]; then
       echo 'The installed app changed during the build. Rerun the installer.' >&2
       exit 1

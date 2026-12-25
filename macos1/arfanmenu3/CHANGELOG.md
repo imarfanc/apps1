@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.30 Beta — 2026-12-25
+
+- Local builds now sign ArfanMenu3 and its CLI with a persistent keychain identity to help preserve permissions across updates. The installer can repair an ad hoc installation at the same version.
+
+## 1.20.11 Beta — 2026-12-25
+
+- The bundled `arfanmenu` CLI can inspect the running App Launcher, preview a batch of pins and category assignments, and apply it if the launcher has not changed.
+
 ## apps1 port — 2026-12-24
 
 - App Switcher now has separate distances from the placement and alignment edges. Both start at your previous screen-edge distance.
