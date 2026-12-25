@@ -1,0 +1,45 @@
+{
+  "name": "right-terminal",
+  "displayName": "Right Terminal",
+  "description": "An independent shell in RSCode’s secondary sidebar.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "engines": {
+    "vscode": "^1.110.0"
+  },
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "right-terminal",
+          "title": "Right Terminal",
+          "icon": "media/terminal.svg"
+        }
+      ]
+    },
+    "views": {
+      "right-terminal": [
+        {
+          "id": "right-terminal.shell",
+          "name": "Right Terminal",
+          "type": "webview"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "mkdir -p media/vendor && cp node_modules/@xterm/xterm/lib/xterm.js node_modules/@xterm/xterm/css/xterm.css node_modules/@xterm/addon-fit/lib/addon-fit.js media/vendor/ && cat node_modules/@xterm/xterm/LICENSE node_modules/@xterm/addon-fit/LICENSE > media/vendor/LICENSE",
+    "package": "npx --yes @vscode/vsce@4.1.1 package --no-dependencies --allow-missing-repository --skip-license --out release/"
+  },
+  "devDependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0"
+  }
+}
