@@ -3,19 +3,21 @@ import Darwin
 /// Settings from the user's config file. The defaults match data/config.sample.yaml.
 struct Config: Equatable {
     static let heights = 1...100
+    static let previews = 0...20
 
     var height = 14
+    var preview = 4
     var numbers = true
     var ages = true
     var color = true
-    var numberColor = Color(244)
-    var ageColor = Color(32)
-    var programColor = Color(30)
-    var flagColor = Color(67)
-    var stringColor = Color(133)
-    var matchColor = Color(166)
-    var selectedColor = Color(25)
-    var selectedTextColor = Color(255)
+    var numberColor = Color.dim
+    var ageColor = Color.indexed(4)
+    var programColor = Color.indexed(2)
+    var flagColor = Color.indexed(6)
+    var stringColor = Color.indexed(5)
+    var matchColor = Color.indexed(1)
+    var selectedColor = Color.indexed(4)
+    var selectedTextColor = Color.auto
     /// What was wrong with the file. Each bad line keeps its default.
     var problems: [String] = []
 
@@ -45,6 +47,9 @@ struct Config: Equatable {
         case "height":
             guard let number = Int(value), Self.heights.contains(number) else { return "height must be 1 to 100" }
             height = number
+        case "preview":
+            guard let number = Int(value), Self.previews.contains(number) else { return "preview must be 0 to 20" }
+            preview = number
         case "numbers": return setSwitch(\.numbers, key, value)
         case "ages": return setSwitch(\.ages, key, value)
         case "color":
@@ -70,7 +75,7 @@ struct Config: Equatable {
     }
 
     private mutating func setColor(_ path: WritableKeyPath<Config, Color>, _ key: String, _ value: String) -> String? {
-        guard let color = Color(name: value) else { return "\(key) must be a color name or 0 to 255" }
+        guard let color = Color(name: value), color != .auto || key == "selected-text-color" else { return "\(key) must be a color name or 0 to 255" }
         self[keyPath: path] = color
         return nil
     }
@@ -93,19 +98,65 @@ struct Config: Equatable {
 
     // MARK: File
 
-    /// ARFANHISTORY_CONFIG, or arfanhistory/config.yaml in XDG_CONFIG_HOME or ~/.config.
-    static func path(_ value: (String) -> String?) -> String? {
-        if let path = value("ARFANHISTORY_CONFIG"), !path.isEmpty { return path }
-        if let folder = value("XDG_CONFIG_HOME"), folder.hasPrefix("/") { return folder + "/arfanhistory/config.yaml" }
-        guard let home = value("HOME"), !home.isEmpty else { return nil }
-        return home + "/.config/arfanhistory/config.yaml"
+    /// Where settings live. A name the user gives wins. Names from before the rename still count.
+    struct Location: Equatable {
+        var path: String
+        /// The user named this file, so it is theirs to create.
+        var isNamed = false
+        /// The file used before the rename.
+        var old: String?
     }
 
-    /// Saves the sample as the user's config if nothing is there yet. An existing file, or a link, is never touched.
-    /// Returns what went wrong. The picker opens with the defaults either way.
-    static func createIfMissing(_ path: String) -> String? {
+    static func location(_ value: (String) -> String?) -> Location? {
+        for name in ["ARFANHISTORY1_CONFIG", "ARFANHISTORY_CONFIG"] {
+            if let path = value(name), !path.isEmpty { return Location(path: path, isNamed: true) }
+        }
+        var folder = value("XDG_CONFIG_HOME") ?? ""
+        if !folder.hasPrefix("/") {
+            guard let home = value("HOME"), !home.isEmpty else { return nil }
+            folder = home + "/.config"
+        }
+        return Location(path: folder + "/arfanhistory1/config.yaml", old: folder + "/arfanhistory/config.yaml")
+    }
+
+    /// Reads the settings, from the old file while there is no new one.
+    static func load(_ location: Location?) -> Config {
+        guard let location else { return Config() }
+        if let old = location.old, !exists(location.path), let bytes = oldSettings(old) {
+            return Config(yaml: String(decoding: bytes, as: UTF8.self))
+        }
+        return load(location.path, isNamed: location.isNamed)
+    }
+
+    /// Creates the config on first use, from the old file if the user had changed it. The old file is left as it is.
+    static func createIfMissing(_ location: Location) -> String? {
+        if location.isNamed { return nil }
+        return createIfMissing(location.path, location.old.flatMap(oldSettings) ?? Array(Sample.yaml.utf8))
+    }
+
+    private static func exists(_ path: String) -> Bool {
         var info = stat()
-        if lstat(path, &info) == 0 { return nil }
+        return lstat(path, &info) == 0
+    }
+
+    /// The old file's bytes, unless it is missing or still exactly what the picker had written there itself.
+    /// Those defaults were fixed colors, and copying them would keep the new ones from following the theme.
+    static func oldSettings(_ path: String) -> [UInt8]? {
+        var info = stat()
+        guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= 65536 else { return nil }
+        guard let bytes = HistoryFile.contents(path), fingerprint(bytes) != 0xFE0944D72DABDDF1 else { return nil }
+        return bytes
+    }
+
+    /// FNV-1a, to recognize one known file.
+    static func fingerprint(_ bytes: [UInt8]) -> UInt64 {
+        bytes.reduce(0xCBF2_9CE4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01B3 }
+    }
+
+    /// Saves a config if nothing is there yet. An existing file, or a link, is never touched.
+    /// Returns what went wrong. The picker opens with the defaults either way.
+    static func createIfMissing(_ path: String, _ bytes: [UInt8] = Array(Sample.yaml.utf8)) -> String? {
+        if exists(path) { return nil }
         func failure() -> String { "can't create it: " + String(cString: strerror(errno)) }
         for index in path.indices.dropFirst() where path[index] == "/" {
             let folder = String(path[..<index])
@@ -115,8 +166,7 @@ struct Config: Equatable {
         var draft = Array((path + ".XXXXXX").utf8CString)
         let fd = mkstemp(&draft)
         if fd < 0 { return failure() }
-        let bytes = Array(Sample.yaml.utf8)
-        let isWritten = write(fd, bytes, bytes.count) == bytes.count && fchmod(fd, 0o644) == 0
+        let isWritten = writeAll(fd, bytes) && fchmod(fd, 0o644) == 0
         // The exclusive rename fails instead of replacing a file that appeared in the meantime.
         if isWritten, renamex_np(draft, path, UInt32(RENAME_EXCL)) == 0 {
             close(fd)
@@ -166,27 +216,37 @@ struct Theme {
     let match: Style
     let selected: Style
     let selectedMatch: Style
+    /// The row about to be deleted, and the question about it.
+    let danger: Style
+    let problem: Style
 
     init(_ level: ColorLevel, _ config: Config = Config()) {
-        // Terminals with 16 colors swap only what they can't show. The selected pair changes together to stay readable.
-        func usable(_ color: Color) -> Bool { level == .full || color.number < 16 }
-        func style(_ color: Color, basic: String, none: String, bold: Bool = false) -> Style {
+        // A color the terminal can't show gives way to the default, which every color terminal can.
+        let fallback = Config()
+        func style(_ path: KeyPath<Config, Color>, none: String, extra: String = "") -> Style {
             if level == .none { return Style(codes: none) }
-            return Style(codes: (bold ? "1;" : "") + (usable(color) ? color.code() : basic))
+            let color = config[keyPath: path].works(at: level) ? config[keyPath: path] : fallback[keyPath: path]
+            return Style(codes: extra + color.code())
         }
         name = Style(codes: "1")
         muted = Style(codes: "2")
-        number = style(config.numberColor, basic: "2", none: "2")
-        age = style(config.ageColor, basic: "34", none: "")
-        program = style(config.programColor, basic: "32", none: "1")
-        flag = style(config.flagColor, basic: "36", none: "")
-        string = style(config.stringColor, basic: "35", none: "")
-        match = style(config.matchColor, basic: "31", none: "1;4", bold: true)
-        let pair = usable(config.selectedColor) && usable(config.selectedTextColor)
-            ? (back: config.selectedColor, text: config.selectedTextColor) : (back: Color(6), text: Color(0))
-        let row = level == .none ? "7" : pair.text.code() + ";" + pair.back.code(background: true)
+        number = style(\.numberColor, none: "2")
+        age = style(\.ageColor, none: "")
+        program = style(\.programColor, none: "1")
+        flag = style(\.flagColor, none: "")
+        string = style(\.stringColor, none: "")
+        // Underlined as well, so a match shows whatever the theme makes of the color.
+        match = style(\.matchColor, none: "1;4", extra: "1;4;")
+        let works = config.selectedColor.works(at: level) && config.selectedTextColor.works(at: level)
+        let pair = works ? config : fallback
+        // Reversed, the row takes the color and its text takes the theme's background. The two contrast in any theme
+        // where that color is readable as text.
+        let row = level == .none ? "7" : pair.selectedTextColor == .auto ? "7;" + pair.selectedColor.code()
+            : pair.selectedTextColor.code() + ";" + pair.selectedColor.code(background: true)
         selected = Style(codes: row)
         selectedMatch = Style(codes: "1;4;" + row)
+        danger = Style(codes: level == .none ? "1;7" : "7;31")
+        problem = Style(codes: level == .none ? "1" : "1;31")
     }
 
     func style(_ role: ShellRole) -> Style {

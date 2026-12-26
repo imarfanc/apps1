@@ -2,6 +2,8 @@ enum Outcome: Equatable {
     case open
     case cancelled
     case picked(Int)
+    /// The user confirmed. `row` is where the selection was, to open the picker again in the same place.
+    case delete(id: Int, row: Int)
 }
 
 /// What the panel shows and how keys change it. No terminal access, so tests can drive it directly.
@@ -22,21 +24,36 @@ struct Picker {
     private(set) var rows = 1
     private var limit = 1
     private var showsHeader = true
+    private var previewRows = 0
+    private let canDelete: Bool
+    private(set) var isConfirming = false
+    /// What the last action did, shown until the next key. It starts with ! when something went wrong.
+    private(set) var notice: String
 
-    init(entries: [Entry], query: String, config: Config = Config(), level: ColorLevel = .full, now: Int = 0) {
+    /// List rows a preview may not take over.
+    private static let rowsBeforePreview = 5
+
+    init(entries: [Entry], query: String, config: Config = Config(), level: ColorLevel = .full, now: Int = 0,
+         canDelete: Bool = true, notice: String = "", row: Int = 0) {
         self.entries = entries
         self.query = query
         self.config = config
         self.now = now
         theme = Theme(config.color ? level : .none, config)
         numberWidth = max(2, String((entries.first?.id ?? 0) - (entries.last?.id ?? 0) + 1).count)
+        self.canDelete = canDelete
+        self.notice = notice
         matches = filter(entries, query)
+        selected = max(0, min(row, matches.count - 1))
     }
 
-    /// Leaves room for the header, the filter line and 3 lines of what was on screen. The header goes first when short.
+    /// Leaves room for the header, the filter line and 3 lines of what was on screen. Short of
+    /// space, the preview goes first, then the header.
     mutating func resize(terminalRows: Int) {
         showsHeader = terminalRows >= 6
-        limit = max(1, min(config.height, terminalRows - (showsHeader ? 5 : 4)))
+        let available = terminalRows - (showsHeader ? 5 : 4)
+        previewRows = max(0, min(config.preview, available - Self.rowsBeforePreview))
+        limit = max(1, min(config.height, available - previewRows))
         rows = min(rows, limit)
         grow()
     }
@@ -47,6 +64,14 @@ struct Picker {
     }
 
     mutating func handle(_ key: Key) -> Outcome {
+        if key == .ignored { return .open }
+        notice = ""
+        if isConfirming {
+            // Only a typed y deletes. Any other key keeps the command, and does nothing else.
+            isConfirming = false
+            if key == .text("y") || key == .text("Y") { return .delete(id: entries[matches[selected]].id, row: selected) }
+            return .open
+        }
         switch key {
         case .up: move(1)
         case .down: move(-1)
@@ -64,7 +89,9 @@ struct Picker {
             while rest.last?.isWhitespace == true { rest.removeLast() }
             while let last = rest.last, !last.isWhitespace { rest.removeLast() }
             search(String(rest))
-        case .text(let text): search(query + text)
+        case .delete:
+            if !canDelete { notice = "!to delete, load the new plugin first: exec zsh" } else if !matches.isEmpty { isConfirming = true }
+        case .text(let text), .pasted(let text): search(query + text)
         case .ignored: break
         }
         return .open
@@ -109,10 +136,11 @@ struct Picker {
             }
             let entry = entries[matches[position]]
             let isSelected = position == selected
-            var line = isSelected ? theme.selected("▌") : " "
+            let rowStyle = isConfirming ? theme.danger : theme.selected
+            var line = isSelected ? rowStyle("▌") : " "
             func column(_ text: String, _ width: Int, _ gap: Int, _ style: Style) {
                 let padded = String(repeating: " ", count: max(0, width - text.count)) + text + String(repeating: " ", count: gap)
-                line += (isSelected ? theme.selected : style)(padded)
+                line += (isSelected ? rowStyle : style)(padded)
             }
             if numbers { column(String(entries[0].id - entry.id + 1), numberWidth, ages ? 2 : 1, theme.number) }
             if ages {
@@ -120,11 +148,11 @@ struct Picker {
                 let known = age(entry.time, now: now)
                 column(known ?? "--", 4, 1, known == nil ? theme.muted : theme.age)
             }
-            line += isSelected ? theme.selected(" ") : " "
-            line += command(entry.raw, terms: terms, room: room, selected: isSelected)
+            line += isSelected ? rowStyle(" ") : " "
+            line += command(entry.raw, terms: terms, room: room, selected: isSelected ? rowStyle : nil)
             lines.append(line)
         }
-        return lines + [filterLine(width: width)]
+        return lines + [filterLine(width: width)] + preview(width: width)
     }
 
     /// The version goes before the name does, so a narrow window never shows part of a version.
@@ -135,7 +163,7 @@ struct Picker {
         return " " + theme.name(String(shown.prefix(Tool.name.count))) + (version.isEmpty ? "" : theme.muted(String(version)))
     }
 
-    private func command(_ raw: [UInt8], terms: [[Character]], room: Int, selected: Bool) -> String {
+    private func command(_ raw: [UInt8], terms: [[Character]], room: Int, selected: Style?) -> String {
         guard room > 0 else { return "" }
         let cells = fit(displayCells(String(decoding: raw.prefix(room * 16), as: UTF8.self)), room)
         let folded = cells.map { Character($0.text.lowercased()) }
@@ -149,22 +177,92 @@ struct Picker {
         var line = ""
         var current: Style?
         for (index, cell) in cells.enumerated() {
-            let style = selected ? (marked.contains(index) ? theme.selectedMatch : theme.selected)
+            let style = selected != nil ? (marked.contains(index) && !isConfirming ? theme.selectedMatch : selected!)
                 : marked.contains(index) ? theme.match : theme.style(roles[index])
             if style != current { line += style.start }
             current = style
             line += cell.text
         }
-        if selected { line += theme.selected(String(repeating: " ", count: room - cells.reduce(0) { $0 + $1.width })) }
+        if let selected { line += selected(String(repeating: " ", count: room - cells.reduce(0) { $0 + $1.width })) }
         return line + "\u{1B}[0m"
     }
 
+    /// The selected command in full, with its own lines and indentation. Long lines wrap.
+    private func preview(width: Int) -> [String] {
+        let room = width - 3
+        guard previewRows > 0, room > 0 else { return [String](repeating: "", count: previewRows) }
+        guard !matches.isEmpty else { return [String](repeating: "", count: previewRows) }
+        let raw = entries[matches[selected]].raw
+        // More than could ever show, but no more than that, so a huge command stays quick.
+        let shown = raw.prefix(1 << 15)
+        var rows: [[(text: String, piece: Int)]] = []
+        var pieces: [String] = []
+        for (number, line) in String(decoding: shown, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if number > 0 { pieces.append("↵") }
+            var row: [(text: String, piece: Int)] = []
+            var used = 0
+            func add(_ text: String, _ width: Int) {
+                if used + width > room {
+                    rows.append(row)
+                    row = []
+                    used = 0
+                }
+                row.append((text, pieces.count - 1))
+                used += width
+            }
+            for character in line {
+                if character == "\t" {
+                    pieces.append(" ")
+                    for _ in 0..<(4 - used % 4) { add(" ", 1) }
+                } else {
+                    for cell in displayCells(String(character)) {
+                        pieces.append(cell.text)
+                        add(cell.text, cell.width)
+                    }
+                }
+            }
+            rows.append(row)
+        }
+        let roles = shellRoles(pieces)
+        let hidden = rows.count - previewRows
+        let isCut = hidden > 0 || shown.count < raw.count
+        var lines = rows.prefix(isCut ? previewRows - 1 : previewRows).map { row in
+            var line = " " + theme.muted("│") + " "
+            var current: Style?
+            for (text, piece) in row {
+                let style = theme.style(roles[piece])
+                if style != current { line += style.start }
+                current = style
+                line += text
+            }
+            return line + "\u{1B}[0m"
+        }
+        if isCut {
+            let count = shown.count < raw.count ? "more" : "\(hidden + 1) more line\(hidden == 0 ? "" : "s")"
+            lines.append(" " + theme.muted("│ " + fit(displayCells("… " + count), room).map(\.text).joined()))
+        }
+        return lines + [String](repeating: "", count: previewRows - lines.count)
+    }
+
+    /// A question or a result, in place of the filter.
+    private func message(_ text: String, _ style: Style, width: Int) -> String {
+        " " + style(fit(displayCells(text), max(0, width - 1)).map(\.text).joined())
+    }
+
+    private var question: [String] {
+        let copies = entries[matches[selected]].copies
+        return ["delete \(copies == 1 ? "this command" : "all \(copies) copies") from history?  y delete  any other key keep", "delete\(copies == 1 ? "" : " all \(copies)")? y/n"]
+    }
+
     private func filterLine(width: Int) -> String {
+        if isConfirming { return message(question.first { $0.count + 1 <= width } ?? question[1], theme.danger, width: width) }
+        if notice.hasPrefix("!") { return message(String(notice.dropFirst()), theme.problem, width: width) }
+        if !notice.isEmpty { return message(notice, theme.name, width: width) }
         // Room for the largest count, so the line stays still while filtering.
         let total = String(entries.count), count = String(matches.count)
         var status = String(repeating: " ", count: total.count - count.count) + count + "/" + total
         // A mistake in the config file takes the place of the hints, so it can't go unnoticed.
-        let hints = config.problems.isEmpty ? ["  ⏎ edit", "  esc cancel"] : ["  config: \(config.problems[0])", "  config problem"]
+        let hints = config.problems.isEmpty ? ["  ⏎ edit", "  ^d delete", "  esc cancel"] : ["  config: \(config.problems[0])", "  config problem"]
         for hint in hints where (config.problems.isEmpty || !status.contains("config")) && status.count + hint.count + 24 <= width { status += hint }
         if status.count + 12 > width { status = "" }
         // " / ", the cursor block and a space before the status.

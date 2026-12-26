@@ -1,7 +1,10 @@
 enum Key: Equatable {
     case up, down, pageUp, pageDown, oldest, newest
     case enter, cancel, backspace, deleteWord, clear
+    case delete
     case text(String)
+    /// Pasted text, kept apart so that it can never answer a question.
+    case pasted(String)
     case ignored
 }
 
@@ -18,10 +21,15 @@ struct KeyReader {
     mutating func next() -> Key? {
         guard let first = byte(nil) else { return nil }
         if first == 0x1B { return escape() }
-        if pasting, first < 0x20 { return .text(" ") }
+        if pasting {
+            if first < 0x20 { return .pasted(" ") }
+            if case .text(let text) = utf8(first) { return .pasted(text) }
+            return .ignored
+        }
         switch first {
         case 0x0D, 0x0A, 0x09: return .enter
-        case 0x03, 0x04, 0x07: return .cancel
+        case 0x03, 0x07: return .cancel
+        case 0x04: return .delete
         case 0x08, 0x7F: return .backspace
         case 0x10: return .up
         case 0x0E: return .down

@@ -44,8 +44,9 @@ final class Terminal {
         send(frame)
     }
 
-    func close() {
-        send("\u{1B}7\r\u{1B}[1B\u{1B}[J\u{1B}8\u{1B}[0m\u{1B}[?25h")
+    /// Hands the terminal back. The panel can stay on screen for a program about to draw over it.
+    func close(keepingPanel: Bool = false) {
+        if !keepingPanel { send("\u{1B}7\r\u{1B}[1B\u{1B}[J\u{1B}8\u{1B}[0m\u{1B}[?25h") }
         tcsetattr(fd, TCSADRAIN, &original)
     }
 

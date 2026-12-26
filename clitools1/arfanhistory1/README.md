@@ -4,7 +4,7 @@ An Up Arrow history picker for zsh. It opens under the prompt, filters as you ty
 
 ```text
 demo % git
- arfanhistory 0.1.0
+ arfanhistory1 0.1.0
   15   3mo  git log --oneline --graph --all
   12    9d  git switch main
 ▌  9    5h  git diff --stat
@@ -47,7 +47,7 @@ Needs macOS 14.5 and Apple's Swift 6 Command Line Tools.
 Not installed by default. Build it, then add this to `~/.zshrc`, after Atuin or anything else that binds ↑:
 
 ```zsh
-source ~/Documents/GitHub/apps1/clitools1/arfanhistory1/shell/arfanhistory.zsh
+source ~/Documents/GitHub/apps1/clitools1/arfanhistory1/shell/arfanhistory1.zsh
 ```
 
 After updating the plugin, shells already open keep the old one. Run the same `source` line in each, or `exec zsh`.
@@ -56,7 +56,7 @@ Remove the line and open a new shell to go back.
 
 ## settings
 
-The first time the picker opens, it saves its settings with their defaults to `~/.config/arfanhistory/config.yaml`. After that the file is yours: it is never overwritten. Delete it to start over.
+The first time the picker opens, it saves its settings with their defaults to `~/.config/arfanhistory1/config.yaml`. After that the file is yours: it is never overwritten. Delete it to start over.
 
 | setting | default | |
 | --- | --- | --- |
@@ -75,11 +75,11 @@ The first time the picker opens, it saves its settings with their defaults to `~
 
 - colors are a name such as `blue` or `bright-blue`, or a number from 0 to 255. names follow your terminal's theme.
 - changes apply the next time you press ↑.
-- a line with a mistake keeps its default, and the panel says which line. `./build/arfanhistory --check-config` lists every mistake and the path it read.
+- a line with a mistake keeps its default, and the panel says which line. `./build/arfanhistory1 --check-config` lists every mistake and the path it read.
 - if the file can't be created, the picker still opens with the defaults, and the panel says why.
 - a window always keeps 3 lines free, down to one command, so a tall panel shrinks to fit.
-- `XDG_CONFIG_HOME` moves the folder. `ARFANHISTORY_CONFIG` names a file, if exported. that file is never created for you.
-- `ARFANHISTORY_CONFIG=my.yaml ./build.sh --demo` tries a file in the demo.
+- `XDG_CONFIG_HOME` moves the folder. `ARFANHISTORY1_CONFIG` names a file, if exported. that file is never created for you.
+- `ARFANHISTORY1_CONFIG=my.yaml ./build.sh --demo` tries a file in the demo.
 
 Terminals with 16 colors get a simpler set. With `NO_COLOR`, or a terminal without color, the selected row is reversed instead.
 
@@ -103,7 +103,7 @@ Terminals with 16 colors get a simpler set. With `NO_COLOR`, or a terminal witho
 
 ## files
 
-- `shell/arfanhistory.zsh`: the ↑ binding, and what happens to the prompt
+- `shell/arfanhistory1.zsh`: the ↑ binding, and what happens to the prompt
 - `src/main.swift`: input, output and exit codes
 - `src/version.swift`: the name and version, for the header and `--version`
 - `src/history.swift`: reading records and filtering

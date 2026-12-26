@@ -7,6 +7,8 @@ struct Entry {
     let folded: [UInt8]
     /// When it ran, in seconds since 1970. Nil when zsh doesn't really know.
     var time: Int? = nil
+    /// How many times it is in the history.
+    var copies = 1
 }
 
 /// Lowercased UTF-8, so filtering ignores case.
@@ -79,10 +81,13 @@ func parseInput(_ input: [UInt8]) -> (query: String, entries: [Entry])? {
     }
     pairs.sort { $0.id > $1.id }
     // Newest first, so the first copy of a repeated command is the one to keep.
-    var seen = Set<[UInt8]>(minimumCapacity: pairs.count)
+    var seen = [[UInt8]: Int](minimumCapacity: pairs.count)
     var entries: [Entry] = []
     for pair in pairs where !pair.raw.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0A }) {
-        if seen.insert(pair.raw).inserted {
+        if let first = seen[pair.raw] {
+            entries[first].copies += 1
+        } else {
+            seen[pair.raw] = entries.count
             entries.append(Entry(id: pair.id, raw: pair.raw, folded: fold(pair.raw), time: times[pair.id]))
         }
     }

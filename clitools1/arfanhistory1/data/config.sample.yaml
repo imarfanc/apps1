@@ -1,9 +1,12 @@
-# arfanhistory settings. every value here is the default.
-# the picker saves a copy to ~/.config/arfanhistory/config.yaml the first time it opens, and never changes it again.
+# arfanhistory1 settings. every value here is the default.
+# the picker saves a copy to ~/.config/arfanhistory1/config.yaml the first time it opens, and never changes it again.
 # changes apply the next time you press up arrow.
 
 # most commands to show at once, 1 to 100. a short window shows fewer.
 height: 14
+
+# lines of the selected command to show below the filter, 0 to 20. 0 turns the preview off.
+preview: 4
 
 # how many commands back each one is: true or false.
 numbers: true
@@ -14,25 +17,27 @@ ages: true
 # auto uses the colors the terminal supports. never uses none.
 color: auto
 
-# colors: a name, or a number from 0 to 255.
-# names: black, red, green, yellow, blue, magenta, cyan, white, gray, and bright-red, bright-blue and so on.
+# colors that follow your terminal's theme:
+#   black, red, green, yellow, blue, magenta, cyan, white, gray, and bright-red, bright-blue and so on.
+#   default is the theme's text color, and dim is a fainter version of it.
+# a number from 16 to 255 is a fixed color that ignores most themes.
 
 # columns
-number-color: 244
+number-color: dim
 
-age-color: 32
+age-color: blue
 
 # parts of a command
-program-color: 30
+program-color: green
 
-flag-color: 67
+flag-color: cyan
 
-string-color: 133
+string-color: magenta
 
 # letters that match the filter
-match-color: 166
+match-color: red
 
-# the selected row
-selected-color: 25
+# the selected row. auto uses the theme's background as the text color.
+selected-color: blue
 
-selected-text-color: 255
+selected-text-color: auto

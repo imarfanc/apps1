@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-name=arfanhistory
+name=arfanhistory1
 action=${1:-}
 if (( $# > 1 )) || [[ -n $action && $action != --demo && $action != --selftest ]]; then
   echo "Usage: ./build.sh [--demo | --selftest]" >&2
@@ -36,23 +36,26 @@ fi
 failed=0
 for job in "${compiling[@]}"; do wait "$job" || failed=1; done
 if (( failed )); then exit 1; fi
+# Shells opened before the rename still run the old name.
+ln -sfn "$name" build/arfanhistory
 
 case $action in
   --demo)
     progress 'Open zsh with fake history: press Up, or type exit'
-    home=$(mktemp -d "${TMPDIR:-/tmp}/arfanhistory-demo.XXXXXXXX")
+    home=$(mktemp -d "${TMPDIR:-/tmp}/arfanhistory1-demo.XXXXXXXX")
     trap 'rm -rf "$home"' EXIT
     cp demo/zshrc "$home/.zshrc"
     awk -v now="$(date +%s)" -f demo/history.awk demo/history > "$home/history"
     # A copy of your settings, if you name a file. Otherwise the picker creates the default one in the temporary home.
-    if [[ -n ${ARFANHISTORY_CONFIG:-} ]]; then
-      mkdir -p "$home/.config/arfanhistory"
-      cp "$ARFANHISTORY_CONFIG" "$home/.config/arfanhistory/config.yaml"
+    settings=${ARFANHISTORY1_CONFIG:-${ARFANHISTORY_CONFIG:-}}
+    if [[ -n $settings ]]; then
+      mkdir -p "$home/.config/arfanhistory1"
+      cp "$settings" "$home/.config/arfanhistory1/config.yaml"
     fi
     # A clean environment and home, and -d for no global startup files: nothing of the real shell is read or written.
     env -i HOME="$home" ZDOTDIR="$home" TERM="${TERM:-xterm-256color}" LANG=en_US.UTF-8 PATH=/usr/bin:/bin \
       COLORTERM="${COLORTERM:-}" NO_COLOR="${NO_COLOR:-}" \
-      ARFANHISTORY_PLUGIN="$PWD/shell/arfanhistory.zsh" /bin/zsh -d -i || true
+      ARFANHISTORY1_PLUGIN="$PWD/shell/arfanhistory1.zsh" /bin/zsh -d -i || true
     exit 0;;
   --selftest)
     progress 'Run unit tests'
