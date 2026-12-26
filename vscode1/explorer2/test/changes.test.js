@@ -1,7 +1,10 @@
 const { vscode, state, reset } = require('./fake-vscode');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ChangesTree, changeColors } = require('../lib/changes');
+const { open } = require('./fake-page');
+const { ChangesTree } = require('../lib/changes');
+const { WebTree } = require('../lib/webtree');
+const { GLYPHS } = require('../media/glyphs');
 
 const change = (root, file, status, from) => ({
   uri: vscode.Uri.file(`${root}/${file}`), originalUri: vscode.Uri.file(`${root}/${from || file}`), status,
@@ -35,27 +38,37 @@ const DATA = {
 async function setup(repos, saved = {}) {
   reset();
   const api = {
+    git: { path: 'git' },
     repositories: repos,
     onDidOpenRepository: () => ({ dispose() {} }), onDidCloseRepository: () => ({ dispose() {} }),
     toGitUri: (uri, ref) => uri.with({ scheme: 'git', query: ref }),
   };
   state.extensions['vscode.git'] = { activate: async () => ({ enabled: true, getAPI: () => api }) };
+  WebTree.all.clear();
   const tree = new ChangesTree('explorer2.changes', { get: (k) => saved[k], update: async (k, v) => { saved[k] = v; } });
   await tree.connect();
+  const page = open(tree);
+  await page.send({ type: 'ready' });
   state.commands = [];
   const at = (group, file = '', root = '/r') => tree.nodes.get(`${root}|${group}${file && `|${file}`}`);
-  return { tree, at, saved, labels: () => tree.getChildren().filter((n) => n.isGroup).map((n) => n.label) };
+  const row = (group, file, root) => page.last('rows').rows.find((r) => r.key === at(group, file, root).key);
+  /** Git reports again: the lists are replaced and the page is redrawn. */
+  const report = async (repo, lists) => {
+    Object.assign(repo.state, fakeRepo(repo.rootUri.path, lists).state, { onDidChange: repo.state.onDidChange });
+    tree.build();
+    await tree.view.queue;
+  };
+  return { tree, page, row, report, at, saved, labels: () => tree.getChildren().filter((n) => n.isGroup).map((n) => n.label) };
 }
 
-test('groups, folders and status letters', async () => {
-  const { tree, at, labels } = await setup([fakeRepo('/r', DATA)]);
+test('groups, folders, counts, status letters and colors', async () => {
+  const { tree, at, row, labels } = await setup([fakeRepo('/r', DATA)]);
   assert.deepEqual(labels(), ['Staged Changes', 'Changes']);
   assert.deepEqual(at('working').children.map((n) => n.label), ['src', 'notes.txt']);
   const letter = (node) => tree.getTreeItem(node).description;
   assert.deepEqual([at('staged', 'new.js'), at('working', 'src/deep/b.js'), at('working', 'notes.txt')].map(letter), ['R ← old.js', 'D', 'U']);
-  const color = (uri) => changeColors.provideFileDecoration(uri)?.color.id;
-  assert.equal(color(tree.getTreeItem(at('staged', 'src/a.js')).resourceUri), 'gitDecoration.modifiedResourceForeground');
-  assert.equal(color(vscode.Uri.file('/r/src/a.js')), undefined);
+  assert.deepEqual([row('staged', 'new.js').detail, row('staged', 'new.js').color], ['R ← old.js', 'renamed']);
+  assert.deepEqual([row('working', 'notes.txt').color, row('staged').detail], ['untracked', '2']);
 });
 
 test('All, Staged and Changes choose the groups and are remembered', async () => {
@@ -78,29 +91,49 @@ test('All, Staged and Changes choose the groups and are remembered', async () =>
   assert.equal(again.tree.getChildren().at(-1).label, 'No unstaged changes.');
 });
 
-test('dividers are plain, dimmed lines above Staged Changes and Changes only', async () => {
-  const { tree } = await setup([fakeRepo('/r', { ...DATA, merge: [['c.txt', 18]] })]);
-  const roots = tree.getChildren();
-  const dividers = roots.filter((n) => n.divider);
-  assert.deepEqual(dividers.map((n) => roots[roots.indexOf(n) + 1].label), ['Staged Changes', 'Changes']);
-  for (const node of dividers) {
-    const row = tree.getTreeItem(node);
-    assert.equal(row.label, ''); // the label would be bright
-    assert.match(row.description, /^─+$/); // end caps would leave gaps
-    assert.equal(row.accessibilityInformation.role, 'separator');
-    assert.equal(row.command, undefined);
-    assert.equal(row.iconPath, undefined);
-    assert.deepEqual(node.children, []);
-  }
-  assert.equal(new Set(dividers.map((n) => tree.getTreeItem(n).id)).size, 2);
+test('dividers are above Staged Changes and Changes only, and nothing can be done to them', async () => {
+  const { page } = await setup([fakeRepo('/r', { ...DATA, merge: [['c.txt', 18]] })]);
+  const { rows } = page.last('rows');
+  const dividers = rows.filter((r) => r.divider);
+  assert.deepEqual(dividers.map((r) => rows[rows.indexOf(r) + 1].label), ['Staged Changes', 'Changes']);
+  for (const divider of dividers) assert.deepEqual([divider.skip, divider.draggable, divider.buttons], [true, undefined, undefined]);
+  assert.equal(new Set(dividers.map((r) => r.key)).size, 2);
 });
 
-test('only selected file and folder rows are marked to show buttons', async () => {
-  const { tree, at } = await setup([fakeRepo('/r', DATA)]);
-  const row = at('working', 'src/a.js');
-  tree.view.select([tree.getChildren()[0], at('working'), at('staged'), row]); // the first is the All row
-  assert.deepEqual(state.commands.at(-1), ['setContext', 'explorer2.changes.selected', [tree.getTreeItem(row).contextValue]]);
-  assert.match(tree.getTreeItem(row).contextValue, /^working\.file\|/);
+test('each row has its buttons, and Open File is only for selected files', async () => {
+  const { tree, page, row } = await setup([fakeRepo('/r', { ...DATA, merge: [['c.txt', 18]] })]);
+  assert.deepEqual(row('working', 'src/a.js')?.buttons, undefined); // src is closed
+  await page.send({ type: 'toggle', key: row('working', 'src/').key, open: true });
+  assert.deepEqual(row('working', 'src/a.js').buttons, ['reveal', 'openFile', 'discard', 'stage']);
+  assert.deepEqual(row('working', 'src/').buttons, ['reveal', 'discard', 'stage']);
+  assert.deepEqual(row('working').buttons, ['discard', 'stage']);
+  assert.deepEqual(row('staged').buttons, ['unstage']);
+  assert.deepEqual(row('staged', 'new.js').buttons, ['reveal', 'openFile', 'unstage']);
+  assert.deepEqual(row('merge', 'c.txt').buttons, ['reveal', 'openFile', 'stage']);
+  const { actions } = page.last('rows');
+  assert.deepEqual(Object.keys(actions).filter((id) => actions[id].selected), ['openFile']);
+  for (const { icon } of Object.values(actions)) assert.ok(GLYPHS[icon], icon);
+  for (const { glyph } of page.last('rows').rows) if (glyph) assert.ok(GLYPHS[glyph], glyph);
+  state.settings['revealChangedFile.showOnFolders'] = false;
+  state.settings['revealChangedFile.icon'] = 'target';
+  tree.refresh();
+  await tree.view.queue;
+  assert.deepEqual(row('working', 'src/').buttons, ['discard', 'stage']);
+  assert.equal(page.last('rows').actions.reveal.icon, 'target');
+});
+
+test('a button acts on its row, or on the selection it is part of', async () => {
+  const { page, row, at } = await setup([fakeRepo('/r', DATA)]);
+  const notes = row('working', 'notes.txt').key;
+  const src = row('working', 'src/').key;
+  await page.send({ type: 'action', id: 'stage', key: notes, keys: [notes, src] });
+  assert.deepEqual(state.commands.at(-1), ['explorer2.stage', at('working', 'notes.txt'), [at('working', 'notes.txt'), at('working', 'src/')]]);
+  await page.send({ type: 'action', id: 'reveal', key: notes, keys: [notes] });
+  assert.deepEqual(state.commands.at(-1).slice(0, 2), ['revealChangedFile.revealInExplorer', at('working', 'notes.txt')]);
+  const before = state.commands.length;
+  await page.send({ type: 'action', id: 'discard', key: 'gone', keys: ['gone', notes] });
+  assert.equal(state.commands.length, before);
+  assert.match(state.errors[0], /no longer there/);
 });
 
 test('refresh confirms only after Git has finished, even with no changes', async () => {
@@ -191,6 +224,61 @@ test('discard asks first and says what is lost', async () => {
   assert.match(state.dialogs.at(-1).options.detail, /deleted permanently/);
 });
 
+test('discard reaches only the rows that were shown, however the list changes meanwhile', async (t) => {
+  const { activate } = require('../extension');
+  const repo = fakeRepo('/r', { working: [['a.txt', 5], ['b.txt', 5], ['c.txt', 5]] });
+  const { report, tree } = await setup([repo]);
+  const context = { subscriptions: [], workspaceState: { get() {}, async update() {} } };
+  await activate(context);
+  t.after(() => context.subscriptions.forEach((d) => d.dispose()));
+  const discard = state.registered['explorer2.discard'];
+  const view = [...WebTree.all].find((v) => v.viewId === 'explorer2.changesBar');
+  const page = open({ view });
+  await page.send({ type: 'ready' });
+  const key = (name) => page.key(name);
+  const [a, b, c] = ['a.txt', 'b.txt', 'c.txt'].map(key);
+  const relist = async (working) => { await report(repo, { working }); view.provider.build(); await view.queue; };
+  // The menu opened with a and b selected. Then a was staged elsewhere and the
+  // user's selection moved to c: only b is left of what the menu was for.
+  const menu = { explorer2View: 'explorer2.changesBar', explorer2Key: b, explorer2Keys: [a, b] };
+  await relist([['b.txt', 5], ['c.txt', 5], ['d.txt', 5]]);
+  await page.send({ type: 'state', selected: [b, c], focus: c });
+  state.answers = ['Discard'];
+  await discard(menu);
+  assert.match(state.dialogs.at(-1).message, /“b\.txt”/);
+  assert.deepEqual(repo.calls, [['clean', '/r/b.txt']]);
+  // The row itself is gone: nothing happens to the one that took its place.
+  await relist([['c.txt', 5], ['d.txt', 5]]);
+  await discard({ ...menu, explorer2Keys: [b] });
+  assert.match(state.errors.at(-1), /no longer there/);
+  // The list changes while the question is open.
+  const file = tree.nodes.get(c);
+  state.answers = [async () => { await report(repo, { working: [['c.txt', 7], ['d.txt', 5]] }); return 'Discard'; }];
+  await assert.rejects(tree.discard([file]), /nothing was discarded/);
+  state.answers = [async () => { await report(repo, { working: [['c.txt', 7], ['d.txt', 5], ['e.txt', 5]] }); return 'Move to Trash'; }];
+  await tree.discard([tree.nodes.get(c)]); // others came, this one is as it was
+  assert.deepEqual(repo.calls.slice(1), [['clean', '/r/c.txt']]);
+});
+
+test('a refresh moving one selected file to staged cancels the entire discard', async () => {
+  const repo = fakeRepo('/r', { working: [['a.txt', 5], ['b.txt', 5]] });
+  const { tree, at, report } = await setup([repo]);
+  state.answers = [async () => {
+    await report(repo, { staged: [['b.txt', 0]], working: [['a.txt', 5], ['new.txt', 5]] });
+    return 'Discard';
+  }];
+  await assert.rejects(tree.discard([at('working', 'a.txt'), at('working', 'b.txt')]), /nothing was discarded/);
+  assert.deepEqual(repo.calls, []);
+});
+
+test('a folder that gets a new file while the question is open keeps that file', async () => {
+  const repo = fakeRepo('/r', { working: [['src/a.js', 5]] });
+  const { tree, at, report } = await setup([repo]);
+  state.answers = [async () => { await report(repo, { working: [['src/a.js', 5], ['src/new.js', 7]] }); return 'Discard'; }];
+  await tree.discard([at('working', 'src/')]);
+  assert.deepEqual(repo.calls, [['clean', '/r/src/a.js']]);
+});
+
 test('staging a conflict asks first', async () => {
   const repo = fakeRepo('/r', { merge: [['c.txt', 18]] });
   const { tree, at } = await setup([repo]);
@@ -242,6 +330,66 @@ test('drag between groups stages and unstages', async () => {
   assert.deepEqual(repo.calls, [['add', '/r/notes.txt'], ['revert', '/r/src/a.js']]);
 });
 
+test('rows go between the two copies of the view, but not to or from other places', async () => {
+  const repo = fakeRepo('/r', DATA);
+  const { tree, page, row, at } = await setup([repo]);
+  const other = new ChangesTree('explorer2.changesBar', { get() {}, async update() {} });
+  await other.connect();
+  const second = open(other);
+  await second.send({ type: 'ready' });
+  await page.send({ type: 'drag', keys: [row('working', 'notes.txt').key], text: '/r/notes.txt' });
+  assert.equal(second.last('visiting').text, '/r/notes.txt');
+  await second.send({ type: 'drop', target: at('staged').key, visiting: true });
+  assert.deepEqual(repo.calls, [['add', '/r/notes.txt']]);
+  await page.send({ type: 'dragend' });
+  const files = { takesFrom: ChangesTree.prototype.takesFrom };
+  assert.equal(files.takesFrom({}), false);
+  assert.deepEqual([page.last('rows').drops, page.last('rows').outside], ['groups', undefined]);
+  assert.deepEqual(['staged', 'working'].map((g) => row(g).takesDrops), [true, true]);
+  tree.dispose();
+  other.dispose();
+});
+
+test('deleted files have no path to drag out and nothing to open in a browser', async () => {
+  const { tree, at } = await setup([fakeRepo('/r', {
+    staged: [['gone.html', 2], ['later.html', 0], ['ok.html', 0]],
+    working: [['later.html', 6], ['old/x.svg', 6], ['page.html', 5], ['a.js', 5]],
+    untracked: [['new.png', 7]],
+  })]);
+  const seen = (group, file) => { const { path, browser } = tree.getTreeItem(at(group, file)).row; return [path, browser]; };
+  assert.deepEqual(seen('staged', 'gone.html'), [undefined, false]);
+  assert.deepEqual(seen('staged', 'later.html'), [undefined, false]); // staged, then deleted
+  assert.deepEqual(seen('working', 'later.html'), [undefined, false]);
+  assert.deepEqual(seen('working', 'old/'), [undefined, false]); // nothing left in it
+  assert.deepEqual(seen('staged', 'ok.html'), ['/r/ok.html', true]);
+  assert.deepEqual(seen('working', 'page.html'), ['/r/page.html', true]);
+  assert.deepEqual(seen('working', 'a.js'), ['/r/a.js', false]);
+  assert.deepEqual(seen('untracked', 'new.png'), ['/r/new.png', true]);
+  const data = new Map();
+  tree.handleDrag([at('staged', 'gone.html'), at('working', 'page.html')], data);
+  assert.equal(data.get('text/uri-list').value, 'file:///r/page.html');
+});
+
+test('a double-click or Enter keeps the diff open', async () => {
+  const { page, tree, row } = await setup([fakeRepo('/r', DATA)]);
+  await page.send({ type: 'run', key: row('staged', 'new.js').key, pin: true });
+  assert.deepEqual(state.commands.at(-1).slice(0, 1), ['explorer2.openChange']);
+  const [, , key, options] = state.commands.at(-1);
+  await tree.openChange(tree.nodes.get(key), options);
+  assert.deepEqual(state.commands.at(-1).at(-1), { preview: false, preserveFocus: false });
+});
+
+test('the selected filter button stays selected, and messages reach the page', async () => {
+  const { tree, page } = await setup([fakeRepo('/r', DATA)]);
+  await page.send({ type: 'state', selected: ['filter|staged'], focus: 'filter|staged' });
+  await tree.show('staged');
+  await tree.view.queue;
+  assert.deepEqual(tree.view.selection.map((n) => n.key), ['filter|staged']);
+  const { page: none } = await setup([]);
+  assert.equal(none.last('rows').message, 'No Git repository is open.');
+  assert.equal(none.last('rows').rows.length, 0);
+});
+
 test('two repositories stay separate', async () => {
   const one = fakeRepo('/one', DATA);
   const two = fakeRepo('/two', DATA);
@@ -251,16 +399,12 @@ test('two repositories stay separate', async () => {
   assert.deepEqual([one.calls, two.calls], [[['add', '/one/notes.txt']], [['add', '/two/notes.txt']]]);
 });
 
-test('Changes 2 expands a group without replacing rows or redrawing the tree', async () => {
-  const { tree, at } = await setup([fakeRepo('/r', DATA)]);
+test('Changes 2 expands a group in one go', async () => {
+  const { tree, page, at } = await setup([fakeRepo('/r', DATA)]);
   const folder = at('working', 'src/');
-  const id = tree.getTreeItem(folder).id;
-  const redraws = [];
-  tree.onDidChangeTreeData(row => redraws.push(row));
   assert.equal(await tree.folds.click(at('working')), 'expanded');
-  assert.equal(state.reveals.at(-1)[1].expand, 3);
-  assert.equal(tree.getTreeItem(folder).id, id);
-  assert.deepEqual(redraws, []);
+  assert.ok(tree.folds.open.has(folder.key));
+  assert.ok(page.last('rows').rows.some((r) => r.label === 'b.js'));
 });
 
 test('Changes resolves Icons 2 by current filename and longest suffix without losing Git colors', async (t) => {
@@ -274,7 +418,7 @@ test('Changes resolves Icons 2 by current filename and longest suffix without lo
   t.after(resetIcons);
   const row = tree.getTreeItem(at('staged', 'package.json'));
   assert.match(row.iconPath.fsPath, /nodejs\.svg$/);
-  assert.ok(changeColors.provideFileDecoration(row.resourceUri));
+  assert.equal(row.row.color, 'renamed');
   assert.match(tree.getTreeItem(at('working', 'types.d.ts')).iconPath.fsPath, /typescript-def\.svg$/);
   assert.match(tree.getTreeItem(at('working', 'app.JS')).iconPath.fsPath, /javascript\.svg$/);
   state.settings['workbench.iconTheme'] = 'other';

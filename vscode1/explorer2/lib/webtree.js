@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { randomBytes } = require('crypto');
 const { iconFolder } = require('./icons');
+const { GLYPHS } = require('../media/glyphs');
 
 const MEDIA = vscode.Uri.file(path.join(__dirname, '..', 'media'));
 
@@ -12,6 +13,14 @@ const MEDIA = vscode.Uri.file(path.join(__dirname, '..', 'media'));
  * dimmed rows, and clearing the selection. It takes the same data provider and
  * offers the parts of `TreeView` that Explorer 2 uses.
  *
+ * Both EXPLORER 2 and CHANGES 2 are drawn with it. What only one of them has comes
+ * from its provider:
+ * - `webOptions`: `title`, `mime` for its own drags, `drops` ('folders' or
+ *   'groups'), `outside` if it takes files from elsewhere, `needsFolder`
+ * - `actions()`: the buttons rows can have, id -> { icon, title, command, selected }
+ * - `takesFrom(provider)`: whether rows of another view may be dropped here
+ * - `item.row` in `getTreeItem`: more for the page to know about a row
+ *
  * Open folders are the provider's business: rows follow `collapsibleState`, and
  * opening or closing one only fires the event. The page (media/tree.js) draws
  * rows and handles the mouse and keyboard; rows, commands and drops stay here.
@@ -19,6 +28,7 @@ const MEDIA = vscode.Uri.file(path.join(__dirname, '..', 'media'));
 class WebTree {
   constructor(viewId, { treeDataProvider, dragAndDropController }) {
     Object.assign(this, { viewId, provider: treeDataProvider, drops: dragAndDropController });
+    WebTree.all.add(this);
     this.selection = [];
     this.focused = undefined; // the row the keyboard is on, selected or not
     this.children = new Map(); // key ('' at the top) -> nodes, for rows on screen
@@ -43,11 +53,23 @@ class WebTree {
   }
 
   dispose() {
+    WebTree.all.delete(this);
+    if (WebTree.drag && WebTree.drag.tree === this) WebTree.drag = undefined;
     this.disposables.forEach((d) => d.dispose());
   }
 
   get visible() {
     return !!this.view && this.view.visible;
+  }
+
+  /** A line above the rows, like `TreeView.message`. */
+  set message(text) {
+    this.note = text;
+    this.sendRows();
+  }
+
+  get message() {
+    return this.note;
   }
 
   // --- the page ---
@@ -70,10 +92,10 @@ class WebTree {
 <link rel="stylesheet" href="${media('tree.css')}">
 </head>
 <body data-vscode-context='{"preventDefaultContextMenuItems":true}'>
-<div id="tree" role="tree" aria-label="EXPLORER 2" aria-multiselectable="true" tabindex="0"><div id="rows" role="presentation"></div></div>
+<div id="message" hidden></div>
+<div id="tree" role="tree" aria-label="${this.provider.webOptions.title}" aria-multiselectable="true" tabindex="0"><div id="rows" role="presentation"></div></div>
 <div id="empty" hidden><p>No folder is open.</p><button id="open">Open Folder</button></div>
-<script nonce="${nonce}" src="${media('selection.js')}"></script>
-<script nonce="${nonce}" src="${media('tree.js')}"></script>
+${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script nonce="${nonce}" src="${media(name)}"></script>`).join('\n')}
 </body>
 </html>`;
   }
@@ -100,6 +122,7 @@ class WebTree {
           await this.update();
           this.sendRows();
           this.sendState(false);
+          this.sendDrag();
           break;
         case 'state':
           this.setState(message.selected.map((key) => this.shown.get(key)).filter(Boolean), this.shown.get(message.focus));
@@ -111,6 +134,20 @@ class WebTree {
           break;
         case 'run':
           if (node) await this.run(node, message);
+          break;
+        case 'action': {
+          const action = this.provider.actions()[message.id];
+          if (!node || !action) throw new Error('That row is no longer there.');
+          await vscode.commands.executeCommand(action.command, node, message.keys.map((key) => this.shown.get(key)).filter(Boolean));
+          break;
+        }
+        case 'drag':
+          WebTree.drag = { tree: this, nodes: message.keys.map((key) => this.shown.get(key)).filter(Boolean), text: message.text };
+          for (const tree of WebTree.all) tree.sendDrag();
+          break;
+        case 'dragend':
+          WebTree.drag = undefined;
+          for (const tree of WebTree.all) tree.sendDrag();
           break;
         case 'drop':
           await this.drop(message);
@@ -132,18 +169,28 @@ class WebTree {
     const args = [...command.arguments];
     if (command.command === 'vscode.open') {
       args.push({ preview: !pin, preserveFocus: !pin, ...(side && { viewColumn: vscode.ViewColumn.Beside }) });
-    }
+    } else if (command.command === 'explorer2.openChange') args.push({ pin, side });
     await vscode.commands.executeCommand(command.command, ...args);
   }
 
-  async drop({ target, keys, uris, files }) {
+  /** Tells the page about a drag that started in another view, or that it ended. */
+  sendDrag() {
+    const { drag } = WebTree;
+    const here = drag && drag.tree !== this && this.provider.takesFrom(drag.tree.provider);
+    this.post({ type: 'visiting', text: here ? drag.text : undefined });
+  }
+
+  async drop({ target, keys, visiting, uris, files }) {
     if (files) return this.dropFiles(target, files);
     const data = new vscode.DataTransfer();
-    if (keys) this.drops.handleDrag(keys.map((key) => this.shown.get(key)).filter(Boolean), data);
+    if (visiting) {
+      if (!WebTree.drag) return;
+      WebTree.drag.tree.drops.handleDrag(WebTree.drag.nodes, data);
+    } else if (keys) this.drops.handleDrag(keys.map((key) => this.shown.get(key)).filter(Boolean), data);
     else data.set('text/uri-list', new vscode.DataTransferItem(uris));
     // A row that has gone away must not turn into a drop on the workspace folder.
     if (target !== undefined && !this.shown.has(target)) return;
-    await this.drops.handleDrop(this.shown.get(target), data);
+    await this.drops.handleDrop(this.shown.get(target), data, { visiting });
   }
 
   /** Files whose contents came from the page: saved to a temporary folder, then dropped from there. */
@@ -237,17 +284,24 @@ class WebTree {
       if (!known.has(id)) known.set(id, icons.push(pair.map((uri) => String(this.view.webview.asWebviewUri(uri)))) - 1);
       return known.get(id);
     };
+    const { mime, drops, outside, needsFolder } = this.provider.webOptions;
     const tree = vscode.workspace.getConfiguration('workbench.tree');
     this.post({
       type: 'rows',
       viewId: this.viewId,
       indent: tree.get('indent', 8),
       guides: tree.get('renderIndentGuides', 'onHover'),
-      empty: !(vscode.workspace.workspaceFolders || []).length,
+      message: this.note,
+      mime,
+      drops,
+      outside,
+      actions: this.provider.actions(),
+      empty: needsFolder && !(vscode.workspace.workspaceFolders || []).length,
       icons,
       rows: this.rows.map(({ node, item, depth, open, position, size }) => ({
-        key: node.key, label: item.label, title: item.tooltip, kind: item.contextValue, ignored: !!item.ignored,
+        key: node.key, label: item.label, detail: item.description, title: item.tooltip, kind: item.contextValue,
         icon: icon(item.iconPath), depth, open, position, size,
+        glyph: item.iconPath && GLYPHS[item.iconPath.id] ? item.iconPath.id : undefined, ...item.row,
       })),
     });
   }
@@ -306,5 +360,8 @@ class WebTree {
     while (!(this.visible && this.ready) && Date.now() < giveUp) await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
+
+WebTree.all = new Set();
+WebTree.drag = undefined; // { tree, nodes, text } while rows of any view are dragged
 
 module.exports = { WebTree };

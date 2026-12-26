@@ -34,7 +34,7 @@ function reset(folders = []) {
   Object.assign(state, {
     folders: folders.map((p) => ({ uri: Uri.file(p), name: path.basename(p) })),
     settings: { 'files.exclude': { '**/.git': true, '**/.DS_Store': true } },
-    answers: [], dialogs: [], errors: [], commands: [], trashed: [], reveals: [], configListeners: [], registered: {}, webviews: {}, extensions: {}, documents: [], clipboard: '', explorerSelection: '',
+    answers: [], dialogs: [], errors: [], commands: [], trashed: [], reveals: [], configListeners: [], registered: {}, webviews: {}, extensions: {}, documents: [], external: [], clipboard: '', explorerSelection: '',
   });
 }
 reset();
@@ -54,7 +54,7 @@ const vscode = {
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
   StatusBarAlignment: { Left: 1 },
   ConfigurationTarget: { Global: 1 },
-  env: { clipboard: { readText: async () => state.clipboard, writeText: async (text) => { state.clipboard = text; } } },
+  env: { openExternal: async (uri) => { state.external.push(uri); return true; }, clipboard: { readText: async () => state.clipboard, writeText: async (text) => { state.clipboard = text; } } },
   ViewColumn: { Beside: -2 },
   TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } },
   ThemeIcon: Object.assign(class { constructor(id) { this.id = id; } }, { Folder: 'theme-folder' }),

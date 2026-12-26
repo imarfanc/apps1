@@ -151,13 +151,14 @@ const STATUS = [
   ['!', 'Conflict: both added', 'conflicting'],
   ['!', 'Conflict: both deleted', 'conflicting'],
   ['!', 'Conflict: both modified', 'conflicting'],
-].map(([letter, text, color]) => ({ letter, text, color: `gitDecoration.${color}ResourceForeground` }));
+].map(([letter, text, color]) => ({ letter, text, color })); // named as in gitDecoration.<color>ResourceForeground
 
 function statusInfo(status) {
-  return STATUS[status] || { letter: '?', text: 'Changed', color: 'foreground' };
+  return STATUS[status] || { letter: '?', text: 'Changed' };
 }
 
 const isUntracked = (status) => status === 7 || status === 8;
+const isDeleted = (status) => status === 2 || status === 6 || status === 17;
 
 /**
  * Which versions of a file to compare. A side is a git ref, or 'file' for the
@@ -203,5 +204,5 @@ function changeTree(changes) {
 }
 
 module.exports = {
-  changeTree, compareNodes, compileExcludes, diffSides, isInside, isUntracked, nameProblem, planTransfer, statusInfo, topmost,
+  changeTree, compareNodes, compileExcludes, diffSides, isDeleted, isInside, isUntracked, nameProblem, planTransfer, statusInfo, topmost,
 };

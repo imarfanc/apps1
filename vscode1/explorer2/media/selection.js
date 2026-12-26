@@ -1,5 +1,7 @@
 // Which rows are selected and which one the keyboard is on. No page or VS Code
-// calls, so node can test it. Rows are the visible ones, in order.
+// calls, so node can test it. Rows are the visible ones, in order. A row marked
+// `skip` is never selected or focused. One marked `alone` is a button, so it is
+// not selected together with others.
 class TreeSelection {
   constructor() {
     this.rows = [];
@@ -40,6 +42,8 @@ class TreeSelection {
   }
 
   toggle(key) {
+    if (this.row(key).alone) return this.only(key);
+    for (const other of this.selected) if (this.row(other).alone) this.selected.delete(other);
     if (!this.selected.delete(key)) this.selected.add(key);
     this.focusOn(key);
     this.anchor = key;
@@ -49,12 +53,16 @@ class TreeSelection {
   extend(key) {
     if (!this.index.has(this.anchor)) this.anchor = this.focus ?? key;
     const [from, to] = [this.index.get(this.anchor), this.index.get(key)].sort((a, b) => a - b);
-    this.selected = new Set(this.rows.slice(from, to + 1).map((row) => row.key));
+    this.selected = this.several(this.rows.slice(from, to + 1));
     this.focusOn(key);
   }
 
   all() {
-    this.selected = new Set(this.rows.map((row) => row.key));
+    this.selected = this.several(this.rows);
+  }
+
+  several(rows) {
+    return new Set(rows.filter((row) => !row.skip && !row.alone).map((row) => row.key));
   }
 
   /** Nothing selected and nothing focused. The next arrow key starts where the keyboard was. */
@@ -68,7 +76,12 @@ class TreeSelection {
   step(delta) {
     if (!this.rows.length) return undefined;
     const from = this.focus === undefined ? this.last : this.index.get(this.focus) + delta;
-    return this.rows[Math.max(0, Math.min(this.rows.length - 1, from))].key;
+    const start = Math.max(0, Math.min(this.rows.length - 1, from));
+    const way = delta < 0 ? -1 : 1;
+    for (const next of [way, -way]) {
+      for (let i = start; i >= 0 && i < this.rows.length; i += next) if (!this.rows[i].skip) return this.rows[i].key;
+    }
+    return undefined;
   }
 
   parentOf(key) {
@@ -89,7 +102,7 @@ class TreeSelection {
     const start = (this.focus === undefined ? -1 : this.index.get(this.focus)) + (wanted.length === 1 || this.focus === undefined ? 1 : 0);
     for (let i = 0; i < this.rows.length; i++) {
       const row = this.rows[(start + i) % this.rows.length];
-      if (row.label.toLowerCase().startsWith(wanted)) return row.key;
+      if (!row.skip && row.label.toLowerCase().startsWith(wanted)) return row.key;
     }
     return undefined;
   }

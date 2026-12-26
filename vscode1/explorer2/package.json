@@ -2,7 +2,7 @@
   "name": "explorer-2",
   "displayName": "explorer2",
   "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,
@@ -51,7 +51,8 @@
         {
           "id": "explorer2.changes",
           "name": "CHANGES 2",
-          "icon": "media/changes.svg"
+          "icon": "media/changes.svg",
+          "type": "webview"
         }
       ],
       "explorer2-files": [
@@ -68,7 +69,8 @@
           "id": "explorer2.changesBar",
           "name": "CHANGES 2",
           "icon": "media/changes.svg",
-          "when": "!explorer2.hide.changes"
+          "when": "!explorer2.hide.changes",
+          "type": "webview"
         }
       ]
     },
@@ -181,6 +183,11 @@
       {
         "command": "explorer2.copyRelativePath",
         "title": "Copy Relative Path",
+        "category": "Explorer 2"
+      },
+      {
+        "command": "explorer2.openInBrowser",
+        "title": "Open in Browser",
         "category": "Explorer 2"
       },
       {
@@ -380,108 +387,6 @@
           "group": "navigation@4"
         }
       ],
-      "view/item/context": [
-        {
-          "command": "explorer2.openFile",
-          "when": "view == explorer2.changes && viewItem =~ /\\.file\\|/ && viewItem in explorer2.changes.selected",
-          "group": "inline@1"
-        },
-        {
-          "command": "explorer2.openFile",
-          "when": "view == explorer2.changesBar && viewItem =~ /\\.file\\|/ && viewItem in explorer2.changesBar.selected",
-          "group": "inline@1"
-        },
-        {
-          "command": "revealChangedFile.revealInExplorer",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'files'",
-          "group": "inline@-1"
-        },
-        {
-          "command": "revealChangedFile.revealInExplorer.folder-opened",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'folder-opened'",
-          "group": "inline@-1"
-        },
-        {
-          "command": "revealChangedFile.revealInExplorer.list-tree",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'list-tree'",
-          "group": "inline@-1"
-        },
-        {
-          "command": "revealChangedFile.revealInExplorer.target",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'target'",
-          "group": "inline@-1"
-        },
-        {
-          "command": "revealChangedFile.revealInExplorer.location",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'location'",
-          "group": "inline@-1"
-        },
-        {
-          "command": "revealChangedFile.revealInExplorer.eye",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /\\.(file|folder)\\|/ && (viewItem =~ /\\.file\\|/ || config.revealChangedFile.showOnFolders) && config.revealChangedFile.icon == 'eye'",
-          "group": "inline@-1"
-        },
-        {
-          "command": "explorer2.stage",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /^(merge|working|untracked)\\./",
-          "group": "inline@3"
-        },
-        {
-          "command": "explorer2.unstage",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /^staged\\./",
-          "group": "inline@3"
-        },
-        {
-          "command": "explorer2.discard",
-          "when": "view =~ /^explorer2\\.changes(Bar)?$/ && viewItem =~ /^(working|untracked)\\./",
-          "group": "inline@2"
-        },
-        {
-          "command": "explorer2.openChange",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.file\\|/ && !listMultiSelection",
-          "group": "1_open@1"
-        },
-        {
-          "command": "explorer2.openFile",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.file\\|/",
-          "group": "1_open@2"
-        },
-        {
-          "command": "explorer2.stage",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^(merge|working|untracked)\\./",
-          "group": "2_git@1"
-        },
-        {
-          "command": "explorer2.unstage",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^staged\\./",
-          "group": "2_git@1"
-        },
-        {
-          "command": "explorer2.discard",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^(working|untracked)\\./",
-          "group": "2_git@2"
-        },
-        {
-          "command": "explorer2.commit",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /^staged\\.group\\|/",
-          "group": "2_git@3"
-        },
-        {
-          "command": "explorer2.revealInFinder",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.(file|folder)\\|/ && !listMultiSelection",
-          "group": "3_open@1"
-        },
-        {
-          "command": "explorer2.copyPath",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.(file|folder)\\|/",
-          "group": "5_copy@1"
-        },
-        {
-          "command": "explorer2.copyRelativePath",
-          "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.(file|folder)\\|/",
-          "group": "5_copy@2"
-        }
-      ],
       "webview/context": [
         {
           "command": "explorer2.newFile",
@@ -499,9 +404,14 @@
           "group": "2_open@1"
         },
         {
+          "command": "explorer2.openInBrowser",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind == 'file' && explorer2Browser",
+          "group": "2_open@2"
+        },
+        {
           "command": "explorer2.revealInFinder",
           "when": "webviewId =~ /^explorer2\\.files/ && !explorer2Many && explorer2Kind",
-          "group": "2_open@2"
+          "group": "2_open@3"
         },
         {
           "command": "explorer2.copyPath",
@@ -522,6 +432,56 @@
           "command": "explorer2.delete",
           "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind =~ /^(file|folder)$/",
           "group": "7_change@2"
+        },
+        {
+          "command": "explorer2.openChange",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind == 'file' && !explorer2Many",
+          "group": "1_open@1"
+        },
+        {
+          "command": "explorer2.openFile",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind == 'file'",
+          "group": "1_open@2"
+        },
+        {
+          "command": "explorer2.openInBrowser",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind == 'file' && explorer2Browser",
+          "group": "1_open@3"
+        },
+        {
+          "command": "explorer2.stage",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind && explorer2Group =~ /^(merge|working|untracked)$/",
+          "group": "2_git@1"
+        },
+        {
+          "command": "explorer2.unstage",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind && explorer2Group == 'staged'",
+          "group": "2_git@1"
+        },
+        {
+          "command": "explorer2.discard",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind && explorer2Group =~ /^(working|untracked)$/",
+          "group": "2_git@2"
+        },
+        {
+          "command": "explorer2.commit",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind == 'group' && explorer2Group == 'staged'",
+          "group": "2_git@3"
+        },
+        {
+          "command": "explorer2.revealInFinder",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind =~ /^(file|folder)$/ && !explorer2Many",
+          "group": "3_open@1"
+        },
+        {
+          "command": "explorer2.copyPath",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind =~ /^(file|folder)$/",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "explorer2.copyRelativePath",
+          "when": "webviewId =~ /^explorer2\\.changes/ && explorer2Kind =~ /^(file|folder)$/",
+          "group": "5_copy@2"
         }
       ],
       "commandPalette": [
@@ -543,6 +503,10 @@
         },
         {
           "command": "explorer2.copyRelativePath",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.openInBrowser",
           "when": "false"
         },
         {

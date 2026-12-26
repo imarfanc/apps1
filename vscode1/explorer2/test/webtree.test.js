@@ -4,35 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { open } = require('./fake-page');
 const { FilesTree } = require('../lib/files');
 const { activate } = require('../extension');
-
-/** A stand-in for the page: keeps what it is sent, and can answer. */
-function open(tree, visible = true) {
-  const received = new vscode.EventEmitter();
-  const visibility = new vscode.EventEmitter();
-  const page = {
-    messages: [], shows: 0,
-    last: (type) => page.messages.filter((m) => m.type === type).at(-1),
-    labels: () => page.last('rows').rows.map((row) => row.label),
-    key: (label) => page.last('rows').rows.find((row) => row.label === label).key,
-    send: (message) => tree.view.receive(message),
-    setVisible(value) { view.visible = value; visibility.fire(); },
-  };
-  const view = {
-    visible,
-    show() { page.shows++; },
-    onDidDispose: () => {},
-    onDidChangeVisibility: visibility.event,
-    webview: {
-      cspSource: 'csp:', asWebviewUri: (uri) => `web:${uri.path}`, onDidReceiveMessage: received.event,
-      postMessage: (message) => page.messages.push(message),
-    },
-  };
-  tree.view.resolveWebviewView(view);
-  page.html = view.webview.html;
-  return page;
-}
 
 async function setup(t, files) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'explorer2-web-')));
@@ -201,10 +175,38 @@ test('a menu names its row, and a row that has gone away stops the command', asy
   const page = open(tree);
   await page.send({ type: 'ready' });
   await page.send({ type: 'state', selected: ['a.txt', 'b.txt'].map(page.key), focus: page.key('a.txt') });
-  const menu = (key) => ({ webview: 'explorer2.filesBar', explorer2View: 'explorer2.filesBar', explorer2Key: key });
+  const menu = (key) => ({ webview: 'explorer2.filesBar', explorer2View: 'explorer2.filesBar', explorer2Key: key, explorer2Keys: ['a.txt', 'b.txt'].map(page.key) });
   await state.registered['explorer2.copyPath'](menu(page.key('b.txt')));
   assert.deepEqual(state.commands.at(-1)[2].map((uri) => path.basename(uri.path)), ['a.txt', 'b.txt']);
   await state.registered['explorer2.delete'](menu('gone'));
   assert.deepEqual(state.trashed, []);
   assert.match(state.errors[0], /no longer there/);
+});
+
+test('rows say what other apps can use: a path, and whether a browser shows them', async (t) => {
+  const { page, root } = await setup(t, ['a/x.txt', 'p#1 é.html']);
+  const row = (label) => page.last('rows').rows.find((r) => r.label === label);
+  assert.deepEqual([row('p#1 é.html').path, row('p#1 é.html').browser], [path.join(root, 'p#1 é.html'), true]);
+  assert.deepEqual([row('a').path, row('a').browser, row('a').draggable], [path.join(root, 'a'), false, true]);
+});
+
+test('a drag shows up in the other copy of the view, asks, and moves every file', async (t) => {
+  const { page, has } = await setup(t, ['a/x.txt', 'b.txt', 'c d.txt']);
+  const other = new FilesTree('explorer2.filesBar');
+  t.after(() => other.dispose());
+  const second = open(other);
+  await second.send({ type: 'ready' });
+  assert.equal(second.last('visiting').text, undefined);
+  const keys = ['b.txt', 'c d.txt'].map(page.key);
+  await page.send({ type: 'drag', keys, text: 'the text' });
+  assert.equal(second.last('visiting').text, 'the text');
+  assert.equal(page.messages.filter((m) => m.type === 'visiting').at(-1).text, undefined); // not in its own
+  state.answers = ['Move'];
+  await second.send({ type: 'drop', target: second.key('a'), visiting: true });
+  assert.match(state.dialogs[0].message, /Move 2 items into “a”/);
+  assert.ok(has('a/b.txt') && has('a/c d.txt') && !has('b.txt'));
+  await page.send({ type: 'dragend' });
+  assert.equal(second.last('visiting').text, undefined);
+  await second.send({ type: 'drop', visiting: true }); // too late
+  assert.ok(has('a/b.txt'));
 });

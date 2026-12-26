@@ -1,5 +1,6 @@
 const vscode = require('vscode');
-const { ChangesTree, changeColors } = require('./lib/changes');
+const { openInBrowser } = require('./lib/browser');
+const { ChangesTree } = require('./lib/changes');
 const { FilesTree } = require('./lib/files');
 const { Ignored } = require('./lib/ignored');
 const { resetIcons } = require('./lib/icons');
@@ -44,14 +45,14 @@ function activate(context) {
     return Promise.all(reporting.map((tree) => tree.refreshNow()));
   };
 
-  // Menus in the files views name a row, where the Changes views pass it.
+  // A menu names its row, and the rows that were shown as selected when it opened.
   const rowsIn = (args) => {
     const [menu] = args;
     if (!menu || typeof menu.explorer2Key !== 'string') return args;
     const tree = trees[menu.explorer2View];
     const node = tree && tree.nodes.get(menu.explorer2Key);
     if (!node) throw new Error('That row is no longer there.');
-    return [node, tree.view.selection];
+    return [node, (menu.explorer2Keys || [menu.explorer2Key]).map((key) => tree.nodes.get(key)).filter(Boolean)];
   };
 
   const command = (name, run) => vscode.commands.registerCommand(`explorer2.${name}`, async (...args) => {
@@ -74,10 +75,10 @@ function activate(context) {
     filesBar,
     changes,
     changesBar,
-    vscode.window.registerFileDecorationProvider(changeColors),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('explorer2')) updateActivityBar();
-      if (e.affectsConfiguration('workbench.iconTheme') || e.affectsConfiguration('workbench.tree')) {
+      if (e.affectsConfiguration('workbench.iconTheme') || e.affectsConfiguration('workbench.tree')
+        || e.affectsConfiguration('revealChangedFile')) {
         files.view.update();
         filesBar.view.update();
         changes.refresh();
@@ -86,7 +87,7 @@ function activate(context) {
     }),
     vscode.extensions.onDidChange(() => {
       resetIcons();
-      for (const { view } of [files, filesBar]) if (view.view) view.allowIcons();
+      for (const { view } of Object.values(trees)) if (view.view) view.allowIcons();
       changes.refresh();
       changesBar.refresh();
       files.refresh();
@@ -112,9 +113,13 @@ function activate(context) {
     command('copyPath', onUris('copyFilePath')),
     command('copyRelativePath', onUris('copyRelativeFilePath')),
     command('revealInFinder', onUris('revealFileInOS')),
+    command('openInBrowser', (node, nodes) => {
+      const tree = node && node.group ? changesOf(node) : filesOf(node);
+      return openInBrowser(tree.targets(node, nodes).filter((n) => tree.inBrowser(n)).map((n) => n.uri));
+    }),
 
-    command('openChange', (row, key) => (typeof row === 'string'
-      ? trees[row].openChange(trees[row].nodes.get(key)) : changesOf(row).openChange(row))),
+    command('openChange', (row, key, options) => (typeof row === 'string'
+      ? trees[row].openChange(trees[row].nodes.get(key), options) : changesOf(row).openChange(row))),
     command('openFile', (node, nodes) => changesOf(node).openFiles(changesOf(node).targets(node, nodes))),
     command('stage', (node, nodes) => changesOf(node).stage(changesOf(node).targets(node, nodes))),
     command('unstage', (node, nodes) => changesOf(node).unstage(changesOf(node).targets(node, nodes))),

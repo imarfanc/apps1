@@ -14,13 +14,16 @@ test('identity and views are unchanged', () => {
 
 test('the files views are drawn by the extension, with their menus and keys', () => {
   const { views, menus, keybindings } = manifest.contributes;
-  for (const [place, type] of [['explorer', 'webview'], ['explorer2-files', 'webview'], ['scm', undefined], ['explorer2-changes', undefined]]) {
+  for (const [place, type] of [['explorer', 'webview'], ['explorer2-files', 'webview'], ['scm', 'webview'], ['explorer2-changes', 'webview']]) {
     assert.deepEqual(views[place].map((v) => v.type), [type]);
   }
-  const names = menus['webview/context'].map((m) => m.command.replace('explorer2.', ''));
-  assert.deepEqual(names, ['newFile', 'newFolder', 'openToSide', 'revealInFinder', 'copyPath', 'copyRelativePath', 'rename', 'delete']);
-  for (const { when } of menus['webview/context']) assert.match(when, /webviewId =~ \/\^explorer2\\\.files\/ .*explorer2Kind/);
-  for (const { when } of menus['view/item/context']) assert.doesNotMatch(when, /explorer2\\?\.files/);
+  const of = (view) => menus['webview/context'].filter((m) => m.when.includes(`explorer2\\.${view}/`));
+  const names = of('files').map((m) => m.command.replace('explorer2.', ''));
+  assert.deepEqual(names, ['newFile', 'newFolder', 'openToSide', 'openInBrowser', 'revealInFinder', 'copyPath', 'copyRelativePath', 'rename', 'delete']);
+  assert.deepEqual(of('changes').map((m) => m.command.replace('explorer2.', '')),
+    ['openChange', 'openFile', 'openInBrowser', 'stage', 'unstage', 'discard', 'commit', 'revealInFinder', 'copyPath', 'copyRelativePath']);
+  for (const { when } of menus['webview/context']) assert.match(when, /^webviewId =~ \/\^explorer2\\\.(files|changes)\/ .*explorer2Kind/);
+  assert.equal(menus['view/item/context'], undefined); // only VS Code's own trees use it
   // `listFocus` is never set in a webview.
   for (const { when } of keybindings.slice(0, 2)) assert.equal(when, 'focusedView =~ /^explorer2\\.files/ && !inputFocus');
 });
@@ -42,22 +45,14 @@ test('package.json and the code agree on commands', async () => {
   for (const entry of menus['view/title']) assert.match(entry.when, /^view (==|=~) .*explorer2/);
 });
 
-test('Changes 2 provides one inline stage and discard action without selection', () => {
-  const { configuration, menus } = manifest.contributes;
-  const actions = menus['view/item/context'].filter(m => m.group.startsWith('inline'));
-  for (const id of ['explorer2.stage', 'explorer2.discard']) {
-    const matches = actions.filter(m => m.command === id);
-    assert.equal(matches.length, 1);
-    const { when } = matches[0];
-    assert.doesNotMatch(when, /selected/);
-    const [view, item] = [...when.matchAll(/=~ \/([^/]+)\//g)].map(m => new RegExp(m[1]));
-    for (const name of ['explorer2.changes', 'explorer2.changesBar']) assert.match(name, view);
-    for (const kind of ['file', 'folder', 'group']) {
-      for (const group of ['working', 'untracked']) assert.match(`${group}.${kind}|`, item);
-      assert.doesNotMatch(`staged.${kind}|`, item);
-    }
-  }
-  const icon = configuration.find(c => c.properties['revealChangedFile.icon']).properties['revealChangedFile.icon'];
-  assert.equal(icon.default, 'eye');
-  assert.ok(actions.some(m => m.command === 'revealChangedFile.revealInExplorer.eye'));
+test('the Reveal in Explorer icon has a drawing for every choice', () => {
+  const { GLYPHS } = require('../media/glyphs');
+  const { properties } = manifest.contributes.configuration.find((c) => c.properties['revealChangedFile.icon']);
+  assert.equal(properties['revealChangedFile.icon'].default, 'eye');
+  for (const name of properties['revealChangedFile.icon'].enum) assert.ok(GLYPHS[name], name);
+});
+
+test('the README installs this version', () => {
+  const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+  assert.ok(readme.includes(`release/explorer-2-${manifest.version}.vsix`));
 });

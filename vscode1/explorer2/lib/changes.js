@@ -3,10 +3,11 @@ const path = require('path');
 const { Folds, Redraw } = require('./folds');
 const { fileIcon, folderIcon } = require('./icons');
 const { Notice } = require('./notice');
-const { changeTree, diffSides, isUntracked, statusInfo } = require('./model');
+const { WebTree } = require('./webtree');
+const { isShownInBrowser } = require('./browser');
+const { changeTree, diffSides, isDeleted, isUntracked, statusInfo } = require('./model');
 
 const MIME = 'application/vnd.code.tree.explorer2.changes'; // shared, so rows can go between the two views
-const SCHEME = 'explorer2-change'; // lets each row have its own color
 
 const GROUPS = [
   { id: 'merge', label: 'Merge Changes', read: (state) => state.mergeChanges },
@@ -26,11 +27,6 @@ const FILTERS = {
 const STAGEABLE = ['merge', 'working', 'untracked'];
 const DISCARDABLE = ['working', 'untracked'];
 
-// Drawn as a row's description, which is dimmer and smaller than its label. Only
-// full-width strokes: the half-width end caps leave gaps. Short enough to fit
-// the default sidebar, since a row that does not fit ends in "…".
-const DIVIDER = '─'.repeat(14);
-
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /** CHANGES 2: merge, staged, unstaged and untracked changes as folders. */
@@ -38,13 +34,15 @@ class ChangesTree {
   /**
    * @param viewId  the view in Source Control, or its copy in the activity bar
    * @param memory  where the chosen filter is kept between sessions
+   * @param createView  draws the tree
    */
-  constructor(viewId, memory) {
+  constructor(viewId, memory, createView = (id, options) => new WebTree(id, options)) {
     this.viewId = viewId;
     this.memory = memory;
     this.groups = []; // every group, including those the filter hides
     this.filter = FILTERS[memory.get('changesFilter')] ? memory.get('changesFilter') : 'all';
     this.nodes = new Map();
+    this.extras = new Map(); // key -> filter button, divider or line of text
     this.roots = [];
     this.repositories = new Map(); // root path -> subscription
     this.changed = new vscode.EventEmitter();
@@ -60,9 +58,8 @@ class ChangesTree {
       },
       folders: (node) => ({ below: this.below(node).filter((n) => !n.file), complete: true }),
     });
-    this.dragMimeTypes = [MIME, 'text/uri-list'];
-    this.dropMimeTypes = [MIME];
-    this.view = vscode.window.createTreeView(viewId, {
+    this.webOptions = { title: 'CHANGES 2', mime: MIME, drops: 'groups' };
+    this.view = createView(viewId, {
       treeDataProvider: this,
       dragAndDropController: this,
       canSelectMany: true,
@@ -73,7 +70,6 @@ class ChangesTree {
       this.view,
       this.notice,
       this.changed,
-      this.view.onDidChangeSelection((e) => this.markSelected(e.selection)),
       this.view.onDidExpandElement((e) => this.folds.open.add(e.element.key)),
       this.view.onDidCollapseElement((e) => this.folds.open.delete(e.element.key)),
     ];
@@ -144,7 +140,8 @@ class ChangesTree {
       // A deleted file and a new folder can share a path, hence the slash.
       const key = `${parent.repo.rootUri.fsPath}|${parent.group}|${item.relative}${item.file ? '' : '/'}`;
       const node = add(key, {
-        parent, label: item.label, file: item.file, change: item.change, repo: parent.repo, group: parent.group,
+        gone: item.file && (isDeleted(item.change.status) || (parent.group === 'staged' && parent.missing.has(item.change.uri.fsPath))),
+        missing: parent.missing, parent, label: item.label, file: item.file, change: item.change, repo: parent.repo, group: parent.group,
         uri: item.file ? item.change.uri : vscode.Uri.file(path.join(base, item.relative)),
       });
       node.children = addAll(item.children, node, base);
@@ -153,13 +150,14 @@ class ChangesTree {
 
     for (const repo of repos) {
       const base = repo.rootUri.fsPath;
+      const missing = new Set((repo.state.workingTreeChanges || []).filter((c) => isDeleted(c.status)).map((c) => c.uri.fsPath));
       for (const { id, label, read } of GROUPS) {
         const changes = read(repo.state) || [];
         if (!changes.length) continue;
         const key = `${base}|${id}`;
         if (!before.has(key)) this.folds.set(key, true); // a new group starts open
         const group = add(key, {
-          parent: undefined, label, isGroup: true, repo, group: id, count: changes.length,
+          parent: undefined, label, isGroup: true, missing, repo, group: id, count: changes.length,
           repoName: repos.length > 1 ? path.basename(base) : '',
         });
         group.children = addAll(changeTree(changes.map((change) => ({
@@ -179,20 +177,24 @@ class ChangesTree {
     const hasRepo = !!this.git && this.git.repositories.length > 0;
     // Rows rather than title bar buttons: those are hidden until hovered, and
     // three words there leave no room for the view's name.
-    const buttons = hasRepo ? Object.keys(FILTERS).map((filter) => ({
-      key: `filter|${filter}`, filter, label: FILTERS[filter].label, file: true, children: [],
-      count: passes(filter).reduce((sum, n) => sum + n.count, 0),
+    // Kept from one redraw to the next, so that a selected button stays selected.
+    const extra = (key, props) => {
+      if (!this.extras.has(key)) this.extras.set(key, { key, file: true, children: [] });
+      return Object.assign(this.extras.get(key), props);
+    };
+    const buttons = hasRepo ? Object.keys(FILTERS).map((filter) => extra(`filter|${filter}`, {
+      filter, label: FILTERS[filter].label, count: passes(filter).reduce((sum, n) => sum + n.count, 0),
     })) : [];
     const shown = passes(this.filter);
     this.roots = [...buttons];
     for (const group of shown) {
       if (group.group === 'staged' || group.group === 'working') {
-        this.roots.push({ key: `divider|${group.key}`, label: '', divider: true, children: [] });
+        this.roots.push(extra(`divider|${group.key}`, { label: '', divider: true }));
       }
       this.roots.push(group);
     }
     if (this.git) this.notice.setBase(!hasRepo ? 'No Git repository is open.' : undefined);
-    if (hasRepo && !shown.length) this.roots.push({ key: 'empty', label: FILTERS[this.filter].empty, file: true, children: [] });
+    if (hasRepo && !shown.length) this.roots.push(extra('empty', { label: FILTERS[this.filter].empty }));
     this.refresh();
   }
 
@@ -247,16 +249,44 @@ class ChangesTree {
     return node.parent;
   }
 
+  /** The buttons at the end of rows, left to right. Open File is only for selected ones. */
+  actions() {
+    const icon = vscode.workspace.getConfiguration('revealChangedFile').get('icon', 'eye');
+    return {
+      reveal: { icon, title: 'Reveal in Explorer', command: 'revealChangedFile.revealInExplorer' },
+      openFile: { icon: 'go-to-file', title: 'Open File', command: 'explorer2.openFile', selected: true },
+      discard: { icon: 'discard', title: 'Discard Changes...', command: 'explorer2.discard' },
+      stage: { icon: 'add', title: 'Stage Changes', command: 'explorer2.stage' },
+      unstage: { icon: 'remove', title: 'Unstage Changes', command: 'explorer2.unstage' },
+    };
+  }
+
+  buttons(node) {
+    const revealed = !node.isGroup && (node.file || vscode.workspace.getConfiguration('revealChangedFile').get('showOnFolders', true));
+    return [
+      revealed && 'reveal',
+      node.file && 'openFile',
+      DISCARDABLE.includes(node.group) && 'discard',
+      node.group === 'staged' ? 'unstage' : 'stage',
+    ].filter(Boolean);
+  }
+
+  /** Rows can go between the two copies of this view. */
+  takesFrom(provider) {
+    return provider instanceof ChangesTree;
+  }
+
+  inBrowser(node) {
+    return !!node.group && !!node.file && !node.gone && isShownInBrowser(node.uri);
+  }
+
   getTreeItem(node) {
     const { None, Expanded, Collapsed } = vscode.TreeItemCollapsibleState;
     if (!node.group) { // a filter button, divider, or the "No changes." line
       const row = new vscode.TreeItem(node.label, None);
       row.id = node.key;
       row.contextValue = 'info';
-      if (node.divider) {
-        row.description = DIVIDER;
-        row.accessibilityInformation = { label: 'Section divider', role: 'separator' };
-      }
+      row.row = node.divider ? { divider: true, skip: true } : node.filter ? { alone: true } : { skip: true, glyph: null };
       if (node.filter) {
         const selected = node.filter === this.filter;
         row.iconPath = new vscode.ThemeIcon(selected ? 'record' : 'circle-large-outline');
@@ -267,40 +297,41 @@ class ChangesTree {
     }
     const item = new vscode.TreeItem(node.label, node.file ? None : this.folds.open.has(node.key) ? Expanded : Collapsed);
     item.id = this.folds.id(node.key);
-    item.contextValue = this.contextValue(node);
-    const headerIcon = node.isGroup && HEADER_ICONS[node.group];
+    item.contextValue = node.isGroup ? 'group' : node.file ? 'file' : 'folder';
+    item.row = {
+      group: node.group,
+      draggable: true,
+      takesDrops: node.isGroup && node.group !== 'merge',
+      buttons: this.buttons(node),
+      browser: this.inBrowser(node),
+      path: this.onDisk(node) ? node.uri.path : undefined,
+    };
     if (node.isGroup) {
-      if (headerIcon) item.iconPath = headerIcon;
+      item.iconPath = HEADER_ICONS[node.group];
+      if (!item.iconPath) item.row.glyph = null; // no icon at all
       item.description = [node.count, node.repoName].filter(Boolean).join(' · ');
     } else if (node.file) {
       const { status, originalUri, uri } = node.change;
       const renamed = originalUri && originalUri.fsPath !== uri.fsPath;
-      item.resourceUri = uri.with({ scheme: SCHEME, query: String(status) });
+      item.row.color = statusInfo(status).color;
       item.iconPath = fileIcon(path.basename(uri.fsPath));
       item.tooltip = `${renamed ? `${originalUri.fsPath} → ` : ''}${uri.fsPath} • ${statusInfo(status).text}`;
-      // The letter is text because VSRustium does not draw decoration badges in extension views.
       item.description = statusInfo(status).letter + (renamed ? ` ← ${path.basename(originalUri.fsPath)}` : '');
       item.command = { command: 'explorer2.openChange', title: 'Open Change', arguments: [this.viewId, node.key] };
     } else {
       item.iconPath = folderIcon(node.label);
       item.tooltip = node.uri.fsPath;
     }
-    if (!node.file && (!node.isGroup || headerIcon)) {
+    if (!node.file) {
       item.command = { command: 'explorer2.cycle', title: 'Open, expand all, collapse all', arguments: [this.viewId, node.key] };
     }
     return item;
   }
 
-  /** What package.json matches: the kind of row, then something unique to it. */
-  contextValue(node) {
-    const kind = node.isGroup ? 'group' : node.file ? 'file' : 'folder';
-    return `${node.group}.${kind}|${this.viewId}|${node.key}`;
-  }
-
-  // Keep the extra Open File button limited to selected files.
-  markSelected(nodes) {
-    return vscode.commands.executeCommand('setContext', `${this.viewId}.selected`,
-      nodes.filter((n) => n.group && !n.isGroup).map((n) => this.contextValue(n)));
+  /** False for a deleted file, and for a folder with nothing but deleted files. */
+  onDisk(node) {
+    return !!node.group && !node.isGroup && node.uri.scheme === 'file'
+      && (node.file ? !node.gone : node.children.some((n) => this.onDisk(n)));
   }
 
   below(node) {
@@ -358,6 +389,7 @@ class ChangesTree {
   async discard(nodes) {
     const files = this.files(nodes, DISCARDABLE);
     if (!files.length) return;
+    const asked = new Map(files.map((n) => [n, n.change.status]));
     const untracked = files.filter((n) => isUntracked(n.change.status));
     const tracked = files.length - untracked.length;
     const toTrash = vscode.workspace.getConfiguration('git').get('discardUntrackedChangesToTrash', true);
@@ -375,7 +407,15 @@ class ChangesTree {
       },
       button,
     );
-    if (answer === button) await this.perRepository(files, (repo, paths) => repo.clean(paths));
+    if (answer !== button) return;
+    // Git may have reported again while the question was open. What was agreed to
+    // must still hold for every file, or nothing is discarded.
+    const same = files.every((n) => {
+      const now = this.nodes.get(n.key);
+      return now && now.change.status === asked.get(n);
+    });
+    if (!same) throw new Error('These changes are not the same any more, so nothing was discarded. Try again.');
+    await this.perRepository(files, (repo, paths) => repo.clean(paths));
   }
 
   async pickRepository(node) {
@@ -421,11 +461,11 @@ class ChangesTree {
     await vscode.commands.executeCommand('git.commit', repo.rootUri);
   }
 
-  async openChange(node) {
+  async openChange(node, { pin = false, side: beside = false } = {}) {
     if (!node || !node.file) return;
     const { uri, originalUri, status } = node.change;
     const config = vscode.workspace.getConfiguration('git', node.repo.rootUri);
-    const options = { preview: true, preserveFocus: true };
+    const options = { preview: !pin, preserveFocus: !pin, ...(beside && { viewColumn: vscode.ViewColumn.Beside }) };
     if ((node.repo.state.submodules || []).some((s) => path.join(node.repo.rootUri.fsPath, s.path) === uri.fsPath)) {
       await vscode.commands.executeCommand('git.openChange', uri);
       return;
@@ -456,7 +496,7 @@ class ChangesTree {
     const dragged = nodes.filter((n) => n.group);
     if (!dragged.length) return;
     data.set(MIME, new vscode.DataTransferItem(JSON.stringify(dragged.map((n) => n.key))));
-    const files = dragged.filter((n) => n.file).map((n) => n.uri.toString());
+    const files = dragged.filter((n) => this.onDisk(n)).map((n) => n.uri.toString());
     if (files.length) data.set('text/uri-list', new vscode.DataTransferItem(files.join('\r\n')));
   }
 
@@ -474,12 +514,4 @@ class ChangesTree {
   }
 }
 
-/** Colors names by status, in editors that support it in extension views. */
-const changeColors = {
-  provideFileDecoration(uri) {
-    if (uri.scheme !== SCHEME) return undefined;
-    return { color: new vscode.ThemeColor(statusInfo(Number(uri.query)).color) };
-  },
-};
-
-module.exports = { ChangesTree, changeColors };
+module.exports = { ChangesTree };

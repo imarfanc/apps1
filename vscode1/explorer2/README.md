@@ -11,6 +11,12 @@ Click a folder once to open it, again to open everything inside it, and a third
 time to close it all. "Open everything" skips `.git` and `node_modules` and
 stops at 500 folders. Folder icons come from the `icons 2` theme.
 
+Both views use a custom tree. Click below the rows to clear the selection.
+Right-click a local HTML, SVG, PDF or supported image file and choose **Open
+in Browser** to open it in the default browser. Select up to ten files at once.
+Dragging also offers shell-quoted paths as text. The receiving app decides
+whether to accept them. For Ardia, use the menu if a drop does nothing.
+
 ## EXPLORER 2
 
 - Right-click for new file, new folder, rename, move to Trash, copy path and
@@ -49,6 +55,9 @@ because VS Code's own trees cannot do italics or clear their selection. So:
   discard unstaged changes. The eye reveals a file or folder in Explorer.
   You can also drag between Staged Changes and Changes.
 - Commit asks for a message, then runs Git's own commit command.
+- Discard confirms the original list of files. If a selected change disappears
+  or changes Git status during a refresh before confirmation, the operation
+  stops. New files appearing inside a selected folder are excluded.
 
 ## Refresh
 
@@ -92,6 +101,6 @@ Turn the entries off with `explorer2.filesInActivityBar` and
 
 Install the result, then reload the window:
 
-    rscode --install-extension release/explorer-2-0.5.0.vsix
+    rscode --install-extension release/explorer-2-0.6.0.vsix
 
-To go back, install `release/explorer-2-0.4.10.vsix` with `--force`.
+To go back, install `release/explorer-2-0.5.0.vsix` with `--force`.

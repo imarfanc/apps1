@@ -65,9 +65,9 @@ test('ignored folders pass it on, and rows follow a changed .gitignore', async (
   // Read afterwards: ignored at once, before Git is asked again.
   assert.equal((await find('reports/old/x.html')).ignored, true);
   const item = tree.getTreeItem(reports);
-  assert.equal(item.ignored, true);
+  assert.equal(item.row.ignored, true);
   assert.match(item.tooltip, /Ignored by Git$/);
-  assert.equal(tree.getTreeItem(await find('src/y.js')).ignored, false);
+  assert.equal(tree.getTreeItem(await find('src/y.js')).row.ignored, false);
   await tree.markIgnored();
   assert.equal(redraws, 1, 'nothing changed, so nothing is drawn');
   fs.writeFileSync(at('.gitignore'), 'src\n');

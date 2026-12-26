@@ -4,6 +4,7 @@ const { Folds, Redraw } = require('./folds');
 const { fileIcon, folderIcon } = require('./icons');
 const { Notice } = require('./notice');
 const { WebTree } = require('./webtree');
+const { isShownInBrowser } = require('./browser');
 const { compareNodes, compileExcludes, isInside, nameProblem, planTransfer, topmost } = require('./model');
 
 const MIME = 'application/vnd.code.tree.explorer2.files';
@@ -33,8 +34,7 @@ class FilesTree {
       reveal: (node, options) => this.reveal(node, options),
       folders: (node) => this.foldersBelow(node),
     });
-    this.dragMimeTypes = [MIME, URI_LIST];
-    this.dropMimeTypes = [MIME, URI_LIST];
+    this.webOptions = { title: 'EXPLORER 2', mime: MIME, drops: 'folders', outside: true, needsFolder: true };
     this.ignored = ignored;
     this.view = createView(viewId, {
       treeDataProvider: this,
@@ -169,6 +169,15 @@ class FilesTree {
     if (changed) await this.view.update();
   }
 
+  actions() {
+    return {};
+  }
+
+  /** Any row that is a file or folder on disk can be moved here. */
+  takesFrom() {
+    return true;
+  }
+
   getParent(node) {
     return this.isHiddenRoot(node.parent) ? undefined : node.parent;
   }
@@ -179,8 +188,13 @@ class FilesTree {
     item.id = this.folds.id(node.key);
     item.resourceUri = node.uri;
     item.tooltip = node.uri.fsPath + (node.ignored ? '\nIgnored by Git' : '');
-    item.ignored = node.ignored;
     item.contextValue = !node.parent ? 'root' : node.file ? 'file' : 'folder';
+    item.row = {
+      ignored: node.ignored,
+      draggable: !!node.parent,
+      path: node.uri.scheme === 'file' ? node.uri.path : undefined,
+      browser: this.inBrowser(node),
+    };
     if (node.file) {
       item.iconPath = fileIcon(node.label, true);
       item.command = { command: 'vscode.open', title: 'Open', arguments: [node.uri] };
@@ -287,6 +301,10 @@ class FilesTree {
       return !focused || selection.includes(focused) ? [...selection] : [focused];
     }
     return nodes && nodes.includes(node) ? nodes : [node];
+  }
+
+  inBrowser(node) {
+    return node.file && isShownInBrowser(node.uri);
   }
 
   /** The row for a command that takes one and was given none. */
@@ -440,11 +458,12 @@ class FilesTree {
     data.set(URI_LIST, new vscode.DataTransferItem(dragged.map((n) => n.uri.toString()).join('\r\n')));
   }
 
-  async handleDrop(target, data) {
+  /** @param visiting  the rows are from another view, so they are found by address */
+  async handleDrop(target, data, { visiting } = {}) {
     try {
       const folder = await this.folderFor(target);
       if (!folder) return;
-      const own = data.get(MIME);
+      const own = visiting ? undefined : data.get(MIME);
       let keys;
       try {
         keys = own && JSON.parse(await own.asString());

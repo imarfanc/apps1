@@ -70,3 +70,24 @@ test('typing finds names, going around the end', () => {
   assert.equal(state.match('d'), 'd');
   assert.equal(state.match('x'), undefined);
 });
+
+test('dividers are stepped over, and button rows are only selected alone', () => {
+  const tree = new TreeSelection();
+  tree.setRows([
+    { key: 'all', label: 'All', depth: 0, alone: true }, { key: 'line', label: '', depth: 0, skip: true },
+    { key: 'a', label: 'a', depth: 0 }, { key: 'line2', label: '', depth: 0, skip: true },
+  ]);
+  tree.only('all');
+  assert.equal(tree.step(1), 'a');
+  tree.toggle('a');
+  assert.deepEqual([...tree.selected], ['a']);
+  assert.equal(tree.step(1), 'a'); // the last row that can have the focus
+  assert.equal(tree.step(-1), 'all');
+  tree.all();
+  assert.deepEqual([...tree.selected], ['a']);
+  tree.extend('all');
+  assert.deepEqual([...tree.selected], ['a']);
+  tree.toggle('all');
+  assert.deepEqual([...tree.selected], ['all']);
+  assert.equal(tree.match('x'), undefined);
+});
