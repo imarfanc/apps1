@@ -1,17 +1,17 @@
 """Drives the real plugin and picker in throwaway zsh shells over a pseudo-terminal. Fake history only."""
-import fcntl, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, time
+import faulthandler, fcntl, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UP, DOWN, ESC, ENTER = b"\x1b[A", b"\x1b[B", b"\x1b", b"\r"
 OPENED, CLOSED = b"\x1b[?2026l", b"\x1b[?25h"
-# Ctrl-X Ctrl-D writes the prompt's exact text and cursor to a file, and Ctrl-X Ctrl-B moves the cursor to column 3.
+# Ctrl-X Ctrl-E writes the prompt's exact text and cursor to a file, and Ctrl-X Ctrl-B moves the cursor to column 3.
 EXTRA = """
 dump() { print -rN -- "$CURSOR" "$BUFFER" > $ZDOTDIR/dump.new && mv $ZDOTDIR/dump.new $ZDOTDIR/dump }
-zle -N dump; bindkey '^X^D' dump
+zle -N dump; bindkey '^X^E' dump
 third() { CURSOR=3 }
 zle -N third; bindkey '^X^B' third
-list() { print -rN -- "${(@v)history}" > $ZDOTDIR/list.new && mv $ZDOTDIR/list.new $ZDOTDIR/list }
+list() { emulate -L zsh; print -rN -- "${(@v)history}" > $ZDOTDIR/list.new && mv $ZDOTDIR/list.new $ZDOTDIR/list }
 zle -N list; bindkey '^X^L' list
 """
 
@@ -100,10 +100,18 @@ class Shell:
         self.send(b"\x15" + query)
         self.settle()
         self.send(b"\x04")
-        assert "delete" in rows(self.wait(OPENED))[-1]
-        self.settle()
+        self.frame("from history?")
         self.send(b"y")
-        return rows(self.wait(OPENED))
+        return rows(self.frame("deleted"))
+
+    def frame(self, text):
+        """The first complete frame whose last line holds the text."""
+        seen, end = b"", time.time() + 8
+        while time.time() < end:
+            seen += self.wait(OPENED)
+            if text in rows(seen[:seen.rindex(OPENED)])[-1]:
+                return seen
+        raise AssertionError(f"no {text!r}, got {rows(seen)}")
 
     def configure(self, text):
         os.makedirs(f"{self.home}/.config/arfanhistory1", exist_ok=True)
@@ -121,13 +129,18 @@ class Shell:
         while text not in seen:
             if not select.select([self.fd], [], [], max(0, end - time.time()))[0]:
                 raise AssertionError(f"timed out waiting for {text!r}, got {seen!r}")
-            seen += os.read(self.fd, 65536)
+            seen += self.read()
         return seen
+
+    def read(self):
+        found = os.read(self.fd, 65536)
+        assert found, "the shell closed its terminal"
+        return found
 
     def settle(self, quiet=0.15):
         seen = b""
         while select.select([self.fd], [], [], quiet)[0]:
-            seen += os.read(self.fd, 65536)
+            seen += self.read()
         return seen
 
     def open(self, key=UP):
@@ -144,7 +157,7 @@ class Shell:
         path = f"{self.home}/dump"
         if os.path.exists(path):
             os.remove(path)
-        self.send(b"\x18\x04")
+        self.send(b"\x18\x05")
         end = time.time() + 5
         while not os.path.exists(path):
             assert time.time() < end, "the prompt did not respond"
@@ -318,7 +331,7 @@ def test_empty_history():
 
 
 def test_vi_insert_mode():
-    with Shell("echo vi\n", extra="bindkey -v; bindkey -M viins '^X^D' dump\n") as shell:
+    with Shell("echo vi\n", extra="bindkey -v; bindkey -M viins '^X^E' dump\n") as shell:
         shell.open()
         shell.close(ENTER)
         shell.expect("echo vi")
@@ -494,7 +507,7 @@ def test_delete_everywhere():
             shell.send(b"\x15echo doomed" + UP)
             shell.settle()
             shell.send(b"\x04")
-            frame = shell.wait(OPENED)
+            frame = shell.frame("from history?")
             assert "delete all 2 copies from history?  y delete" in rows(frame)[-1] and b"\x1b[0;7;31m" in frame, rows(frame)[-1]
             assert preview(frame)[0] == " │ echo doomed"
             shell.settle()
@@ -507,11 +520,11 @@ def test_delete_everywhere():
 
         shell.open()
         shell.send(b"\x15echo doomed" + UP + b"\x04")
-        shell.settle()
+        shell.frame("from history?")
         shell.send(b"y")
-        frame = rows(shell.wait(OPENED))
+        frame = rows(shell.frame("deleted"))
         assert frame[-1] == " deleted from this shell (2) and the history file (2)", frame[-1]
-        assert [line for line in frame if "doomed" in line] == [line for line in frame if line.startswith("▌")], frame
+        assert "echo doomed" not in table(b"\x1b[J" + "\r\x1b[1B".join(frame).encode()), frame
         shell.send(b"\x15")
         shown = table(shell.wait(OPENED))
         assert shown["old one"][1] == "15m" and shown["plain two"][1] == "--", "times changed"
@@ -633,7 +646,8 @@ def test_delete_edge_cases():
     # A command zsh keeps only until the next one.
     with Shell("echo a\necho b\n", extra="SAVEHIST=1000\nsetopt hist_ignore_space\n") as shell:
         shell.run(" echo lingering")
-        assert "deleted from this shell (1) and" in shell.delete(b"echo a")[-1]
+        told = shell.delete(b"echo a")[-1]
+        assert "deleted from this shell (1) and" in told, told
         shell.settle()
         shell.close(ESC)
         assert "echo b" in shell.commands() and "echo a" not in shell.commands()
@@ -648,14 +662,25 @@ def test_delete_edge_cases():
         assert not [name for name in os.listdir(shell.home) if name.startswith(("real.", "history."))], os.listdir(shell.home)
 
 
+def test_window_closed_while_open():
+    with Shell("echo a\n", extra="SAVEHIST=1000\n") as shell:
+        shell.run("echo live")
+        shell.open()
+        os.close(shell.fd)
+        os.waitpid(shell.pid, 0)
+        shell.pid = 0
+        time.sleep(0.5)
+        assert shell.file().count(b"echo live") == 1, shell.file()
+
+
 def test_delete_keeps_place():
     with Shell("".join(f"echo {n}\n" for n in range(9))) as shell:
         shell.send(b"echo")
         shell.open()
         shell.send(UP * 3 + b"\x04")
-        shell.settle()
+        shell.frame("from history?")
         shell.send(b"y")
-        frame = rows(shell.wait(OPENED))
+        frame = rows(shell.frame("deleted"))
         assert "echo 5" not in "".join(frame) and len(table(b"\x1b[J" + "\r\x1b[1B".join(frame).encode())) == 8, frame
         shell.settle()
         shell.close(ESC)
@@ -805,6 +830,7 @@ def report(result):
 
 
 if len(sys.argv) > 1:
+    faulthandler.dump_traceback_later(35)
     globals()[sys.argv[1]]()
 else:
     names = [name for name in globals() if name.startswith("test_")]

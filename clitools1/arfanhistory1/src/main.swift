@@ -32,7 +32,8 @@ case ["--check-config"]:
 case let arguments where arguments.first == "--delete-from" && (2...3).contains(arguments.count):
     guard isatty(STDIN_FILENO) == 0, let command = readAll(STDIN_FILENO), !command.isEmpty else { fail("no command to delete.") }
     do {
-        print(try HistoryFile.delete(command, from: arguments[1], adding: arguments.count == 3 ? arguments[2] : nil))
+        let result = try HistoryFile.delete(command, from: arguments[1], adding: arguments.count == 3 ? arguments[2] : nil)
+        print("\(result.removed) \(result.left)")
         exit(0)
     } catch {
         exit(error == .busy ? 3 : 2)

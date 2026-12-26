@@ -274,8 +274,8 @@ struct UnitTests {
         check(command("\\:x\n") == ":x" && command("x\\ \n") == "x\\" && command("x \n") == "x ", "escapes zsh adds")
         check(HistoryFile.command([0xC3, 0x83, 0x89, 0x0A]) == [0xC3, 0xA9], "zsh's byte escapes")
         let file = "a\n: 1:0;b\nmulti \\\nb\nb \n\nb"
-        let (kept, removed) = HistoryFile.removing(Array("b".utf8), from: Array(file.utf8))
-        check(removed == 2 && String(decoding: kept, as: UTF8.self) == "a\nmulti \\\nb\nb \n\n", "only exact matches go")
+        let (kept, removed, left) = HistoryFile.removing(Array("b".utf8), from: Array(file.utf8))
+        check(removed == 2 && left == 4 && String(decoding: kept, as: UTF8.self) == "a\nmulti \\\nb\nb \n\n", "only exact matches go")
         check(HistoryFile.removing([0x7A], from: Array(file.utf8)).kept == Array(file.utf8), "nothing else changes")
     }
 

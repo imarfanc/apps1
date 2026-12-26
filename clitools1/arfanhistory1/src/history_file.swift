@@ -50,19 +50,24 @@ enum HistoryFile {
         return records
     }
 
-    static func removing(_ command: [UInt8], from bytes: [UInt8]) -> (kept: [UInt8], removed: Int) {
+    static func removing(_ command: [UInt8], from bytes: [UInt8]) -> (kept: [UInt8], removed: Int, left: Int) {
         var kept: [UInt8] = []
         kept.reserveCapacity(bytes.count)
-        var removed = 0
+        var removed = 0, left = 0
         for record in records(bytes) {
-            if self.command(record) == command { removed += 1 } else { kept += record }
+            if self.command(record) == command {
+                removed += 1
+            } else {
+                kept += record
+                left += 1
+            }
         }
-        return (kept, removed)
+        return (kept, removed, left)
     }
 
     /// Rewrites the file without the command, and adds the commands from `extra` if that file exists.
-    /// Returns how many copies the file held.
-    static func delete(_ command: [UInt8], from path: String, adding extra: String?) throws(Failure) -> Int {
+    /// Returns how many copies the file held, and how many commands it holds now.
+    static func delete(_ command: [UInt8], from path: String, adding extra: String?) throws(Failure) -> (removed: Int, left: Int) {
         let lock = path + ".LOCK"
         try acquire(lock)
         defer { unlink(lock) }
@@ -84,13 +89,14 @@ enum HistoryFile {
             guard let bytes = readAll(fd) else { throw .unusable }
             original = bytes
         }
-        var (kept, removed) = removing(command, from: original)
+        var (kept, removed, left) = removing(command, from: original)
         if let extra, let bytes = contents(extra) {
-            let added = removing(command, from: bytes).kept
+            let (added, _, count) = removing(command, from: bytes)
+            left += count
             if !added.isEmpty, let last = kept.last, last != 0x0A { kept.append(0x0A) }
             kept += added
         }
-        if kept == original { return removed }
+        if kept == original { return (removed, left) }
 
         // Written in full beside the file and then swapped in, so a crash leaves the old file or the new one.
         var draft = Array((target + ".XXXXXX").utf8CString)
@@ -104,7 +110,7 @@ enum HistoryFile {
             unlink(draft)
             throw .unusable
         }
-        return removed
+        return (removed, left)
     }
 
     /// The same lock zsh takes: a link beside the file. It is never broken here, only waited for.

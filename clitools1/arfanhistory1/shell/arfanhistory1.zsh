@@ -32,17 +32,17 @@ _arfanhistory1_send() {
   builtin print -rN -- '' "$1" "${(@kv)history}"
 }
 
-# Replaces the history in memory with a file of `count` commands or more. Fails without a result to rely on.
+# Replaces the history in memory with a file ($1) of a known number of commands ($2). Fails if there are none.
 _arfanhistory1_reload() {
-  local -i size=$HISTSIZE kept
-  # zsh always keeps the newest command, so it ends up as the oldest one here and has to be pushed out.
+  local -i size=$HISTSIZE kept=$2
+  (( kept > 0 )) || return
+  # zsh keeps the newest command here, and it ends up as the oldest one. Some options drop it, but usually it has to be
+  # pushed out.
   HISTSIZE=0
   HISTSIZE=$(( size + 2 ))
   builtin fc -R "$1"
-  kept=$(( $#history - 1 ))
-  if (( kept > 0 )); then HISTSIZE=$kept; fi
+  if (( $#history > kept )); then HISTSIZE=$kept; fi
   HISTSIZE=$size
-  (( kept > 0 ))
 }
 
 # Deletes every copy of a command from the history file and this shell. REPLY says what really happened, starting
@@ -54,7 +54,7 @@ _arfanhistory1_reload() {
 _arfanhistory1_delete() {
   local command=$1 extended=$2 folder='' files='' problem='' fits=''
   local -a before want now ids
-  local -i copies live=0 from_file=0 index code
+  local -i copies live=0 from_file=0 left=0 index code
   before=("${(@v)history}")
   ids=(${(k)history})
   want=("${(@)before:#${(b)command}}")
@@ -64,14 +64,17 @@ _arfanhistory1_delete() {
   if [[ -z $folder ]]; then REPLY='!not deleted: no temporary folder'; return; fi
   {
     (
-      unset HISTORY_IGNORE
+      unset HISTORY_IGNORE HISTFILE
       SAVEHIST=1000000000
       setopt extended_history no_share_history no_hist_save_no_dups no_hist_expire_dups_first
       builtin fc -W "$folder/memory"
     ) 2>/dev/null
-    if builtin print -rn -- "$command" | "$ARFANHISTORY1_BIN" --delete-from "$folder/memory" >/dev/null 2>&1; then
+    # Both numbers are printed: copies deleted, commands left.
+    files=$(builtin print -rn -- "$command" | "$ARFANHISTORY1_BIN" --delete-from "$folder/memory" 2>/dev/null)
+    if (( $? == 0 )); then
+      left=${files#* }
       # A command starting with a space can linger as the newest one until the next command. zsh won't write it out.
-      fits=$(_arfanhistory1_rehearse "$folder/memory" 2>/dev/null)
+      fits=$(_arfanhistory1_rehearse "$folder/memory" $left 2>/dev/null)
     fi
 
     if [[ -n ${HISTFILE:-} ]]; then
@@ -86,7 +89,7 @@ _arfanhistory1_delete() {
       code=$?
       if (( code == 3 )); then problem='the history file is busy'; elif (( code )); then problem="the history file can't be changed"; fi
       if [[ -n $problem ]]; then REPLY="!not deleted: $problem"; return; fi
-      from_file=$files
+      from_file=${files%% *}
     fi
 
     if [[ -n $fits ]]; then
@@ -96,7 +99,7 @@ _arfanhistory1_delete() {
           if [[ $before[index] != "$command" && ! ( $fits == lingering && index -eq 1 ) ]]; then live+=1; fi
         done
       fi
-      _arfanhistory1_reload "$folder/memory"
+      _arfanhistory1_reload "$folder/memory" $left
       now=("${(@v)history}")
       if [[ ${now[(Ie)$command]} -ne 0 ]]; then fits=''; fi
       if (( _arfanhistory1_live )); then
@@ -122,7 +125,8 @@ _arfanhistory1_delete() {
 
 # Runs in a subshell, with `want` and `before` from the caller. Prints how the reloaded history compares, or nothing.
 _arfanhistory1_rehearse() {
-  _arfanhistory1_reload "$1" || return
+  unset HISTFILE
+  _arfanhistory1_reload "$1" $2 || return
   now=("${(@v)history}")
   if [[ "${(pj:\0:)now}" == "${(pj:\0:)want}" ]]; then
     builtin print exact
@@ -152,7 +156,8 @@ _arfanhistory1_up() {
     # Keep substitutions to one plain line: zsh parses their text again on every press, with the options and aliases
     # of the shell it runs in. By default those don't even allow comments.
     # The text goes through a pipe, so commands never appear in a process list. Only event numbers come back.
-    reply=$(_arfanhistory1_send "$query" 2>/dev/null | ARFANHISTORY1_DELETE=1 ARFANHISTORY1_ROW=$row ARFANHISTORY1_NOTICE=$notice "$ARFANHISTORY1_BIN" 2>/dev/null)
+    # If the window closes, this subshell would save the history as well as the shell itself. Without HISTFILE it can't.
+    reply=$(unset HISTFILE; _arfanhistory1_send "$query" 2>/dev/null | ARFANHISTORY1_DELETE=1 ARFANHISTORY1_ROW=$row ARFANHISTORY1_NOTICE=$notice "$ARFANHISTORY1_BIN" 2>/dev/null)
     code=$?
     if (( code != 3 )); then break; fi
 

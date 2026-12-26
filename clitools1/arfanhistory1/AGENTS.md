@@ -6,6 +6,10 @@ Follow [the clitools1 guide](../AGENTS.md). Read [README.md](README.md) for beha
 - picking never runs a command. the plugin must not call `accept-line` or `eval`.
 - the picker prints only an event number. the plugin looks the command up in zsh, so its text is never re-encoded.
 - `src/main.swift` and `shell/arfanhistory1.zsh` share the input format and the exit codes. change them together.
+- the name is `arfanhistory1` everywhere. keep `shell/arfanhistory.zsh`, the `build/arfanhistory` link, the old config path and the two old variables working.
+- deleting must leave every other command alone. rehearse before touching the shell's list, change the file before memory, and never let the panel claim more than what happened. run the `delete` tests in every saving mode.
+- never use `fc -AI` or `fc -W` on the user's history file. they rewrite it whole and make up times.
+- default colors are theme roles, never fixed numbers.
 - never show a time zsh made up. see "ages" in the README before changing `parseTimes` or the plugin's startup window.
 - keep `data/config.sample.yaml`, the defaults in `src/config.swift` and the README table the same. a test compares the first two. `build.sh` builds the sample into the picker.
 - keep both columns when a time is unknown. an empty column says less than `--`.

@@ -46,6 +46,7 @@ clitools1/
 - escape text from outside before drawing it.
 - keep controls and columns still while content changes, and never wrap or scroll sideways.
 - respect `NO_COLOR`. don't rely on color alone.
+- use the terminal's 16 theme colors by default. in Rex, 16 to 255 don't follow the theme.
 
 ## build.sh
 
@@ -61,7 +62,7 @@ clitools1/
 - test the built tool the way a person uses it. for keys and screens, use a pseudo-terminal.
 - use fake data, a temporary home and a clean environment. never read or change real history, settings or accounts.
 - test shell plugins with the shell's default options, and set no options in the demo that could hide a problem.
-- run independent tests at the same time, and timing tests alone.
+- run independent tests at the same time, and timing tests alone. give each one a time limit.
 - report automated checks separately from what you tried by hand.
 
 ## docs
