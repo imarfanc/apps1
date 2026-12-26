@@ -1,7 +1,7 @@
 # A throwaway shell for the demo and the PTY tests. ZDOTDIR is a temporary folder.
+# Set no shell options here: the plugin has to work with zsh's defaults, and an option could hide that it doesn't.
 HISTFILE=$ZDOTDIR/history
 HISTSIZE=60000
 SAVEHIST=0
-setopt interactive_comments
 PROMPT='demo %# '
 source "$ARFANHISTORY_PLUGIN"

@@ -6,27 +6,43 @@ enum Outcome: Equatable {
 
 /// What the panel shows and how keys change it. No terminal access, so tests can drive it directly.
 struct Picker {
-    static let maxRows = 8
-
     let entries: [Entry]
-    let color: Bool
+    let config: Config
+    let theme: Theme
+    /// The moment the panel opened, so ages don't tick while it is open.
+    let now: Int
+    /// Digits in the largest number, so the column never changes width.
+    private let numberWidth: Int
     private(set) var query: String
     /// Indexes into `entries`, newest first.
     private(set) var matches: [Int]
     private(set) var selected = 0
     private var offset = 0
-    /// List rows on screen. Fixed by the history and terminal size, so the panel doesn't jump while filtering.
+    /// List rows on screen. It opens to fit the matches, grows when there are more, and never shrinks while filtering.
     private(set) var rows = 1
+    private var limit = 1
+    private var showsHeader = true
 
-    init(entries: [Entry], query: String, color: Bool = true) {
+    init(entries: [Entry], query: String, config: Config = Config(), level: ColorLevel = .full, now: Int = 0) {
         self.entries = entries
         self.query = query
-        self.color = color
+        self.config = config
+        self.now = now
+        theme = Theme(config.color ? level : .none, config)
+        numberWidth = max(2, String((entries.first?.id ?? 0) - (entries.last?.id ?? 0) + 1).count)
         matches = filter(entries, query)
     }
 
+    /// Leaves room for the header, the filter line and 3 lines of what was on screen. The header goes first when short.
     mutating func resize(terminalRows: Int) {
-        rows = max(1, min(Self.maxRows, entries.count, terminalRows - 4))
+        showsHeader = terminalRows >= 6
+        limit = max(1, min(config.height, terminalRows - (showsHeader ? 5 : 4)))
+        rows = min(rows, limit)
+        grow()
+    }
+
+    private mutating func grow() {
+        rows = max(rows, min(limit, matches.count))
         scroll()
     }
 
@@ -64,6 +80,7 @@ struct Picker {
         matches = filter(entries, text)
         selected = 0
         offset = 0
+        grow()
     }
 
     private mutating func scroll() {
@@ -76,29 +93,46 @@ struct Picker {
     /// The panel's lines, oldest at the top and the filter last. None is wider than `width`.
     func lines(width: Int) -> [String] {
         let terms = queryTerms(query).map(Array.init)
-        let newest = entries.first?.id ?? 0
-        let numbers = width >= 32 ? max(3, String(newest - (entries.last?.id ?? 0) + 1).count) : 0
-        var lines: [String] = []
+        // Commands come first: a column shows only while it leaves them 20 columns, and numbers give way before ages.
+        var room = width - 2
+        let ages = config.ages && room - 5 >= 20
+        if ages { room -= 5 }
+        let numbers = config.numbers && ages == config.ages && room - numberWidth - (ages ? 2 : 1) >= 20
+        if numbers { room -= numberWidth + (ages ? 2 : 1) }
+        var lines = showsHeader ? [header(width: width)] : []
         for row in (0..<rows).reversed() {
             let position = offset + row
             guard position < matches.count else {
                 let empty = matches.isEmpty && row == 0
-                lines.append(empty ? dim(clip("   no matches", width)) : "")
+                lines.append(empty ? theme.muted(String("  no matches".prefix(width))) : "")
                 continue
             }
             let entry = entries[matches[position]]
             let isSelected = position == selected
-            var line = " "
-            if numbers > 0 {
-                let back = String(newest - entry.id + 1)
-                line += dim(String(repeating: " ", count: numbers - back.count) + back) + " "
+            var line = isSelected ? theme.selected("▌") : " "
+            func column(_ text: String, _ width: Int, _ gap: Int, _ style: Style) {
+                let padded = String(repeating: " ", count: max(0, width - text.count)) + text + String(repeating: " ", count: gap)
+                line += (isSelected ? theme.selected : style)(padded)
             }
-            let room = width - (numbers > 0 ? numbers + 2 : 1) - 2
-            line += isSelected ? accent("▌") + "\u{1B}[7m " : "  "
+            if numbers { column(String(entries[0].id - entry.id + 1), numberWidth, ages ? 2 : 1, theme.number) }
+            if ages {
+                // Dashes, not a guess, when the time is unknown.
+                let known = age(entry.time, now: now)
+                column(known ?? "--", 4, 1, known == nil ? theme.muted : theme.age)
+            }
+            line += isSelected ? theme.selected(" ") : " "
             line += command(entry.raw, terms: terms, room: room, selected: isSelected)
-            lines.append(line + "\u{1B}[0m")
+            lines.append(line)
         }
         return lines + [filterLine(width: width)]
+    }
+
+    /// The version goes before the name does, so a narrow window never shows part of a version.
+    private func header(width: Int) -> String {
+        let text = Tool.title.count < width ? Tool.title : Tool.name
+        let shown = fit(displayCells(text), max(0, width - 1)).map(\.text).joined()
+        let version = shown.dropFirst(Tool.name.count)
+        return " " + theme.name(String(shown.prefix(Tool.name.count))) + (version.isEmpty ? "" : theme.muted(String(version)))
     }
 
     private func command(_ raw: [UInt8], terms: [[Character]], room: Int, selected: Bool) -> String {
@@ -111,21 +145,27 @@ struct Picker {
                 marked.formUnion(start..<(start + term.count))
             }
         }
+        let roles = shellRoles(cells.map(\.text))
         var line = ""
+        var current: Style?
         for (index, cell) in cells.enumerated() {
-            if marked.contains(index), !marked.contains(index - 1) { line += "\u{1B}[1;4m" }
+            let style = selected ? (marked.contains(index) ? theme.selectedMatch : theme.selected)
+                : marked.contains(index) ? theme.match : theme.style(roles[index])
+            if style != current { line += style.start }
+            current = style
             line += cell.text
-            if marked.contains(index), !marked.contains(index + 1) { line += "\u{1B}[22;24m" }
         }
-        if selected { line += String(repeating: " ", count: room - cells.reduce(0) { $0 + $1.width }) }
-        return line
+        if selected { line += theme.selected(String(repeating: " ", count: room - cells.reduce(0) { $0 + $1.width })) }
+        return line + "\u{1B}[0m"
     }
 
     private func filterLine(width: Int) -> String {
         // Room for the largest count, so the line stays still while filtering.
         let total = String(entries.count), count = String(matches.count)
         var status = String(repeating: " ", count: total.count - count.count) + count + "/" + total
-        for hint in ["  ⏎ edit", "  esc cancel"] where status.count + hint.count + 24 <= width { status += hint }
+        // A mistake in the config file takes the place of the hints, so it can't go unnoticed.
+        let hints = config.problems.isEmpty ? ["  ⏎ edit", "  esc cancel"] : ["  config: \(config.problems[0])", "  config problem"]
+        for hint in hints where (config.problems.isEmpty || !status.contains("config")) && status.count + hint.count + 24 <= width { status += hint }
         if status.count + 12 > width { status = "" }
         // " / ", the cursor block and a space before the status.
         let room = max(0, width - status.count - 6)
@@ -140,10 +180,6 @@ struct Picker {
             used += 1
         }
         let gap = String(repeating: " ", count: max(0, width - used - status.count - 5))
-        return " " + accent("/") + " " + cells.map(\.text).joined() + "\u{1B}[7m \u{1B}[0m" + gap + dim(status)
+        return " " + theme.match("/") + " " + cells.map(\.text).joined() + "\u{1B}[7m \u{1B}[0m" + gap + theme.muted(status)
     }
-
-    private func dim(_ text: String) -> String { "\u{1B}[2m\(text)\u{1B}[0m" }
-    private func accent(_ text: String) -> String { color ? "\u{1B}[36m\(text)\u{1B}[0m" : text }
-    private func clip(_ text: String, _ width: Int) -> String { String(text.prefix(width)) }
 }

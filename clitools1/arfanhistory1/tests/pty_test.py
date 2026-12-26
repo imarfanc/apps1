@@ -1,5 +1,5 @@
 """Drives the real plugin and picker in throwaway zsh shells over a pseudo-terminal. Fake history only."""
-import fcntl, os, pty, select, shutil, signal, struct, subprocess, sys, tempfile, termios, time
+import fcntl, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -15,24 +15,28 @@ zle -N third; bindkey '^X^B' third
 
 
 class Shell:
-    def __init__(self, history=None, extra="", binary=None):
+    def __init__(self, history=None, extra="", binary=None, config=None, env={}, size=(24, 80)):
         self.home = tempfile.mkdtemp(prefix="arfanhistory-test.")
         with open(f"{ROOT}/demo/zshrc") as source, open(f"{self.home}/.zshrc", "w") as target:
             target.write(source.read() + EXTRA + extra)
         if history is None:
-            shutil.copy(f"{ROOT}/demo/history", f"{self.home}/history")
+            with open(f"{self.home}/history", "w") as file:
+                subprocess.run(["awk", "-v", f"now={int(time.time())}", "-f", f"{ROOT}/demo/history.awk", f"{ROOT}/demo/history"], stdout=file, check=True)
         else:
             with open(f"{self.home}/history", "w") as file:
                 file.write(history)
-        env = dict(HOME=self.home, ZDOTDIR=self.home, TERM="xterm-256color", LANG="en_US.UTF-8", PATH="/usr/bin:/bin",
+        if config is not None:
+            self.configure(config)
+        base = dict(HOME=self.home, ZDOTDIR=self.home, TERM="xterm-256color", LANG="en_US.UTF-8", PATH="/usr/bin:/bin",
                    ARFANHISTORY_PLUGIN=f"{ROOT}/shell/arfanhistory.zsh")
+        env = {**base, **env}
         if binary:
             env["ARFANHISTORY_BIN"] = binary
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             os.chdir(self.home)
             os.execve("/bin/zsh", ["zsh", "-d", "-i"], env)
-        self.resize(24, 80)
+        self.resize(*size)
         self.wait(b"demo")
         self.settle()
 
@@ -44,6 +48,11 @@ class Shell:
         os.close(self.fd)
         os.waitpid(self.pid, 0)
         shutil.rmtree(self.home)
+
+    def configure(self, text):
+        os.makedirs(f"{self.home}/.config/arfanhistory", exist_ok=True)
+        with open(f"{self.home}/.config/arfanhistory/config.yaml", "w") as file:
+            file.write(text)
 
     def resize(self, rows, columns):
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
@@ -257,6 +266,173 @@ def test_vi_insert_mode():
         shell.open()
         shell.close(ENTER)
         shell.expect("echo vi")
+
+
+def rows(frame):
+    """The last frame's lines as plain text, filter line last."""
+    frame = frame.decode().split("\x1b[J")[-1].split("\x1b8")[0]
+    return [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in frame.split("\r\x1b[1B")]
+
+
+def table(frame):
+    """Command to (number, age) for every row on screen."""
+    found = (re.fullmatch(r"[▌ ] *(\d+) +(\S+)  (.*?) *", line) for line in rows(frame)[1:-1])
+    return {row[3]: (int(row[1]), row[2]) for row in found if row}
+
+
+def test_ages_real_and_unknown():
+    now = int(time.time())
+    history = f"echo plain\n: {now - 7300}:0;echo hours\n: 0:0;echo zero\n: {now - 3 * 86400 - 60}:4;echo days\necho plain two\n"
+    with Shell(history) as shell:
+        # A second later, so zsh's load time could not pass for a fresh command.
+        time.sleep(1.1)
+        shell.send(b"echo live\r")
+        shell.wait(b"demo")
+        shell.settle()
+        shown = table(shell.open())
+        assert [number for number, _ in shown.values()] == [6, 5, 4, 3, 2, 1], shown
+        ages = {command: age for command, (_, age) in shown.items()}
+        assert re.fullmatch(r"[0-3]s", ages.pop("echo live")), "a command from this shell has a real time"
+        assert ages == {"echo plain": "--", "echo hours": "2h", "echo zero": "--", "echo days": "3d", "echo plain two": "--"}, ages
+
+
+def test_columns_stay_without_times():
+    # Loaded late and by hand, with a slow startup file: still no invented times.
+    with Shell("echo one\necho two\n", extra="sleep 1.2\n") as shell:
+        frame = shell.open()
+        assert table(frame) == {"echo one": (2, "--"), "echo two": (1, "--")}, rows(frame)
+        # Columns and command parts are colored even when no time is known.
+        for color in (b"38;5;244m", b"38;5;30mecho"):
+            assert color in frame, frame
+
+
+def test_command_right_after_startup():
+    # Within the same second as the first prompt, where only the event number tells it from a loaded command.
+    with Shell("echo one\necho two\n") as shell:
+        shell.send(b"echo live\r")
+        shell.wait(b"demo")
+        shell.settle()
+        shown = table(shell.open())
+        assert re.fullmatch(r"\ds", shown["echo live"][1]) and shown["echo two"] == (2, "--"), shown
+
+
+def test_sourced_late():
+    with Shell("echo one\necho two\n", extra="unset _arfanhistory_started _arfanhistory_loaded\n") as shell:
+        time.sleep(1.1)
+        shell.send(b'source "$ARFANHISTORY_PLUGIN"\r')
+        shell.wait(b"demo")
+        shell.settle()
+        assert table(shell.open())["echo one"] == (3, "--")
+
+
+def test_color_fallback():
+    for env, wanted, unwanted in (
+        ({}, b"\x1b[0;38;5;255;48;5;25m", b"\x1b[0;7m\xe2"),
+        ({"TERM": "xterm"}, b"\x1b[0;30;46m", b"38;5;"),
+        ({"NO_COLOR": "1"}, b"\x1b[0;7m", b"38;5;"),
+        ({"TERM": "dumb"}, b"\x1b[0;7m", b"38;5;"),
+    ):
+        with Shell(env=env) as shell:
+            frame = shell.open()
+            assert wanted in frame and unwanted not in frame, (env, frame)
+            shell.close(ENTER)
+            shell.expect("sw_vers")
+
+
+def test_config():
+    many = "".join(f"echo {n}\n" for n in range(40))
+    with Shell(many, config="height: 5\nselected-color: 90\n") as shell:
+        frame = shell.open()
+        assert len(rows(frame)) == 7 and b"48;5;90" in frame
+        shell.close(ESC)
+        # Changes apply the next time it opens, and a mistake is shown without breaking the picker.
+        shell.configure("height: lots\ncolor: never\n")
+        frame = shell.open()
+        assert len(rows(frame)) == 16 and b"38;5;" not in frame
+        assert "config: line 1: height must be 1 to 100" in rows(frame)[-1]
+        shell.close(ENTER)
+        shell.expect("echo 39")
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml") as file:
+        file.write("height: 2\n")
+        file.flush()
+        with Shell(many, env={"ARFANHISTORY_CONFIG": file.name}) as shell:
+            assert len(rows(shell.open())) == 4
+        done = subprocess.run([f"{ROOT}/build/arfanhistory", "--check-config"], env={"ARFANHISTORY_CONFIG": file.name}, stdout=subprocess.PIPE, text=True)
+        assert done.returncode == 0 and done.stdout == f"{file.name}\nok\n"
+
+
+def test_shell_options():
+    """The plugin runs inside other people's setups, so it must work with zsh's defaults and with unusual options."""
+    for setup in ("", "setopt interactive_comments", "unsetopt interactive_comments",
+                  "setopt ksh_arrays sh_word_split no_unset extended_glob err_return no_clobber pipe_fail",
+                  "alias print='echo aliased' fc='echo aliased' stty='echo aliased'"):
+        with Shell("echo one\necho two\n", extra=setup + "\n") as shell:
+            frame = shell.open()
+            assert b"error" not in frame and b"unmatched" not in frame, (setup, frame)
+            shell.send(UP)
+            shell.close(ENTER)
+            shell.expect("echo one")
+
+
+def test_config_created_once():
+    with open(f"{ROOT}/data/config.sample.yaml") as file:
+        sample = file.read()
+    with Shell() as shell:
+        folder = f"{shell.home}/.config/arfanhistory"
+        assert not os.path.exists(folder), "created before the picker opened"
+        assert "config" not in rows(shell.open())[-1]
+        with open(f"{folder}/config.yaml") as file:
+            assert file.read() == sample
+        assert os.listdir(folder) == ["config.yaml"]
+        shell.close(ESC)
+        shell.configure("height: 2\n")
+        assert len(rows(shell.open())) == 4
+        with open(f"{folder}/config.yaml") as file:
+            assert file.read() == "height: 2\n", "the user's settings were overwritten"
+
+
+def test_config_folder_not_writable():
+    with Shell() as shell:
+        os.mkdir(f"{shell.home}/.config", 0o555)
+        for _ in range(2):
+            frame = rows(shell.open())
+            assert "config: can't create it: Permission denied" in frame[-1], frame[-1]
+            assert len(frame) == 16, "the defaults were not used"
+            shell.close(ENTER)
+            shell.expect("sw_vers")
+            shell.send(b"\x15")
+        assert os.listdir(f"{shell.home}/.config") == []
+
+
+def test_config_named_but_missing():
+    with Shell(env={"ARFANHISTORY_CONFIG": "/tmp/arfanhistory-none/config.yaml"}) as shell:
+        assert "config: file not found" in rows(shell.open())[-1]
+        assert not os.path.exists("/tmp/arfanhistory-none"), "created a file the user named"
+
+
+def test_header_matches_version():
+    version = subprocess.check_output([f"{ROOT}/build/arfanhistory", "--version"], text=True).strip()
+    with Shell() as shell:
+        assert re.fullmatch(r"arfanhistory \d+\.\d+\.\d+", version) and rows(shell.open())[0] == " " + version
+        for columns, wanted in ((20, version), (16, "arfanhistory"), (9, "arfanhi…"), (80, version)):
+            shell.resize(24, columns)
+            assert rows(shell.wait(OPENED))[0] == " " + wanted, columns
+
+
+def test_height_follows_the_window():
+    many = "".join(f"echo {n}\n" for n in range(60))
+    with Shell(many, config="height: 30\n") as shell:
+        assert len(rows(shell.open())) == 21
+        for height, wanted in ((12, 9), (50, 32), (5, 2), (24, 21)):
+            shell.resize(height, 70)
+            assert len(rows(shell.wait(OPENED))) == wanted, height
+        shell.send(UP * 25)
+        shell.settle()
+        shell.resize(10, 50)
+        frame = rows(shell.wait(OPENED))
+        assert any(line.startswith("▌") and "echo 34" in line for line in frame), "the selected row left the panel"
+        shell.close(ENTER)
+        shell.expect("echo 34")
 
 
 def test_large_history():

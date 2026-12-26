@@ -20,7 +20,10 @@ printf '\n  %s%s%s\n\n' "$bold" "$name" "$reset"
 
 swift=(xcrun swiftc -target "$(uname -m)-apple-macosx14.5" -swift-version 6 -warnings-as-errors -O)
 mkdir -p build/tests
-sources=()
+# The sample config is built in, so the file in data/ stays the only copy to edit.
+mkdir -p build/generated
+{ printf 'enum Sample {\n    static let yaml = #"""\n'; cat data/config.sample.yaml; printf '\n"""#\n}\n'; } > build/generated/sample.swift
+sources=(build/generated/sample.swift)
 while IFS= read -r file; do sources+=("$file"); done < <(find src -name '*.swift' ! -name main.swift | LC_ALL=C sort)
 progress 'Compile Swift'
 compiling=()
@@ -40,9 +43,15 @@ case $action in
     home=$(mktemp -d "${TMPDIR:-/tmp}/arfanhistory-demo.XXXXXXXX")
     trap 'rm -rf "$home"' EXIT
     cp demo/zshrc "$home/.zshrc"
-    cp demo/history "$home/history"
+    awk -v now="$(date +%s)" -f demo/history.awk demo/history > "$home/history"
+    # A copy of your settings, if you name a file. Otherwise the picker creates the default one in the temporary home.
+    if [[ -n ${ARFANHISTORY_CONFIG:-} ]]; then
+      mkdir -p "$home/.config/arfanhistory"
+      cp "$ARFANHISTORY_CONFIG" "$home/.config/arfanhistory/config.yaml"
+    fi
     # A clean environment and home, and -d for no global startup files: nothing of the real shell is read or written.
     env -i HOME="$home" ZDOTDIR="$home" TERM="${TERM:-xterm-256color}" LANG=en_US.UTF-8 PATH=/usr/bin:/bin \
+      COLORTERM="${COLORTERM:-}" NO_COLOR="${NO_COLOR:-}" \
       ARFANHISTORY_PLUGIN="$PWD/shell/arfanhistory.zsh" /bin/zsh -d -i || true
     exit 0;;
   --selftest)

@@ -15,10 +15,11 @@ clitools1/
     .gitignore            /build/
     src/
       main.swift          arguments, input, output, exit codes
+      version.swift       the name and version, kept in one place
       <feature>.swift     what only this tool does
       components/         parts another tool could use
     shell/                shell plugins and completions, if any
-    data/                 words and settings as YAML, if any
+    data/                 words and a sample config as YAML, if any
     demo/                 fake input for trying it safely, if useful
     tests/                unit tests, and tests of the built tool
     build/                output, never committed
@@ -59,6 +60,7 @@ clitools1/
 - keep logic apart from the terminal, so unit tests can call it directly.
 - test the built tool the way a person uses it. for keys and screens, use a pseudo-terminal.
 - use fake data, a temporary home and a clean environment. never read or change real history, settings or accounts.
+- test shell plugins with the shell's default options, and set no options in the demo that could hide a problem.
 - run independent tests at the same time, and timing tests alone.
 - report automated checks separately from what you tried by hand.
 

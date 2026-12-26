@@ -4,15 +4,20 @@ An Up Arrow history picker for zsh. It opens under the prompt, filters as you ty
 
 ```text
 demo % git
-
-  13   git log --oneline --graph --all
-  11   git switch main
-   7 ▌ git diff --stat
-   4   git status --short
+ arfanhistory 0.1.0
+  15   3mo  git log --oneline --graph --all
+  12    9d  git switch main
+▌  9    5h  git diff --stat
+   4   25m  git status --short
  / git                                4/16  ⏎ edit  esc cancel
 ```
 
-The newest match is at the bottom. The number is how many commands back it is. The panel keeps its height while you filter, so nothing jumps.
+- the newest match is at the bottom.
+- the first column is how many commands back it is.
+- the second is how long ago it ran. `--` means zsh doesn't know.
+- the program, its flags and quoted text each have a color. letters that match the filter stand out.
+- the panel opens to fit the matches and grows when there are more. it doesn't shrink while you filter, so nothing jumps.
+- a narrow window drops the version and the numbers, then the ages. a very short one drops the header.
 
 ## try it
 
@@ -45,12 +50,51 @@ Not installed by default. Build it, then add this to `~/.zshrc`, after Atuin or 
 source ~/Documents/GitHub/apps1/clitools1/arfanhistory1/shell/arfanhistory.zsh
 ```
 
+After updating the plugin, shells already open keep the old one. Run the same `source` line in each, or `exec zsh`.
+
 Remove the line and open a new shell to go back.
+
+## settings
+
+The first time the picker opens, it saves its settings with their defaults to `~/.config/arfanhistory/config.yaml`. After that the file is yours: it is never overwritten. Delete it to start over.
+
+| setting | default | |
+| --- | --- | --- |
+| `height` | `14` | most commands to show, 1 to 100 |
+| `numbers` | `true` | show how many commands back each one is |
+| `ages` | `true` | show how long ago each command ran |
+| `color` | `auto` | `never` turns color off |
+| `number-color` | `244` | the numbers |
+| `age-color` | `32` | the ages |
+| `program-color` | `30` | the program in a command |
+| `flag-color` | `67` | flags such as `--all` |
+| `string-color` | `133` | quoted text |
+| `match-color` | `166` | letters that match the filter |
+| `selected-color` | `25` | background of the selected row |
+| `selected-text-color` | `255` | text of the selected row |
+
+- colors are a name such as `blue` or `bright-blue`, or a number from 0 to 255. names follow your terminal's theme.
+- changes apply the next time you press ↑.
+- a line with a mistake keeps its default, and the panel says which line. `./build/arfanhistory --check-config` lists every mistake and the path it read.
+- if the file can't be created, the picker still opens with the defaults, and the panel says why.
+- a window always keeps 3 lines free, down to one command, so a tall panel shrinks to fit.
+- `XDG_CONFIG_HOME` moves the folder. `ARFANHISTORY_CONFIG` names a file, if exported. that file is never created for you.
+- `ARFANHISTORY_CONFIG=my.yaml ./build.sh --demo` tries a file in the demo.
+
+Terminals with 16 colors get a simpler set. With `NO_COLOR`, or a terminal without color, the selected row is reversed instead.
+
+## ages
+
+- commands run since this shell started always have a time. older ones have one only if zsh saved it.
+- **if you mostly see `--`**, zsh isn't saving times, which is its default. add `setopt extended_history` to `~/.zshrc`. commands from then on keep theirs. older ones stay `--`, since the time was never saved.
+- for a command saved without a time, zsh reports the moment it loaded the history file. the plugin spots those and shows `--`.
+- a command that ran in another tab while this shell was starting can also show `--`.
+- after reloading a history file by hand with `fc -R` or `fc -p`, commands without a time show the age of the reload. nothing tells them apart.
 
 ## limits
 
 - it shows what zsh has in memory, up to `HISTSIZE`. commands from other open tabs appear only with `share_history`.
-- no folder, exit code or duration, since zsh doesn't record them.
+- no folder, exit code or duration, since zsh doesn't expose them.
 - in a short window, opening it near the bottom scrolls the screen up a few lines.
 
 ## test
@@ -61,8 +105,11 @@ Remove the line and open a new shell to go back.
 
 - `shell/arfanhistory.zsh`: the ↑ binding, and what happens to the prompt
 - `src/main.swift`: input, output and exit codes
+- `src/version.swift`: the name and version, for the header and `--version`
 - `src/history.swift`: reading records and filtering
 - `src/picker.swift`: the panel
-- `src/components/`: `keys`, `terminal` and `text`, usable in other tools
+- `src/config.swift`: settings and the look they give
+- `src/components/`: `color`, `keys`, `shell_text`, `terminal` and `text`, usable in other tools
+- `data/config.sample.yaml`: every setting, with its default. it is built into the picker
 - `demo/`: fake history and the throwaway shell's settings
 - `tests/`: unit and pseudo-terminal tests

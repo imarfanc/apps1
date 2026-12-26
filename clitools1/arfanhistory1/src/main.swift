@@ -1,19 +1,31 @@
 import Darwin
 
 // Exit codes the plugin relies on: 0 picked, 1 cancelled, 2 could not open.
-let version = "0.1.0"
 
 func fail(_ message: String) -> Never {
-    fputs("arfanhistory: \(message)\n", stderr)
+    fputs("\(Tool.name): \(message)\n", stderr)
     exit(2)
 }
 
-if CommandLine.arguments.count > 1 {
-    guard CommandLine.arguments == [CommandLine.arguments[0], "--version"] else {
-        fail("takes no arguments. Source shell/arfanhistory.zsh and press Up Arrow.")
-    }
-    print("arfanhistory \(version)")
+func environment(_ name: String) -> String? { getenv(name).map { String(cString: $0) } }
+
+let configPath = Config.path(environment)
+let isNamedConfig = environment("ARFANHISTORY_CONFIG")?.isEmpty == false
+var config = Config.load(configPath, isNamed: isNamedConfig)
+
+switch Array(CommandLine.arguments.dropFirst()) {
+case []: break
+case ["--version"]:
+    print(Tool.title)
     exit(0)
+case ["--check-config"]:
+    print(configPath ?? "no config path: HOME is not set")
+    if let configPath, access(configPath, F_OK) != 0 { print("no file there yet, using the defaults") }
+    for problem in config.problems { print(problem) }
+    if config.problems.isEmpty { print("ok") }
+    exit(config.problems.isEmpty ? 0 : 1)
+default:
+    fail("takes --check-config or --version. To use it, source shell/arfanhistory.zsh and press Up Arrow.")
 }
 guard isatty(STDIN_FILENO) == 0 else { fail("reads history from arfanhistory.zsh, not from the keyboard.") }
 
@@ -27,7 +39,9 @@ guard let (query, entries) = parseInput(input) else { fail("could not read the h
 if entries.isEmpty { exit(1) }
 
 guard let terminal = Terminal() else { fail("no terminal.") }
-var picker = Picker(entries: entries, query: query, color: getenv("NO_COLOR") == nil)
+// The usual config file appears on first use. A file the user named is theirs to create.
+if let configPath, !isNamedConfig, let problem = Config.createIfMissing(configPath) { config.problems = [problem] }
+var picker = Picker(entries: entries, query: query, config: config, level: .detect(environment), now: time(nil))
 var keys = KeyReader { terminal.byte($0) }
 var outcome = Outcome.open
 picker.resize(terminalRows: terminal.size.rows)
