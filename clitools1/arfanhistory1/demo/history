@@ -1,0 +1,19 @@
+echo "first command in the fake history"
+ls -la /usr/share
+man zshzle
+git status --short
+git log --oneline --graph --all
+date '+%Y-%m-%d %H:%M'
+git switch main
+cal 2026
+echo "café, 日本語 and 🎉 all line up"
+for n in 1 2 3; do\
+  echo "line $n"\
+done
+git diff --stat
+du -sh /usr/share/man
+echo "a long command that will not fit in a narrow pane, so the picker cuts it with an ellipsis instead of wrapping it onto a second line"
+git status --short
+uname -a
+echo 'quotes "stay" exactly $AS they were'
+sw_vers
