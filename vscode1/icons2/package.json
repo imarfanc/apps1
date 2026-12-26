@@ -2,16 +2,24 @@
   "name": "icons2",
   "displayName": "icons2",
   "description": "Personal file and folder icons based on Material Icon Theme.",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,
   "license": "MIT",
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["Themes"],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Themes"
+  ],
   "contributes": {
     "iconThemes": [
-      { "id": "icons2", "label": "icons 2", "path": "./theme.json" }
+      {
+        "id": "icons2",
+        "label": "icons 2",
+        "path": "./theme.json"
+      }
     ]
   },
   "scripts": {

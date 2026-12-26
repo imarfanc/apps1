@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>repo-push-report</title>
+</head>
+<body>
+<h1>repo-push-report</h1>
+<p>Lists every Git repo in the GitHub workspace and says whether its current branch needs a push.</p>
+
+<h2>What it checks</h2>
+<ul>
+<li>It finds repos at any depth in the workspace, including repos inside other repos.</li>
+<li>It fetches each current branch's upstream, then counts the commits on each side.</li>
+<li>It never pushes or merges. Your branches and files stay as they are.</li>
+<li>Other branches and uncommitted changes are not counted.</li>
+</ul>
+
+<h2>Run it</h2>
+<p>You need Git and Python 3.9 or later. From the <code>apps1</code> folder:</p>
+<pre><code>scripts1/repo-push-report/repo_push_report.py</code></pre>
+<p>To search another folder or save the report somewhere else:</p>
+<pre><code>scripts1/repo-push-report/repo_push_report.py ~/Projects -o ~/Desktop/report.html</code></pre>
+
+<h2>Where the report appears</h2>
+<p>Each run saves a new report in <a href="reports/">reports/</a> beside the script and prints its full path. The link works after the first run.</p>
+<p>The filename has the local date and time, such as <code>repo_push_report-20261226-074500.html</code>. If that name is taken, the script adds <code>-2</code>, <code>-3</code> and so on, so earlier reports are never replaced.</p>
+<p>With <code>-o</code>, the report goes to the path you choose and replaces any file already there.</p>
+<p>Git ignores <code>reports/</code>. Delete old reports whenever you like.</p>
+
+<h2>What each status means</h2>
+<table>
+<thead>
+<tr><th scope="col">Needs a push</th><th scope="col">Meaning</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">yes</th><td>The branch has commits its upstream lacks. If it is also behind, merge or rebase before pushing.</td></tr>
+<tr><th scope="row">no</th><td>The fetch worked and there is nothing to push. A branch that is only behind is also "no".</td></tr>
+<tr><th scope="row">unknown</th><td>The script could not tell. The fetch failed, HEAD is detached, the branch has no remote upstream or no commits yet, or Git could not read the repo. The Details column gives the reason.</td></tr>
+</tbody>
+</table>
+</body>
+</html>
