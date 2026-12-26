@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install ArfanMenu3 1.30 Beta</title>
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#0b0f1c);--ink:light-dark(#10162b,#e8ecf8);--soft:light-dark(#4a5370,#a9b2cd);
+  --zone:light-dark(#eef2ff,#131a2e);--line:light-dark(#c3cdec,#34405f);--band:light-dark(#1240e0,#1a2f86);
+  --link:light-dark(#1240e0,#9db4ff);--ok:light-dark(#0d6b45,#6fd8a8);--stop:light-dark(#b3261e,#ff9d92);
+  --code:#0d1326;--codeink:#e6ebfa}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.in{max-width:1080px;margin:auto}
+.zone{background:var(--zone)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 14px;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 10px;letter-spacing:-.01em}
+h3{font-size:18px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 14px;max-width:70ch}
+a{color:var(--link)}
+code{font:.9em/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.ok{color:var(--ok);font-weight:650}.stop{color:var(--stop);font-weight:650}
+
+/* opening band and workflow map */
+header{background:var(--band);color:#fff}
+header p{font-size:18px}
+.map{margin-top:28px;color:var(--ink)}
+.node{display:block;background:var(--bg);color:var(--ink);border-radius:10px;padding:14px 16px;text-decoration:none}
+a.node:hover{outline:3px solid #fff}
+.node b{display:block;font-size:17px;line-height:1.3}
+.node span{color:var(--soft);font-size:14px;line-height:1.45;display:block}
+.q{max-width:460px;margin:auto;text-align:center}
+.v{width:3px;height:22px;background:#fff;margin:auto}
+.left{margin-left:16.4%}
+.split,.run{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.split{position:relative}
+.split::before,.split::after{content:"";position:absolute;height:3px;background:#fff;left:16.4%;right:16.4%}
+.split::before{top:0}.split::after{bottom:0}
+.arm{display:flex;flex-direction:column}
+.arm::before,.arm::after{content:"";width:3px;flex:0 0 20px;background:#fff;margin:auto}
+.arm .node{flex:1;width:100%}
+.arm em{font-style:normal;color:#fff;text-align:center;font-weight:650;padding:4px 0 8px;line-height:1.3}
+.now{background:#ffe27a!important;color:#1c1700!important}
+.now span{color:#4d4200!important}
+.run{gap:34px}
+.run .node{position:relative}
+.run .node+.node::before{content:"";position:absolute;left:-26px;top:50%;margin-top:-8px;border:8px solid transparent;border-left:14px solid #fff}
+
+/* code */
+.cmd{position:relative;margin:0 0 16px;background:var(--code);border-radius:10px;overflow:hidden}
+.cmd pre{margin:0;padding:16px;padding-top:54px;overflow-x:auto;color:var(--codeink);font:14px/1.55 ui-monospace,Menlo,monospace}
+.cmd pre code{font:inherit;overflow-wrap:normal}
+.cmd button{position:absolute;top:6px;right:6px;min-width:84px;height:44px;border:0;border-radius:7px;background:#2c50dc;color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer}
+.cmd small{position:absolute;top:17px;left:16px;font-size:13px;color:#aab6da}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #ffb000;outline-offset:2px}
+.out{margin:0 0 16px;padding:14px 16px;border:1px dashed var(--line);border-radius:10px;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,monospace}
+
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:8px}
+.three>div{border-top:3px solid var(--line);padding-top:12px}
+ol,ul{padding-left:22px;margin:0 0 14px}li{margin-bottom:8px}
+
+/* identity picture */
+.id{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:20px}
+.id>div{background:var(--bg);border-radius:12px;padding:18px}
+.b{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.b svg{width:56px;height:56px}.b code{font-size:13px}
+
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:12px 14px 12px 0;border-top:1px solid var(--line)}
+thead th{border:0;color:var(--soft);font-size:14px}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:14px 0;font-weight:650}
+details>div{padding:0 0 10px 18px}
+@media(max-width:760px){
+  .cols,.three,.id,.split,.run{grid-template-columns:minmax(0,1fr)}
+  .split::before,.split::after,.arm::before,.arm::after{display:none}
+  .arm em{text-align:left;padding-bottom:4px}
+  .split{gap:10px;margin:0 0 22px;padding-left:16px;border-left:3px solid #fff}
+  .left{display:none}
+  .run{gap:28px}
+  .run .node+.node::before{left:50%;top:-20px;margin:0 0 0 -8px;border:8px solid transparent;border-top:14px solid #fff}
+  thead{display:none}tr{display:block;padding:12px 0;border-top:1px solid var(--line)}
+  td,tbody th{display:block;border:0;padding:2px 0}
+}
+@media print{.cmd button{display:none}.cmd pre{white-space:pre-wrap}}
+</style>
+</head>
+<body>
+
+<header class="band"><div class="in">
+  <h1>Install ArfanMenu3 1.30 Beta</h1>
+  <p>The install stopped because this Mac has no signing certificate. Create one with a single paste, run the installer again, then allow the app’s permissions one last time. You don’t need Keychain Access or an Apple developer account.</p>
+
+  <nav class="map" aria-label="Install workflow">
+    <a class="node q" href="#check"><b>1. Is there a certificate already?</b><span>List the signing identities on this Mac</span></a>
+    <div class="v"></div>
+    <div class="split">
+      <div class="arm"><em>None listed</em><a class="node now" href="#create"><b>2. Create it once</b><span>This Mac, when checked on 26 December 2026</span></a></div>
+      <div class="arm"><em>One listed</em><a class="node" href="#install"><b>Skip to step 3</b><span>Reuse “ArfanMenu3 Local Signing” or “t1 Local Signing”</span></a></div>
+      <div class="arm"><em>Same name twice</em><a class="node" href="#ambiguous"><b>Pick one fingerprint</b><span>Then install with SIGN_IDENTITY set</span></a></div>
+    </div>
+    <div class="v left"></div>
+    <div class="run">
+      <a class="node" href="#install"><b>3. Quit and install</b><span>Builds, signs, replaces 1.20.10, opens 1.30</span></a>
+      <a class="node" href="#verify"><b>4. Verify</b><span>Version 1.30, signed by the certificate</span></a>
+      <a class="node" href="#allow"><b>5. Allow permissions</b><span>Once more, then later builds keep them</span></a>
+    </div>
+  </nav>
+</div></header>
+
+<main>
+<section class="band" id="check"><div class="in">
+  <h2>1. Check for a certificate</h2>
+  <p>This only reads your keychain. Leave out <code>-v</code>: that option hides certificates made on your own Mac.</p>
+  <div class="cmd"><small>Terminal or Rex</small><pre><code>security find-identity -p codesigning</code></pre></div>
+  <div class="three">
+    <div><h3>0 identities found</h3><p>Go to <a href="#create">step 2</a>.</p></div>
+    <div><h3>One “Local Signing” line</h3><p>Go to <a href="#install">step 3</a>. <code>CSSMERR_TP_NOT_TRUSTED</code> beside it is <span class="ok">normal</span>.</p></div>
+    <div><h3>The same name twice</h3><p>If the fingerprints differ, there are two certificates. If they match, one has been marked trusted. <a href="#ambiguous">Fix either case</a>.</p></div>
+  </div>
+</div></section>
+
+<section class="band zone" id="create"><div class="in">
+  <h2>2. Create the certificate</h2>
+  <p>Paste the whole block once. If a suitable certificate already exists, it says so and changes nothing.</p>
+  <div class="cmd"><small>Run once per Mac</small><pre><code id="create-cmd">(
+  set -e
+  umask 077
+  if security find-identity -p codesigning | grep -E '"(ArfanMenu3|t1) Local Signing"'; then
+    echo "Certificate already here. Nothing created."
+    exit 0
+  fi
+  name="ArfanMenu3 Local Signing"
+  dir=$(mktemp -d)
+  trap 'rm -rf -- "$dir"' EXIT
+  cat &gt; "$dir/cert.cnf" &lt;&lt;'EOF'
+[req]
+distinguished_name = dn
+x509_extensions = ext
+prompt = no
+[dn]
+CN = ArfanMenu3 Local Signing
+[ext]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+EOF
+  pass=$(/usr/bin/openssl rand -hex 24)
+  /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 3650 \
+    -config "$dir/cert.cnf" -keyout "$dir/key.pem" -out "$dir/cert.pem"
+  /usr/bin/openssl pkcs12 -export -name "$name" \
+    -inkey "$dir/key.pem" -in "$dir/cert.pem" \
+    -out "$dir/cert.p12" -passout "pass:$pass"
+  security import "$dir/cert.p12" -f pkcs12 -P "$pass" \
+    -k "$HOME/Library/Keychains/login.keychain-db" -T /usr/bin/codesign
+  security find-identity -p codesigning
+)</code></pre></div>
+  <div class="cols">
+    <div>
+      <h3>What it does</h3>
+      <ol>
+        <li>Makes a private key and a 10-year certificate that can only sign code.</li>
+        <li>Puts both in your login keychain and lets <code>codesign</code> use them.</li>
+        <li>Deletes the temporary files and lists the result.</li>
+      </ol>
+      <p>Look for one line naming <strong>ArfanMenu3 Local Signing</strong>. Keep this certificate: a replacement with the same name counts as a different signer.</p>
+    </div>
+    <div>
+      <h3 class="stop">Don’t mark it as trusted</h3>
+      <p>Skip any advice to choose “Always Trust” or run <code>add-trusted-cert</code>. Signing works without it. A trusted certificate is listed twice, and this version of <code>build.sh</code> then stops with “Ambiguous signing identity”.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="install"><div class="in">
+  <h2>3. Quit the old app and install</h2>
+  <p>First quit ArfanMenu3 normally. If it’s still running, macOS may bring the old copy forward instead of starting 1.30. Then run this while logged in at the Mac, not over SSH:</p>
+  <div class="cmd"><small>Build and install</small><pre><code>cd ~/Documents/GitHub/apps1/macos1/arfanmenu3 &amp;&amp; ./build.sh --install</code></pre></div>
+  <div class="cols">
+    <div>
+      <h3>What you should see</h3>
+      <pre class="out">Signing app and CLI with ArfanMenu3 Local Signing (…)
+ArfanMenu3  v1.30  ·  Update v1.20.10 → v1.30
+[1/5]  Compile Swift (arm64)
+[2/5]  Bundle resources
+[3/5]  Sign and verify
+[4/5]  Install in /Applications
+✓  Updated /Applications/ArfanMenu3.app from v1.20.10 to v1.30
+[5/5]  Open installed app</pre>
+    </div>
+    <div>
+      <h3>If macOS asks about the key</h3>
+      <p>Check that the prompt names <strong>codesign</strong> and <strong>ArfanMenu3 Local Signing</strong>. Enter your login password and choose <strong>Always Allow</strong>, or it may ask again for each signature.</p>
+      <p>If the build fails, 1.20.10 stays in place. The installer swaps the app only after the new copy passes its checks.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band zone" id="verify"><div class="in">
+  <h2>4. Verify the installed app</h2>
+  <div class="cmd"><small>Reads only</small><pre><code>app=/Applications/ArfanMenu3.app
+plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+codesign --verify --deep --strict --verbose=2 "$app"
+codesign -d -r- "$app"
+codesign -d -r- "$app/Contents/MacOS/arfanmenu"</code></pre></div>
+  <table>
+    <thead><tr><th>Check</th><th>Good</th><th>Not right</th></tr></thead>
+    <tbody>
+      <tr><th>Version</th><td class="ok">1.30</td><td>1.20.10: the install didn’t finish</td></tr>
+      <tr><th>Signature</th><td><span class="ok">valid on disk</span> and <span class="ok">satisfies its Designated Requirement</span></td><td>Any other message: run the installer again</td></tr>
+      <tr><th>App identity</th><td><code>identifier "io.github.imarfanc.arfanmenu3" and certificate … = H"…"</code></td><td><code>cdhash H"…"</code>: still ad hoc</td></tr>
+      <tr><th>CLI identity</th><td>The same certificate fingerprint, with an identifier ending in <code>.cli</code></td><td>File missing: still the old version</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="band" id="allow"><div class="in">
+  <h2>5. Allow permissions one last time</h2>
+  <p>The app’s identity changes from a code hash to your certificate, so macOS may treat 1.30 as a new app.</p>
+  <ol>
+    <li>Open <strong>System Settings › Privacy &amp; Security › System &amp; App Protection Override</strong>. That’s the macOS 27.3 name for the app-control permission. The README and earlier macOS versions call it Accessibility.</li>
+    <li>If an old ArfanMenu3 entry is there but the app still says it lacks access, remove it with <strong>–</strong>.</li>
+    <li>Add <code>/Applications/ArfanMenu3.app</code> with <strong>+</strong> and turn it on.</li>
+    <li>Allow Screen &amp; System Audio Recording or Automation when you next use a feature that needs it.</li>
+  </ol>
+</div></section>
+
+<section class="band zone" id="why"><div class="in">
+  <h2>Why the certificate matters</h2>
+  <p>macOS ties each permission to the app’s signing identity. Ad hoc signing uses a hash of the code, which changes when the app does. A certificate stays the same.</p>
+  <div class="id">
+    <div><h3>Ad hoc, as 1.20.10 is now</h3>
+      <div class="b"><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="#e4572e"/><path d="M15 34l8-14 8 16 9-18" fill="none" stroke="#fff" stroke-width="4"/></svg><div>This build<br><code>cdhash e4d724bb…</code></div><span class="ok">Allowed</span></div>
+      <div class="b"><svg viewBox="0 0 56 56" aria-hidden="true"><rect x="5" y="5" width="46" height="46" rx="8" fill="#7a3fb8"/><path d="M15 20h26M15 29h15M15 38h22" stroke="#fff" stroke-width="4"/></svg><div>Next build<br><code>a different cdhash</code></div><span class="stop">Forgotten</span></div>
+    </div>
+    <div><h3>Signed with your certificate</h3>
+      <div class="b"><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="#1240e0"/><path d="M16 29l8 8 16-18" fill="none" stroke="#fff" stroke-width="5"/></svg><div>1.30<br><code>ArfanMenu3 Local Signing</code></div><span class="ok">Allowed</span></div>
+      <div class="b"><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="#1240e0"/><path d="M16 29l8 8 16-18" fill="none" stroke="#fff" stroke-width="5"/></svg><div>Next build<br><code>ArfanMenu3 Local Signing</code></div><span class="ok">Kept</span></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="fixes"><div class="in">
+  <h2>Fix common errors</h2>
+  <details open><summary>“Stable signing identity required”</summary><div>
+    <p>The script found neither certificate name. Do <a href="#create">step 2</a>. If you set <code>SIGN_IDENTITY</code> earlier, run <code>unset SIGN_IDENTITY</code>, because it replaces the automatic search. Local installs don’t accept <code>SIGN_IDENTITY=-</code>.</p>
+  </div></details>
+  <details id="ambiguous" open><summary>“Ambiguous signing identity”</summary><div>
+    <p>Run the step 1 command and compare the 40-character fingerprints.</p>
+    <p><strong>Different fingerprints:</strong> you have two certificates. Choose one, replace the placeholder below, and use the same one for every later build.</p>
+    <div class="cmd"><small>Replace the placeholder first</small><pre><code>SIGN_IDENTITY=PASTE_40_CHARACTER_FINGERPRINT ./build.sh --install</code></pre></div>
+    <p><strong>Same fingerprint, listed twice:</strong> the certificate is trusted, and setting <code>SIGN_IDENTITY</code> won’t help. In Keychain Access, open the certificate, expand <strong>Trust</strong>, choose <strong>Use System Defaults</strong>, and close the window to save.</p>
+  </div></details>
+  <details><summary>“errSecInternalComponent” or “User interaction is not allowed”</summary><div>
+    <p><code>codesign</code> couldn’t use the key, often because the keychain is locked or you’re connected over SSH. Open Terminal or Rex on the Mac itself, unlock the keychain, and install again.</p>
+    <div class="cmd"><small>Asks for your keychain password</small><pre><code>security unlock-keychain ~/Library/Keychains/login.keychain-db</code></pre></div>
+  </div></details>
+  <details><summary>“MAC verification failed” during import</summary><div>
+    <p>This usually means a newer Homebrew OpenSSL made the file in a format macOS can’t import. Use the step 2 block as written: it calls <code>/usr/bin/openssl</code>, the version that comes with macOS.</p>
+  </div></details>
+  <details><summary>“Up to date”, but you expected a rebuild</summary><div>
+    <p>1.30 is already installed and correctly signed, so the installer only opened it. To try source changes without a new version number, use <code>./build.sh --release --run</code>.</p>
+  </div></details>
+  <details><summary>“xcrun: error” or a missing developer path</summary><div>
+    <p>Run <code>xcode-select --install</code>, finish the installer, and try again. This Mac already had Xcode with the macOS 27.3 SDK when checked.</p>
+  </div></details>
+  <details><summary>1.30 is installed, but the old version is still open</summary><div>
+    <p>Quit ArfanMenu3 and open it again from Applications.</p>
+  </div></details>
+  <details><summary>Permissions still disappear after a rebuild</summary><div>
+    <p>Run <code>codesign -d -r- /Applications/ArfanMenu3.app</code> before and after a build. The certificate fingerprint should match. If it changed, a different certificate signed the app.</p>
+  </div></details>
+</div></section>
+
+<section class="band zone" id="options"><div class="in">
+  <h2>Is there a simpler way?</h2>
+  <p>I didn’t find a simpler one that keeps permissions. This is the method recorded in the <code>t1</code> repository for your other Mac, where two ArfanMenu3 rebuilds in a row kept their permission. This version adds a random import password, automatic cleanup and a check for an existing certificate.</p>
+  <table>
+    <thead><tr><th>Option</th><th>Verdict</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><th>One paste, step 2</th><td class="ok">Use this</td><td>No windows to click through, and it matches what the build script looks for.</td></tr>
+      <tr><th>Keychain Access</th><td>Backup</td><td>Certificate Assistant › Create a Certificate. Use the name <strong>ArfanMenu3 Local Signing</strong>, type <strong>Self Signed Root</strong>, and <strong>Code Signing</strong>. Then repeat step 1 to confirm that it’s listed only once.</td></tr>
+      <tr><th>Copy the other Mac’s certificate</th><td>Not needed</td><td>Each Mac can have its own. Copying means exporting and moving a private key.</td></tr>
+      <tr><th>Ad hoc ZIP</th><td class="stop">Avoid</td><td><code>./build.sh --zip-arm</code> needs no certificate, but macOS can forget permissions with each new build.</td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:20px">The certificate identifies builds on this Mac. It doesn’t notarize the app or make other Macs trust it. To undo the setup, delete <strong>ArfanMenu3 Local Signing</strong> under login › My Certificates in Keychain Access. Installs will stop until you create another.</p>
+</div></section>
+</main>
+
+<script>
+{
+  const fallback = text => {
+    const t = document.createElement('textarea');
+    t.value = text; t.style.position = 'fixed'; t.style.opacity = 0;
+    document.body.append(t); t.select();
+    const done = document.execCommand('copy');
+    t.remove(); return done;
+  };
+  for (const box of document.querySelectorAll('.cmd')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Copy'; b.setAttribute('aria-live', 'polite');
+    b.onclick = async () => {
+      const text = box.querySelector('code').textContent;
+      let done = true;
+      try { await navigator.clipboard.writeText(text); } catch { done = fallback(text); }
+      b.textContent = done ? 'Copied' : 'Select it';
+      setTimeout(() => b.textContent = 'Copy', 1600);
+    };
+    box.append(b);
+  }
+  const reveal = () => {
+    const d = location.hash && document.getElementById(location.hash.slice(1));
+    if (d && d.tagName === 'DETAILS') d.open = true;
+  };
+  addEventListener('hashchange', reveal); reveal();
+}
+</script>
+</body>
+</html>
