@@ -1,5 +1,5 @@
 #if SELFTEST
-import Foundation
+import AppKit
 
 @MainActor
 enum LauncherControlSelfTest {
@@ -31,10 +31,10 @@ enum LauncherControlSelfTest {
             } catch {}
 
             let file = directory.appendingPathComponent("plan.json")
-            func cli(_ args: [String], success: Bool = true) throws -> [String: Any] {
+            func cli(_ args: [String], group: String = "launcher", success: Bool = true) throws -> [String: Any] {
                 let task = Process()
                 task.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("arfanmenu")
-                task.arguments = ["launcher"] + args
+                task.arguments = [group] + args
                 var environment = ProcessInfo.processInfo.environment
                 environment["LAUNCHER_TEST_ID"] = LauncherSocket.testID.uuidString
                 task.environment = environment
@@ -51,14 +51,14 @@ enum LauncherControlSelfTest {
                 }
                 if task.isRunning { task.terminate(); throw LauncherSocket.ioError }
                 let data = try Data(contentsOf: output)
-                expect((task.terminationStatus == 0) == success, "exit status for \(args)")
+                expect((task.terminationStatus == 0) == success, "exit status for \(group) \(args[0])")
                 return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
             }
             func inspect() throws -> String {
                 let response = try cli(["inspect", "--json"])
                 guard let state = response["launcher"] as? [String: Any], state["scanned"] as? Bool == true,
                       state["usage"] == nil, let revision = response["revision"] as? String else {
-                    throw ControlError("test", "Bad inspection: \(response)")
+                    throw ControlError("test", "Bad inspection")
                 }
                 return revision
             }
@@ -94,7 +94,83 @@ enum LauncherControlSelfTest {
             settings.launcherPins = (0..<200).map { .init(id: "saved.\($0)", name: "Saved") }
             try plan(rows, inspect())
             expect(try cli(apply, success: false)["code"] as? String == "limit", "pin capacity")
-        } catch { failures.append("Launcher CLI: \(error)") }
+
+            settings.launcherPins = initial
+            _ = try cli(["pin", notes])
+            _ = try cli(["assign", notes, "second"])
+            _ = try cli(["move", notes, "0"])
+            expect(settings.launcherPins.first?.categoryID == "second", "move with category")
+            _ = try cli(["move", notes, "3"], success: false)
+            _ = try cli(["unassign", notes])
+            _ = try cli(["sort"])
+            expect(settings.launcherPins.map(\.id) == [finder, notes, terminal], "sorted")
+            _ = try cli(["unpin", notes])
+            _ = try cli(["hide", notes])
+            _ = try cli(["pin", notes], success: false)
+            _ = try cli(["unhide", notes])
+            expect(settings.launcherHidden.count == 1 && settings.launcherPins.count == 2, "unhide without pin")
+
+            let rs = "com.rokartur.rscode"
+            _ = try cli(["enable", "not.indexed"], group: "palette", success: false)
+            _ = try cli(["enable", rs], group: "palette")
+            let apps = try cli(["inspect"], group: "palette")["apps"] as? [[String: Any]]
+            expect(apps?.first?["name"] as? String == "RSCode" && apps?.first?["actions"] == nil, "palette metadata")
+            guard let index = settings.appPalette.apps.firstIndex(where: { $0.bundleID == rs }),
+                  !settings.appPalette.apps[index].actions.isEmpty else { throw LauncherSocket.ioError }
+            settings.appPalette.apps[index].actions[0].title = "Custom"
+            let customized = settings.appPalette
+            _ = try cli(["disable", rs.uppercased()], group: "palette")
+            expect(!settings.appPalette.apps[index].enabled, "case insensitive disable")
+            _ = try cli(["enable", rs], group: "palette")
+            expect(AppSettings(defaults: defaults).appPalette == customized, "preserve custom palette")
+
+            let board = ClipboardSelfTest.modelBoard
+            let sample = "Synthetic " + UUID().uuidString
+            board.clearContents()
+            board.setString(sample, forType: .string)
+            let history = model.clipboardHistory
+            guard history.capture(app: "Fixture", bundleID: rs), let item = history.items.first else { throw LauncherSocket.ioError }
+            let id = item.id.uuidString
+            board.clearContents()
+            expect(try cli(["inspect"], group: "clipboard")["count"] as? Int == 1, "history count")
+            let list = try cli(["list"], group: "clipboard")["items"] as? [[String: Any]]
+            expect(list?.first.map { Set($0.keys) } == ["id", "kind", "pinned", "trashed", "copiedAt"], "metadata only")
+            _ = try cli(["get"], group: "clipboard", success: false)
+            _ = try cli(["copy", UUID().uuidString], group: "clipboard", success: false)
+            expect(try cli(["get", id], group: "clipboard")["text"] as? String == sample, "explicit content")
+            expect(board.string(forType: .string) == nil, "reads leave pasteboard alone")
+            _ = try cli(["copy", id], group: "clipboard")
+            expect(board.string(forType: .string) == sample, "copy to isolated board")
+            _ = try cli(["pin", id], group: "clipboard")
+            _ = try cli(["trash", id], group: "clipboard")
+            expect(history.items.first?.pinned == true && history.items.first?.trashedAt != nil, "pin and trash")
+            _ = try cli(["restore", id], group: "clipboard")
+            _ = try cli(["unpin", id], group: "clipboard")
+            expect(history.items.first?.pinned == false && history.items.first?.trashedAt == nil, "restore and unpin")
+            let image = ClipboardItem(kind: .image, text: "Fixture", fingerprint: "image:fixture")
+            history.add(image)
+            expect(try cli(["get", image.id.uuidString], group: "clipboard", success: false)["code"] as? String == "unsupported",
+                   "no image data returned")
+            history.saveNow()
+
+            // Validate the positive picker request without invoking the real UI.
+            try LauncherRequest(version: 1, command: .take, plan: nil, arguments: ["--interactive"]).validate()
+            settings.screenshotFolder = directory.appendingPathComponent("missing").path
+            defer { settings.screenshotFolder = nil }
+            expect(try cli(["reveal", "folder"], group: "screenshots", success: false)["code"] as? String == "notFound",
+                   "explicit missing destination fails instead of opening Desktop")
+            let shot = try cli(["inspect", "--json"], group: "screenshots")
+            expect(shot["format"] as? String == "png" && shot["folder"] == nil && shot["lastFile"] == nil && shot["busy"] as? Bool == false, "screenshot metadata")
+            for args in [["take"], ["take", "auto"], ["reveal"], ["reveal", "last"], ["reveal", "/tmp"]] {
+                _ = try cli(args, group: "screenshots", success: false)
+            }
+            for command in [LauncherRequest.Command.take, .get, .enable] {
+                do {
+                    _ = try model.launcherControl(.init(version: 1, command: command, plan: nil))
+                    expect(false, "missing selector rejected by server")
+                } catch {}
+            }
+        } catch { failures.append("Launcher CLI: unexpected fixture or transport failure") }
         return failures
     }
 }

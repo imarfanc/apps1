@@ -64,10 +64,21 @@ Apps are found in `/Applications`, `/System/Applications`, `~/Applications` (two
 `/System/Library/CoreServices/Applications`, plus Finder, and the folders are read again each time the
 App Launcher opens. What you open is counted on this Mac, for ranking, and left out of settings backups.
 
-### Launcher CLI
+## Bundled CLI
 
 Run the bundled Swift client while ArfanMenu3 is running. Relaunch once after upgrading from an
-older build. For a local build, substitute `build` for `/Applications`.
+older build. For a local build, substitute `build` for `/Applications`. Use `"$cli" --help`
+for syntax. Results are JSON (`--json` is optional for reads); errors are JSON on stderr
+with a nonzero exit. The socket response limit is 16 MiB.
+
+**Privacy:** the private local Unix socket checks the peer UID in both directions. Any
+process running as your user can issue these commands, including fetching an individual
+clipboard item or requesting the screenshot picker. Explicit selectors prevent accidents,
+not access by other same-user processes. There is no general WebKit bridge, script,
+hotkey or launcher usage-history access. Avoid logging CLI output or running content
+commands in recorded terminals.
+
+### Launcher CLI
 
 ```sh
 cli=/Applications/ArfanMenu3.app/Contents/MacOS/arfanmenu
@@ -108,9 +119,63 @@ a fresh inspection. Reapplying unchanged rows with the latest revision yields no
 Errors exit nonzero with JSON `code` and `message` on stderr. After a stale revision or a
 transport failure, inspect again before planning a retry.
 
-The app listens on a local Unix socket in a private user directory. Both ends verify the peer
-UID. Any process running as your user can inspect launcher data and change pins. The endpoint
-excludes usage history, hotkeys, scripts and general WebKit bridge calls.
+For immediate, single edits (no revision check or preview), use:
+
+```sh
+"$cli" launcher pin APP_ID          # or unpin, hide, unhide
+"$cli" launcher move APP_ID 0       # zero-based position in all pins
+"$cli" launcher assign APP_ID CATEGORY_ID
+"$cli" launcher unassign APP_ID
+"$cli" launcher sort                # by app name
+```
+
+These return a fresh launcher inspection. Hiding does not remove a pin; unhide before
+pinning a hidden app. Use `apply` above for atomic batches with stale-state protection.
+
+### App Palette CLI
+
+```sh
+"$cli" palette inspect
+"$cli" palette enable com.rokartur.rscode
+"$cli" palette disable com.rokartur.rscode
+```
+
+Use the bundle ID, not the display name (RSCode here). IDs match case-insensitively.
+Enabling a new app requires it in the launcher's index and adds its bundled preset or
+the generic actions (64 apps maximum). Disable keeps the entry; re-enable preserves
+custom actions and placement. Responses list configured apps, enabled flags and action
+counts, not shortcuts. A visible palette still requires Accessibility and actions.
+
+### Clipboard History CLI
+
+```sh
+"$cli" clipboard inspect             # enabled, watching and total count
+"$cli" clipboard list                # newest first, including Trash
+"$cli" clipboard get UUID            # sensitive: prints selected text or file paths
+"$cli" clipboard copy UUID           # replaces the clipboard, never pastes
+"$cli" clipboard pin UUID            # or unpin, trash, restore
+```
+
+Use an exact item ID from `list`. Rows contain only ID, kind, copy time (Unix ms),
+pin and Trash flags. Reads query saved/in-memory history, not the current pasteboard;
+stopping monitoring doesn't erase it. `get` does not export images; use `copy` for
+those. Copy uses the app's normal write path, moves the item to the front and restores
+it from Trash. Trash is reversible for up to 30 days. No bulk clear or permanent delete.
+
+### Screenshots CLI
+
+```sh
+"$cli" screenshots inspect           # permission, options and session flags only
+"$cli" screenshots take --interactive
+"$cli" screenshots reveal last       # select this session's last saved file in Finder
+"$cli" screenshots reveal folder     # open the configured destination
+```
+
+Inspection returns no images, paths or recent selections. `take` needs existing Screen
+Recording permission and an idle screenshot UI. It requests the normal picker; choose
+the target there or cancel. Success acknowledges the request, not a saved file. Normal
+save, timer and clipboard preferences apply. No unattended capture, directory listing
+or arbitrary path argument. `last` fails rather than opening the folder if unavailable.
 
 ## App volume
 

@@ -64,8 +64,8 @@ final class LauncherIndex {
     }
 
     #if SELFTEST
-    func scanNowForTesting() {
-        apps = Self.scan(roots: roots, extras: Self.extraApps)
+    func loadForTesting(_ fixtures: [LauncherApp]) {
+        apps = fixtures
         paths = Set(apps.map(\.path))
         hasScanned = true
     }

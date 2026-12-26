@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4 Beta — 2026-12-26
+
+- The bundled `arfanmenu` CLI now manages launcher pins and visibility, toggles App Palette per app, works with individual Clipboard History items and opens the interactive screenshot picker or reveals saved shots. Clipboard lists and screenshot status omit content. Same-user processes can request individual clipboard contents.
+
 ## 1.30 Beta — 2026-12-25
 
 - Local builds now sign ArfanMenu3 and its CLI with a persistent keychain identity to help preserve permissions across updates. The installer can repair an ad hoc installation at the same version.

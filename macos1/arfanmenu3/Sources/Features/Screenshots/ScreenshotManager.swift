@@ -149,6 +149,12 @@ final class ScreenshotManager {
         if options().saveAfterCopy { savePending(edited) } else { pending?.copied = true }
     }
 
+    /// Unlike a repeated hotkey, an external picker request must not finish
+    /// a scroll, cancel a countdown or settle the previous shot.
+    var busy: Bool {
+        picker.isOpen || scrolling != nil || countdown.isRunning || pending != nil || thumbnail.isVisible || editor.isOpen
+    }
+
     /// Opens the picker, unless it is open (then it closes, as a second press
     /// of a panel's hotkey does) or Screen Recording is missing (then macOS
     /// is asked, and System Settings opens if it has said no before).

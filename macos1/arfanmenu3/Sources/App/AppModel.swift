@@ -40,7 +40,11 @@ final class AppModel: ObservableObject {
     let launcherUsage: LauncherUsageStore
     let launcherPanel = LauncherPanelManager()
     let screenshots = ScreenshotManager()
+    #if SELFTEST
+    let clipboardHistory = ClipboardSelfTest.modelHistory()
+    #else
     let clipboardHistory = ClipboardHistory()
+    #endif
     let clipboardPanel = ClipboardPanelManager()
     /// Why the last screenshot failed, for the Screenshots Page; cleared by the next one that works.
     @Published private(set) var screenshotNotice: String?
@@ -369,7 +373,9 @@ final class AppModel: ObservableObject {
         // With Command held, ⌘` belongs to the center switcher's window row.
         let windowCycling = settings.windowCycleEnabled && !centerHoldsCycleKey
         appPaletteEngine.configure(settings.appPalette)
+        #if !SELFTEST
         toggle(appPaletteEngine, !settings.appPalette.enabledBundleIDs.isEmpty)
+        #endif
         launcherPanel.configure(settings.launcher)
         clipboardPanel.configure(settings.clipboardOptions)
         #if !SELFTEST
@@ -634,6 +640,7 @@ final class AppModel: ObservableObject {
             guard palette.apps.count < AppPaletteSettings.maximumApps else { return "Remove an app before adding another." }
             palette.apps.append(AppPalettePresets.bundled.app(bundleID: app.bundleID, name: app.name))
         }
+        guard palette.isValid else { return "Invalid App Palette configuration." }
         settings.appPalette = palette
         return nil
     }

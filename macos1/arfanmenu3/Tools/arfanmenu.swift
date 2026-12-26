@@ -6,12 +6,30 @@ enum ArfanMenuCLI {
     static let usage = """
     arfanmenu launcher inspect --json
     arfanmenu launcher apply PLAN.json [--dry-run]   (use - for stdin)
-    Requires a running ArfanMenu3. All results are JSON.
+    arfanmenu launcher pin|unpin|hide|unhide|unassign APP_ID
+    arfanmenu launcher move APP_ID INDEX   (zero-based)
+    arfanmenu launcher assign APP_ID CATEGORY_ID
+    arfanmenu launcher sort
+    arfanmenu palette inspect
+    arfanmenu palette enable|disable BUNDLE_ID
+    arfanmenu clipboard inspect|list
+    arfanmenu clipboard get|copy|pin|unpin|trash|restore UUID   (get prints content)
+    arfanmenu screenshots inspect
+    arfanmenu screenshots take --interactive
+    arfanmenu screenshots reveal last|folder
+    Requires a running ArfanMenu3. All results are JSON; --json is optional for reads.
     """
 
     static func request(_ args: [String]) throws -> LauncherRequest {
         if args == ["launcher", "inspect", "--json"] || args == ["launcher", "inspect"] {
             return LauncherRequest(version: 1, command: .inspect, plan: nil)
+        }
+        if args.count >= 2, let command = LauncherRequest.Command(rawValue: args[0] + " " + args[1]) {
+            var values = Array(args.dropFirst(2))
+            if [.palette, .clipboard, .list, .get, .screenshots].contains(command), values.last == "--json" { values.removeLast() }
+            let request = LauncherRequest(version: 1, command: command, plan: nil, arguments: values)
+            do { try request.validate() } catch { throw ControlError("usage", usage) }
+            return request
         }
         guard args.count == 3 || (args.count == 4 && args[3] == "--dry-run"),
               args.prefix(2) == ["launcher", "apply"] else { throw ControlError("usage", usage) }
@@ -39,7 +57,7 @@ enum ArfanMenuCLI {
         let result = try LauncherSocket.receive(fd, limit: LauncherSocket.maximumResponse)
         if let error = try? JSONDecoder().decode(ControlError.self, from: result) { throw error }
         guard let object = try? JSONSerialization.jsonObject(with: result) as? [String: Any],
-              object["revision"] is String else { throw LauncherSocket.ioError }
+              object["revision"] is String || object["command"] as? String == request.command.rawValue else { throw LauncherSocket.ioError }
         return result
     }
 

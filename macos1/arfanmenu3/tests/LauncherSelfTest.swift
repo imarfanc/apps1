@@ -80,7 +80,10 @@ enum LauncherSelfTest {
         let model = AppModel(settings: settings, shortcutLibrary: ShortcutLibrary(fileURL: folder.appendingPathComponent("library.json"), defaults: defaults))
         expect(model.hotkeyConflict(AppSettings.defaultLauncherHotkey) == "This hotkey opens the App Launcher.", "a script cannot take the App Launcher's hotkey")
         expect(model.panelHotkeyConflict(AppSettings.defaultLauncherHotkey) != nil, "the Quick Panel cannot take the App Launcher's hotkey")
-        model.launcherIndex.scanNowForTesting()
+        let rs = "com.rokartur.rscode"
+        let fixture = LauncherApp(id: rs, name: "RSCode", path: folder.appendingPathComponent("RSCode.app").path,
+                                  bundleID: rs, group: .applications, aliases: [])
+        model.launcherIndex.loadForTesting(found + [fixture])
         failures += LauncherControlSelfTest.run(model, defaults: defaults)
         expect(model.editLauncher(id: "com.apple.Notes", action: .pin) == nil && model.editLauncher(id: "com.apple.Terminal", action: .pin) == nil,
                "installed apps can be pinned")

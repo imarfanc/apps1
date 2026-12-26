@@ -98,14 +98,19 @@ private struct LauncherResult: Encodable {
 extension AppModel {
     /// No suspension between reading the revision and publishing a single validated array.
     func launcherControl(_ request: LauncherRequest) throws -> Data {
-        guard request.version == 1 else { throw ControlError("version", "Unsupported protocol version.") }
+        try request.validate()
+        switch request.command {
+        case .inspect, .preview, .apply: break
+        case .pin, .unpin, .hide, .unhide, .move, .assign, .unassign, .sort:
+            try manageLauncher(request.command, request.arguments ?? [])
+        default: return try featureControl(request.command, request.arguments ?? [])
+        }
         var state = LauncherState(scanned: launcherIndex.hasScanned,
                                   apps: launcherIndex.apps.map { .init(id: $0.id, name: $0.name) },
                                   categories: settings.launcherCategories, hidden: settings.launcherHidden,
                                   pins: settings.launcherPins)
         let revision = try state.revision()
-        if request.command == .inspect {
-            guard request.plan == nil else { throw ControlError("invalidRequest", "Inspect takes no plan.") }
+        if request.command != .preview && request.command != .apply {
             return try JSONEncoder().encode(LauncherInspection(revision: revision, launcher: state))
         }
         guard let data = request.plan else { throw ControlError("invalidPlan", "Missing plan.") }
@@ -123,8 +128,8 @@ extension AppModel {
             guard LauncherSavedApp.isValidID(id), seen.insert(id).inserted else {
                 throw ControlError("invalidID", "Invalid or duplicate app ID at pins[\(index)].")
             }
-            guard let app = launcherIndex.app(id: id) else { throw ControlError("unknownApp", "Not indexed: \(id)") }
-            guard !state.hidden.contains(where: { $0.id == id }) else { throw ControlError("hidden", "Hidden app: \(id)") }
+            guard let app = launcherIndex.app(id: id) else { throw ControlError("unknownApp", "App is not indexed.") }
+            guard !state.hidden.contains(where: { $0.id == id }) else { throw ControlError("hidden", "App is hidden.") }
             let before = state.pins.first { $0.id == id }
             try LauncherPins.pin(id, name: app.name, in: &state.pins)
             if row.assignsCategory {
@@ -140,5 +145,38 @@ extension AppModel {
                                                            plannedRevision: planned, changes: changes))
         if !preview && !changes.isEmpty { settings.launcherPins = state.pins }
         return result
+    }
+
+    private func manageLauncher(_ command: LauncherRequest.Command, _ args: [String]) throws {
+        guard launcherIndex.hasScanned else { throw ControlError("notReady", "Wait for the launcher scan.") }
+        if command == .sort { sortLauncherPins(); return }
+        let id = args[0]
+        let pinned = settings.launcherPins.contains { $0.id == id }
+        let hidden = settings.launcherHidden.contains { $0.id == id }
+        guard LauncherSavedApp.isValidID(id), pinned || hidden || launcherIndex.app(id: id) != nil else {
+            throw ControlError("unknownApp", "Select an app ID from launcher inspect.")
+        }
+        switch command {
+        case .move:
+            guard pinned, let index = Int(args[1]), settings.launcherPins.indices.contains(index) else {
+                throw ControlError("invalidMove", "Select a pin and a zero-based position in the pins list.")
+            }
+            moveLauncherPin(id: id, to: index)
+        case .assign, .unassign:
+            if let problem = setLauncherPinCategory(id: id, categoryID: command == .assign ? args[1] : nil) {
+                throw ControlError("assignment", problem)
+            }
+        default:
+            let action: LauncherEditAction
+            switch command {
+            case .pin: action = .pin
+            case .unpin: action = .unpin
+            case .hide: action = .hide
+            case .unhide: action = .unhide
+            default: throw ControlError("invalidRequest", "Unknown launcher action.")
+            }
+            if action == .pin && hidden { throw ControlError("hidden", "Unhide the app before pinning.") }
+            if let problem = editLauncher(id: id, action: action) { throw ControlError("edit", problem) }
+        }
     }
 }

@@ -7,6 +7,7 @@ enum SelfTest {
     static func run() -> Bool {
         var failures: [String] = []
         #if SELFTEST
+        defer { ClipboardSelfTest.cleanUpModels() }
         failures += FinderColumnsSelfTest.run()
         failures += MenuBarItemsSelfTest.run()
         failures += FunctionKeysSelfTest.run()

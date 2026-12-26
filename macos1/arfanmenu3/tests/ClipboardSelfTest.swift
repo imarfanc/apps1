@@ -5,6 +5,19 @@ import AppKit
 /// a folder in the temporary directory. Nothing is pasted into any app.
 @MainActor
 enum ClipboardSelfTest {
+    // Even constructing a history normally loads the live list before monitoring starts.
+    static let modelBoard = NSPasteboard.withUniqueName()
+    static let modelRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+    static func modelHistory() -> ClipboardHistory {
+        ClipboardHistory(directory: modelRoot.appendingPathComponent(UUID().uuidString), pasteboard: modelBoard)
+    }
+
+    static func cleanUpModels() {
+        modelBoard.releaseGlobally()
+        try? FileManager.default.removeItem(at: modelRoot)
+    }
+
     static func run() -> [String] {
         _ = NSApplication.shared
         var failures: [String] = []

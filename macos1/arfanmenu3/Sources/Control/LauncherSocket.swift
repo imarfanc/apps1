@@ -10,17 +10,50 @@ struct ControlError: Error, Codable {
     }
 
     static func response(_ error: Error) -> Data {
-        let failure = error as? ControlError ?? ControlError("invalidRequest", "Invalid launcher request or plan.")
+        let failure = error as? ControlError ?? ControlError("invalidRequest", "Invalid control request or plan.")
         return try! JSONEncoder().encode(failure)
     }
 }
 
 /// One JSON request and response per connection, each terminated by EOF.
 struct LauncherRequest: Codable {
-    enum Command: String, Codable { case inspect, preview, apply }
+    enum Command: String, Codable {
+        // Keep the original v1 wire names for inspect and batch plans.
+        case inspect, preview, apply
+        case pin = "launcher pin", unpin = "launcher unpin", hide = "launcher hide", unhide = "launcher unhide"
+        case move = "launcher move", sort = "launcher sort", assign = "launcher assign", unassign = "launcher unassign"
+        case palette = "palette inspect", enable = "palette enable", disable = "palette disable"
+        case clipboard = "clipboard inspect", list = "clipboard list", get = "clipboard get", copy = "clipboard copy"
+        case pinItem = "clipboard pin", unpinItem = "clipboard unpin", trash = "clipboard trash", restore = "clipboard restore"
+        case screenshots = "screenshots inspect", take = "screenshots take", reveal = "screenshots reveal"
+
+        var argumentCount: Int {
+            switch self {
+            case .inspect, .preview, .apply, .sort, .palette, .clipboard, .list, .screenshots: return 0
+            case .move, .assign: return 2
+            default: return 1
+            }
+        }
+    }
     let version: Int
     let command: Command
     let plan: Data?
+    var arguments: [String]?
+
+    func validate() throws {
+        guard version == 1 else { throw ControlError("version", "Unsupported protocol version.") }
+        let args = arguments ?? []
+        let validValues: Bool
+        switch command {
+        case .take: validValues = args == ["--interactive"]
+        case .reveal: validValues = args == ["last"] || args == ["folder"]
+        default: validValues = args.allSatisfy { !$0.isEmpty && $0.count <= 1024 && !$0.hasPrefix("--") }
+        }
+        guard args.count == command.argumentCount, validValues,
+              plan == nil || command == .preview || command == .apply else {
+            throw ControlError("invalidRequest", "Invalid command arguments.")
+        }
+    }
 }
 
 enum LauncherSocket {
