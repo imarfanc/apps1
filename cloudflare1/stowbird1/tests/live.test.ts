@@ -122,6 +122,69 @@ test("changes from another site are refused", async () => {
   expect(await status(fetch(`${URL_}/api/apps`, { method: "POST", body: '{"name":"x"}', headers: { Cookie: ada.session } }))).toBe(403);
 });
 
+const plan = { format: "stowbird1", version: 1, app: "recipes", key: { name: "server", folder: "todo", can: ["read", "write"] } };
+
+test("the public setup examples agree and the server accepts them", async () => {
+  const schema = await (await fetch(`${URL_}/setup.schema.json`)).json() as Any;
+  const guide = await (await fetch(`${URL_}/docs`)).text();
+  const agents = await (await fetch(`${URL_}/llms.txt`)).text();
+  const example = JSON.parse(agents.split("```json")[1]!.split("```")[0]!);
+  expect(schema.properties.version.const).toBe(example.version);
+  expect(schema.properties.format.const).toBe(example.format);
+  expect(agents).toContain(schema.$id);
+  const shown = guide.split('id="setup"')[1]!.split('<pre tabindex="0"><code>')[1]!.split("</code>")[0]!;
+  expect(JSON.parse(shown)).toEqual(example);
+  expect(await owner.made("setup/preview", example)).toEqual({ app: example.app, key: { ...example.key, origins: [] } });
+});
+
+test("setup requires a session and origin, and rejects hostile input even without preview", async () => {
+  for (const path of ["setup/preview", "setup"]) {
+    expect(await code(new Person("").post(path, plan))).toBe("401 sign_in");
+    expect(await code(owner.raw(path, { method: "POST", body: JSON.stringify(plan), headers: { Origin: "https://other.example" } }))).toBe("403 wrong_origin");
+    expect(await code(owner.raw(path, { method: "POST", body: "{" }))).toBe("400 bad_json");
+    expect(await code(owner.post(path, { ...plan, appId: adaApp }))).toBe("400 bad_setup");
+    expect(await code(owner.post(path, { ...plan, key: { ...plan.key, secret: "chosen" } }))).toBe("400 bad_setup");
+    expect(await code(owner.post(path, { ...plan, key: { ...plan.key, can: ["read", "admin"] } }))).toBe("400 bad_setup");
+    expect(await code(owner.post(path, { ...plan, key: { name: "server" } }))).toBe("400 bad_setup");
+  }
+  expect((await owner.get("me")).apps).toHaveLength(0);
+});
+
+test("a failed key insert rolls back setup", async () => {
+  const before = await control("dump");
+  await control("fail-key");
+  expect(await status(owner.post("setup", plan))).toBe(500);
+  const after = await control("dump");
+  expect(after.apps).toEqual(before.apps);
+  expect(after.keys).toEqual(before.keys);
+});
+
+test("setup previews without creating, handles a double press and isolates identical names", async () => {
+  const other = await ada.get(`apps/${adaApp}`);
+  const preview = await owner.made("setup/preview", plan);
+  expect(preview).toEqual({ app: plan.app, key: { ...plan.key, days: 30, what: ["bins"], origins: [] } });
+  expect((await owner.get("me")).apps).toHaveLength(0);
+  const both = await Promise.all([owner.post("setup", plan), owner.post("setup", plan)]);
+  expect(both.map((one) => one.status).sort()).toEqual([201, 409]);
+  const { id, secret } = await both.find((one) => one.ok)!.json() as Any;
+  expect(id).not.toBe(adaApp);
+  expect(await code(owner.post("setup", { ...plan, app: "RECIPES" }))).toBe("409 name_taken");
+  expect(await code(owner.post("setup/preview", plan))).toBe("409 name_taken");
+  expect((await owner.get("me")).apps).toHaveLength(1);
+  const { keys } = await owner.get(`apps/${id}`);
+  expect(keys).toHaveLength(1);
+  expect(keys[0]).toMatchObject({ ...plan.key, what: ["bins"], origins: [] });
+  expect(keys[0].expires - keys[0].created).toBe(30 * DAY);
+  expect(JSON.stringify([keys, await control("dump")]).includes(secret)).toBe(false);
+  expect(await status(put(secret, "bins/todo/list", "[]"))).toBe(201);
+  expect(await status(v1(secret, "bins/todo/list"))).toBe(200);
+  expect(await status(v1(secret, "bins/todo/list", { method: "DELETE" }))).toBe(403);
+  expect(await status(put(secret, "bins/other", "[]"))).toBe(403);
+  expect(await status(put(secret, "files/todo/list", "[]"))).toBe(403);
+  expect((await ada.get(`apps/${adaApp}`)).keys).toEqual(other.keys);
+  expect(await status(v1(adaKey, "bins/todo/list"))).toBe(404);
+});
+
 test("a bin comes back exactly, and two saves can't both win", async () => {
   const text = '{ "theme":"light",  "n": 1.0, "é": "🍲" }';
   const made = await put(adaKey, "bins/users/mira", text);

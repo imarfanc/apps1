@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vite-plus/test";
 import { highlight } from "../dashboard/logic/highlight.ts";
 import { hash, makeSecret, random, readSecret } from "../src/auth/keys.ts";
+import { setup } from "../src/routes/setup.ts";
 import { handle } from "../src/routes/app.ts";
 import { save } from "../src/storage/store.ts";
 import { checkFolder, inFolder, nameFromPath } from "../src/storage/names.ts";
@@ -95,4 +96,29 @@ test("highlighting colors code and never changes its text", async () => {
     expect(lines.map((line) => line.map((piece) => piece.content).join("")).join("\n")).toBe(text);
     if (text !== "Loading…") expect(new Set(lines.flat().map((piece) => piece.color)).size).toBeGreaterThan(1);
   }
+});
+
+test("setup defaults to read-only bins, a short expiry and no browser access", () => {
+  const plan = { format: "stowbird1", version: 1, app: "Notes", key: { name: "<b>server</b>", folder: "notes" } };
+  expect(setup(plan)).toEqual({ app: "Notes", key: { ...plan.key, can: ["read"], what: ["bins"], days: 30, origins: [] } });
+  const key = { name: "server", folder: "", can: ["read", "write", "delete"], what: ["files", "bins"], days: null, origins: ["http://localhost:3000", "https://recipes.example"] };
+  expect(setup({ ...plan, key }).key).toEqual(key);
+});
+
+test("setup rejects extra fields, coercion, misleading names and invalid scopes", () => {
+  const key = { name: "server", folder: "notes" };
+  const plan = { format: "stowbird1", version: 1, app: "Notes", key };
+  for (const bad of [null, [], {}]) expect(() => setup(bad)).toThrow();
+  for (const bad of [{ format: "other" }, { version: "1" }, { version: 2 }, { app: 1 }, { app: "a".repeat(41) },
+    { app: "a\u202eb" }, { key: [] }, { key: null }, { id: "another" }, { bins: [] }, JSON.parse('{"__proto__":{}}')]) {
+    expect(() => setup({ ...plan, ...bad })).toThrow();
+  }
+  for (const bad of [
+    { name: "" }, { name: "a\0b" }, { hash: "chosen" }, { secret: "chosen" }, { constructor: {} }, { folder: null },
+    { folder: "/" }, { folder: "../other" }, { folder: "a//b" }, { folder: "🍲".repeat(129) }, { folder: " " },
+    { days: "30" }, { days: 0 }, { days: true }, { can: [] }, { can: ["read", "admin"] }, { can: ["read", "read"] },
+    { what: ["bins", "all"] }, { what: "bins" }, { origins: true }, { origins: [null] }, { origins: ["https://user@recipes.example"] },
+    { origins: ["https://recipes.example/a"] }, { origins: ["javascript:alert(1)"] }, { origins: ["http://recipes.example"] },
+    { origins: Array.from({ length: 11 }, (_, i) => `https://site${i}.example`) },
+  ]) expect(() => setup({ ...plan, key: { ...key, ...bad } })).toThrow();
 });

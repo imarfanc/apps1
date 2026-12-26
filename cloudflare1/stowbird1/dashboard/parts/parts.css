@@ -38,3 +38,6 @@ pre.secret{margin-top:12px;user-select:all}
 summary{cursor:pointer;font-weight:650}.scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th{text-align:left;color:var(--soft)}td,th{padding:4px 12px 4px 0}td{border-top:1px solid #ece5d2}
 .limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px 18px}.limits>button{justify-self:start}
+.setup{display:grid;gap:10px;overflow-wrap:anywhere;max-height:calc(100dvh - 156px);overflow:auto;padding:4px}
+.setup .facts{gap:6px 14px}.setup .ant-alert+.facts{margin-top:10px}.setup bdi{white-space:pre-wrap}
+.setup [role=region]:focus-visible{outline-offset:0}

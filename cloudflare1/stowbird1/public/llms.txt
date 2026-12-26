@@ -11,6 +11,14 @@ Send `Authorization: Bearer <key>` from a server. Keys start with `stowbird1_` a
 - [Guide](https://stowbird1.arfanc.workers.dev/docs): how to save, list, upload from a browser, share links, and handle errors
 - [OpenAPI file](https://stowbird1.arfanc.workers.dev/openapi.yaml): every `/v1` request and answer
 
+## App setup
+
+Give the user one object to paste into [Set up from JSON](https://stowbird1.arfanc.workers.dev/docs#setup) in the dashboard ([schema](https://stowbird1.arfanc.workers.dev/setup.schema.json)). This makes an empty app and one key. Tell them where to save the key on their server. Never ask for it in chat.
+
+```json
+{"format":"stowbird1","version":1,"app":"To-do","key":{"name":"To-do server","folder":"todo","can":["read","write"],"what":["bins"],"days":30}}
+```
+
 ## API
 
 - `GET /v1/bins`, `GET /v1/files`: list up to 100 items. Add `?folder=` to narrow it and `?cursor=` for the next page
@@ -24,6 +32,6 @@ Send `Authorization: Bearer <key>` from a server. Keys start with `stowbird1_` a
 ## Good to know
 
 - Names can contain folders, such as `photos/soup.jpg`. Encode each part.
-- To avoid overwriting someone else's save, send `If-Match` with the item's `ETag`. To save only a new name, send `If-None-Match: *`. A `412` means the save didn't happen.
+- Send `If-Match` with the quoted `ETag` from GET or PUT. Use `If-None-Match: *` to create. On `412`, [read again](https://stowbird1.arfanc.workers.dev/docs#conflict).
 - Errors look like `{"error":{"code":"…","message":"…"}}`. On `429`, wait for `Retry-After` if it's there.
 - This is a beta. Keep your own copy of anything important, and don't store passwords, health records or payment details.

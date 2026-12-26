@@ -27,12 +27,20 @@ export class Registry extends RealRegistry {
     await Promise.all([this.env.FILES.put("0-stray", "x"), this.env.FILES.put("zz-stray", "x"), this.env.FILES.delete(object)]);
   }
   /** Counts database rows, to check the free allowance. */
+  private failKey = false;
+  failNextKey() {
+    this.failKey = true;
+  }
   private scans = 0;
   private cursors: SqlStorageCursor<Record<string, SqlStorageValue>>[] = [];
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const real = ctx.storage.sql;
     const exec = (query: string, ...values: SqlStorageValue[]) => {
+      if (this.failKey && query.startsWith("INSERT INTO keys")) {
+        this.failKey = false;
+        throw new Error("Simulated key insert failure");
+      }
       const cursor = real.exec(query, ...values);
       this.cursors.push(cursor);
       if (query.startsWith("SELECT * FROM usage WHERE day")) this.scans++;
@@ -86,7 +94,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/test/")) {
       if (!env.TEST_KEY || request.headers.get("X-Test-Key") !== env.TEST_KEY) return new Response(null, { status: 404 });
-      const store = registry(env) as unknown as { jump(ms: number): Promise<void>; sweep(): Promise<unknown>; rowsSince(): Promise<unknown>; dump(): Promise<unknown>; wipe(): Promise<void>; drift(): Promise<void> };
+      const store = registry(env) as unknown as { failNextKey(): Promise<void>; jump(ms: number): Promise<void>; sweep(): Promise<unknown>; rowsSince(): Promise<unknown>; dump(): Promise<unknown>; wipe(): Promise<void>; drift(): Promise<void> };
+      if (url.pathname.endsWith("/fail-key")) await store.failNextKey();
       if (url.pathname.endsWith("/jump")) await store.jump(Number(url.searchParams.get("ms")));
       if (url.pathname.endsWith("/sweep")) return Response.json(await store.sweep());
       if (url.pathname.endsWith("/rows")) return Response.json(await store.rowsSince());

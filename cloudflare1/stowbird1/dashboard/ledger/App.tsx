@@ -5,6 +5,7 @@ import { type Me, plural, size } from "../logic/api.ts";
 import { useRoute, useSession, useTop } from "../logic/session.ts";
 import { Account } from "../parts/Account.tsx";
 import { COLORS } from "../parts/colors.ts";
+import { AppButtons, SetupApp } from "../parts/SetupApp.tsx";
 import { NewApp } from "../parts/NewApp.tsx";
 import { Leaving, Notices } from "../parts/Notices.tsx";
 import { Welcome } from "../parts/Welcome.tsx";
@@ -13,6 +14,7 @@ import { Owner } from "./Owner.tsx";
 
 export function App() {
   const session = useSession();
+  const [setup, setSetup] = useState(false);
   const { me, refresh } = session;
   const [page = "", view = ""] = useRoute();
   const [making, setMaking] = useState(false);
@@ -31,6 +33,7 @@ export function App() {
         <nav aria-label="Apps">
           {live.map((one) => <a key={one.id} href={`#/${one.id}/contents`} aria-current={here(one.id)} style={COLORS[one.color]}><i />{one.name}<small>{one.items.toLocaleString("en-US")}</small></a>)}
           <button type="button" disabled={me.apps.length >= 5} onClick={() => setMaking(true)}>new app</button>
+          <button type="button" disabled={me.apps.length >= 5} onClick={() => setSetup(true)}>Set up from JSON</button>
         </nav>
         <nav aria-label="stowbird1" className="low">
           <span title="Includes trash and old versions">{size(total)} of {size(me.limits.space)}<meter value={total} max={me.limits.space} aria-label="Space used" /></span>
@@ -45,17 +48,18 @@ export function App() {
         {app ? <AppPage key={app.id} id={app.id} view={view || "contents"} me={me} refresh={refresh} />
           : place === "owner" ? <Owner refresh={refresh} />
           : place === "account" ? <Account me={me} refresh={refresh} />
-          : <Apps me={me} live={live} refresh={refresh} make={() => setMaking(true)} />}
+          : <Apps setup={() => setSetup(true)} me={me} live={live} refresh={refresh} make={() => setMaking(true)} />}
       </main>
+      {setup && <SetupApp close={() => setSetup(false)} refresh={refresh} />}
       <NewApp open={making} setOpen={setMaking} refresh={refresh} />
     </div>
   );
 }
 
-function Apps({ me, live, refresh, make }: { me: Me; live: Me["apps"]; refresh: () => Promise<void>; make: () => void }) {
+function Apps({ setup, me, live, refresh, make }: { setup: () => void; me: Me; live: Me["apps"]; refresh: () => Promise<void>; make: () => void }) {
   return (
     <>
-      <div className="row"><h1>{live.length ? "All apps" : "Make your first app"}</h1><Button type="primary" disabled={me.apps.length >= 5} onClick={make}>new app</Button></div>
+      <div className="row"><h1>{live.length ? "All apps" : "Make your first app"}</h1><AppButtons disabled={me.apps.length >= 5} setup={setup} make={make} /></div>
       {!live.length ? <p>An app has its own files, bins and keys. Make one for each thing you’re building.</p> : (
         <div className="scroll">
           <table className="book">

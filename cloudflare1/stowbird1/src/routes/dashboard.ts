@@ -1,4 +1,5 @@
 // What the dashboard page calls, under /api/. It takes the sign-in cookie and ignores keys.
+import { setup } from "./setup.ts";
 import { report } from "../http/failure.ts";
 import { body, get, reply } from "../http/http.ts";
 import { hash, makeSecret, random } from "../auth/keys.ts";
@@ -73,6 +74,16 @@ export async function dashboard(request: Request, env: Env, url: URL, signIn: Si
 
   if (path === "/api/me" && method === "GET") return reply(await get(store.me(me)));
   if (path === "/api/apps" && method === "POST") return reply(await get(store.createApp(me, random(12), text((await body(request)).name, "The name"))), 201);
+  if ((path === "/api/setup/preview" || path === "/api/setup") && method === "POST") {
+    const plan = setup(await body(request));
+    if (path === "/api/setup/preview") {
+      await get(store.previewApp(me, plan.app));
+      return reply(plan);
+    }
+    const secret = await makeSecret("stowbird1");
+    const { id } = await get(store.createApp(me, random(12), plan.app, { ...plan.key, id: secret.id, hash: secret.hash }));
+    return reply({ id, secret: secret.text }, 201);
+  }
   if (path === "/api/account/delete" && method === "POST") return reply(await get(store.deleteAccount(me, text((await body(request)).email, "Your email", 254))));
   if (path === "/api/account/keep" && method === "POST") return reply(await get(store.keepAccount(me)));
 

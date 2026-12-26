@@ -3,7 +3,6 @@ import { useCopy } from "../logic/copy.ts";
 import type { NewKey, useKeys } from "../logic/keys.ts";
 
 export function KeyDialogs({ keys: { open, setOpen, busy, create, made, setMade } }: { keys: ReturnType<typeof useKeys> }) {
-  const copy = useCopy();
   return (
     <>
       <Modal title="New key" open={open} onCancel={() => setOpen(false)} footer={null} destroyOnHidden>
@@ -21,11 +20,18 @@ export function KeyDialogs({ keys: { open, setOpen, busy, create, made, setMade 
         </Form>
       </Modal>
 
-      <Modal title={`Copy the key for ${made?.name ?? ""}`} open={Boolean(made)} closable={false} mask={{ closable: false }} keyboard={false} destroyOnHidden
-        footer={<><Button onClick={() => copy(made!.secret)}>copy</Button><Button type="primary" onClick={() => setMade(undefined)}>I’ve saved it</Button></>}>
-        <Alert type="warning" showIcon title="It won’t be shown again. Keep it on your server, never in a web page." />
-        <pre className="secret" tabIndex={0}>{made?.secret}</pre>
-      </Modal>
+      <CopyKey made={made} close={() => setMade(undefined)} />
     </>
+  );
+}
+
+export function CopyKey({ made, close }: { made?: { name: string; secret: string }; close: () => void }) {
+  const copy = useCopy();
+  return (
+    <Modal centered title={<>Copy the key for <bdi style={{ overflowWrap: "anywhere" }}>{made?.name}</bdi></>} open={Boolean(made)} closable={false} mask={{ closable: false }} keyboard={false} destroyOnHidden
+      footer={<><Button onClick={() => copy(made!.secret)}>copy</Button><Button type="primary" onClick={close}>I’ve saved it</Button></>}>
+      <Alert type="warning" showIcon title="It won’t be shown again. Save it on your server where the app’s instructions say. Never paste it into a chat or web page." />
+      <pre className="secret" tabIndex={0}>{made?.secret}</pre>
+    </Modal>
   );
 }

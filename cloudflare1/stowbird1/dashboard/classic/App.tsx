@@ -4,6 +4,7 @@ import { type Me, plural, size } from "../logic/api.ts";
 import { useRoute, useSession, useTop } from "../logic/session.ts";
 import { Account } from "../parts/Account.tsx";
 import { COLORS, PLAIN } from "../parts/colors.ts";
+import { AppButtons, SetupApp } from "../parts/SetupApp.tsx";
 import { NewApp } from "../parts/NewApp.tsx";
 import { Leaving, Notices } from "../parts/Notices.tsx";
 import { Welcome } from "../parts/Welcome.tsx";
@@ -12,6 +13,7 @@ import { Owner } from "./Owner.tsx";
 
 export function App() {
   const session = useSession();
+  const [setup, setSetup] = useState(false);
   const { me, refresh } = session;
   const [page = "", view = ""] = useRoute();
   useTop(me ? `${page}/${view}` : "");
@@ -37,19 +39,20 @@ export function App() {
         {app ? <AppPage key={app.id} id={app.id} view={view || "contents"} me={me} refresh={refresh} />
           : tab === "owner" ? <Owner refresh={refresh} />
           : tab === "account" ? <Account me={me} refresh={refresh} />
-          : <Apps me={me} refresh={refresh} />}
+          : <Apps setup={() => setSetup(true)} me={me} refresh={refresh} />}
       </main>
+      {setup && <SetupApp close={() => setSetup(false)} refresh={refresh} />}
       <footer>Want an app on one page? <a href={`/${location.hash}`}>Open the ledger</a></footer>
     </div>
   );
 }
 
-function Apps({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
+function Apps({ setup, me, refresh }: { setup: () => void; me: Me; refresh: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const live = me.apps.filter((app) => !app.deleteAt);
   return (
     <>
-      <div className="row"><h1>{live.length ? "Your apps" : "Make your first app"}</h1><Button type="primary" disabled={me.apps.length >= 5} onClick={() => setOpen(true)}>new app</Button></div>
+      <div className="row"><h1>{live.length ? "Your apps" : "Make your first app"}</h1><AppButtons disabled={me.apps.length >= 5} setup={setup} make={() => setOpen(true)} /></div>
       {!live.length && <p>An app has its own files, bins and keys. Make one for each thing you’re building.</p>}
       <div className="cards">
         {live.map((app) => (

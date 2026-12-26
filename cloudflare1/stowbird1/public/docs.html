@@ -6,7 +6,7 @@
 <main>
 <h1>Save files and JSON from your app.</h1>
 <p>Everything is private. A key belongs to one app and can only reach that app’s files and bins. There’s also an <a href="/openapi.yaml">OpenAPI file</a>.</p>
-<nav aria-label="On this page"><a href="#start">Start</a><a href="#bins">JSON bins</a><a href="#files">Files</a><a href="#lists">Lists</a><a href="#browser">Browser uploads</a><a href="#links">Links</a><a href="#limits">Limits</a><a href="#errors">Errors</a></nav>
+<nav aria-label="On this page"><a href="#start">Start</a><a href="#setup">App setup</a><a href="#bins">JSON bins</a><a href="#files">Files</a><a href="#lists">Lists</a><a href="#browser">Browser uploads</a><a href="#links">Links</a><a href="#limits">Limits</a><a href="#errors">Errors</a></nav>
 
 <h2 id="start">Start</h2>
 <ol><li>In the <a href="/">dashboard</a>, make an app, then a key that can write.</li><li>Keep the key on your server as a secret. This page calls it <code>STOWBIRD1_KEY</code>.</li><li>Save something.</li></ol>
@@ -15,6 +15,34 @@
   -H "Content-Type: application/json" \
   -d '{"message":"hello"}'</code></pre>
 <p class="note">Never put a key in a web page. Anyone can read it there. stowbird1 refuses keys sent from a browser page, but someone who copies one could still use it elsewhere.</p>
+
+<h2 id="setup">Set up from JSON</h2>
+<p>Building an app for someone? Give them one JSON object and tell them where to save the key on their server. The <a href="/setup.schema.json">JSON Schema</a> describes the format. Leave out secrets, comments and extra fields.</p>
+<pre tabindex="0"><code>{
+  "format": "stowbird1",
+  "version": 1,
+  "app": "To-do",
+  "key": {
+    "name": "To-do server",
+    "folder": "todo",
+    "can": ["read", "write"],
+    "what": ["bins"],
+    "days": 30
+  }
+}</code></pre>
+<p>In the dashboard, choose <b>Set up from JSON</b> beside <b>new app</b>. Paste the object and check the review. Nothing is created until you press <b>Create app and key</b>. Copy the key once and follow the app’s instructions. Never send it back in chat.</p>
+<p>This makes an empty app and one key together. It can’t change an existing app. If the name is taken, choose another or open the existing app. You can have 5 apps, including those waiting for erasure.</p>
+<p>The example lets a to-do server read and write bins under <code>todo/</code>. Use <code>/v1/bins/todo/list</code> for a single list. On the first <code>404</code>, <a href="#conflict">start empty and save conditionally</a>. Keys can cover a folder, including its subfolders, but can’t be limited to just one bin.</p>
+<div class="scroll"><table><thead><tr><th>Field</th><th>What to send</th></tr></thead><tbody>
+<tr><td><code>format</code>, <code>version</code></td><td>Required. Use the string <code>"stowbird1"</code> and the number <code>1</code>.</td></tr>
+<tr><td><code>app</code>, <code>key.name</code></td><td>Both names are required. Use 1–40 characters each, without outer spaces or control characters.</td></tr>
+<tr><td><code>key.folder</code></td><td>Required. Use a folder like <code>users/mira</code> or explicitly use <code>""</code> for the whole app. Follow the <a href="#names">name rules</a>. No outer spaces or trailing slash. Up to 512 UTF-8 bytes.</td></tr>
+<tr><td><code>key.can</code></td><td>List one or more of <code>read</code>, <code>write</code>, <code>delete</code>. Defaults to <code>["read"]</code>. Write includes replacing items.</td></tr>
+<tr><td><code>key.what</code></td><td>List <code>bins</code>, <code>files</code> or both. Defaults to <code>["bins"]</code>.</td></tr>
+<tr><td><code>key.days</code></td><td>Expires in 30, 90 or 365 days. Defaults to 30. Use <code>null</code> for no expiry.</td></tr>
+<tr><td><code>key.origins</code></td><td>Defaults to <code>[]</code>, disabling browser passes and links. List up to 10 exact origins like <code>["https://recipes.example"]</code>. Use lowercase hosts, no default port, path or trailing slash. HTTP works only for <code>localhost</code> or <code>127.0.0.1</code>. With file read access this also allows links anyone can open.</td></tr>
+</tbody></table></div>
+<p>Use arrays without repeats for all lists. Keep the whole request within 20,000 bytes.</p>
 
 <h2 id="bins">JSON bins</h2>
 <p>A bin is one JSON document, up to 1 MB. You don’t need to send a <code>Content-Length</code>.</p>
@@ -25,22 +53,65 @@
 <tr><td><code>DELETE /v1/bins/users/mira</code></td><td>Move it to the trash.</td></tr>
 <tr><td><code>GET /v1/bins/users/mira?versions</code></td><td>List its versions. Read one with <code>?version=v_…</code></td></tr>
 </tbody></table></div>
-<h3>Don’t overwrite someone else’s save</h3>
-<pre tabindex="0"><code>const url = "https://stowbird1.arfanc.workers.dev/v1/bins/users/mira";
+<h3>What a save returns</h3>
+<p><code>PUT</code> returns metadata. A new bin gets <code>201</code>. Replacing it gets <code>200</code>. Here are the replies for <code>["milk"]</code> and then <code>["milk","tea"]</code>. Size is in bytes.</p>
+<pre tabindex="0"><code>201 Created
+ETag: "v_7Ns4Q2mK8xZa"
+
+{"name":"list-42ab73ef","size":8,"saved":"2027-01-10T18:00:00.000Z","version":"v_7Ns4Q2mK8xZa"}
+
+200 OK
+ETag: "v_2Ae5J9pB3yTc"
+
+{"name":"list-42ab73ef","size":14,"saved":"2027-01-10T18:01:00.000Z","version":"v_2Ae5J9pB3yTc"}</code></pre>
+<p>Keep the list you sent and the new <code>ETag</code>. You can skip another <code>GET</code> and send <code>If-Match: "v_2Ae5J9pB3yTc"</code> on your next edit. Keep both quotes. The JSON <code>version</code> string alone lacks them.</p>
+
+<h3 id="conflict">Try a conflict with two clients</h3>
+<p>Save this as <code>list.mjs</code> and run <code>node list.mjs</code> with Node 22 or later. Set <code>STOWBIRD1_KEY</code> to a key that can read and write bins in a test app. Each run leaves one new bin.</p>
+<p>On <code>404</code>, start empty. <code>If-None-Match: *</code> protects the first save if someone else creates the bin. On <code>412</code>, read again and decide how to merge. Stop on any other error.</p>
+<pre tabindex="0"><code>const base = process.env.STOWBIRD1_URL ?? "https://stowbird1.arfanc.workers.dev/v1";
+const url = base + "/bins/list-" + crypto.randomUUID().slice(0, 8);
 const headers = { Authorization: `Bearer ${process.env.STOWBIRD1_KEY}` };
 
-const old = await fetch(url, { headers });
-const settings = await old.json();
+function tag(response) {
+  const value = response.headers.get("ETag");
+  if (!value) throw new Error("Missing ETag");
+  return value;
+}
 
-const saved = await fetch(url, {
-  method: "PUT",
-  headers: { ...headers, "Content-Type": "application/json", "If-Match": old.headers.get("ETag") },
-  body: JSON.stringify({ ...settings, theme: "dark" }),
-});
-if (saved.status === 412) {
-  // Someone saved first. Read it again.
+async function read() {
+  const r = await fetch(url, { headers });
+  if (r.status === 404) return { items: [], etag: null };
+  if (!r.ok) throw new Error(`GET failed: ${r.status}`);
+  return { items: await r.json(), etag: tag(r) };
+}
+
+async function add({ items, etag }, item) {
+  const next = [...items, item];
+  const condition = etag === null ? { "If-None-Match": "*" } : { "If-Match": etag };
+  const r = await fetch(url, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json", ...condition },
+    body: JSON.stringify(next),
+  });
+  if (r.status === 412) {
+    const latest = await read();
+    console.log("412: save refused. Current list:", latest.items);
+    return null;
+  }
+  if (!r.ok) throw new Error(`PUT failed: ${r.status}`);
+  console.log(r.status, "saved");
+  return { items: next, etag: tag(r) };
+}
+
+const a = await add(await read(), "milk"); // 201
+if (a) {
+  const b = await read();                 // Both have the same version.
+  if (await add(a, "tea")) {              // 200, using the tag from the first PUT
+    if (await add(b, "eggs")) throw new Error("Expected a conflict");
+  }
 }</code></pre>
-<p>Without <code>If-Match</code>, the last save wins. <code>If-None-Match: *</code> saves only if the name is new. A bin keeps its last 5 replaced versions for up to 7 days, and you can restore one in the dashboard.</p>
+<p>B’s stale save gets <code>412</code>. The fresh read shows <code>["milk","tea"]</code>. Without either condition, the last save wins. A bin keeps its last 5 replaced versions for up to 7 days, and you can restore one in the dashboard.</p>
 
 <h2 id="files">Files</h2>
 <p>Any kind of file, up to 25 MB. Send the raw bytes, with a <code>Content-Type</code> and a <code>Content-Length</code>. Most tools add the length for you.</p>
@@ -49,7 +120,7 @@ if (saved.status === 412) {
   -H "Content-Type: image/jpeg" \
   --data-binary @soup.jpg</code></pre>
 <p><code>GET</code> and <code>DELETE</code> work the same way as for bins. Replaced and deleted files stay in the trash for up to 7 days.</p>
-<h3>Names</h3>
+<h3 id="names">Names</h3>
 <p>Names can have folders, spaces and any language. Encode each part, as <code>encodeURIComponent</code> does. Names can’t have empty parts, backslashes, encoded slashes, <code>.</code> or <code>..</code>. A file and a bin can have the same name.</p>
 
 <h2 id="lists">Lists</h2>

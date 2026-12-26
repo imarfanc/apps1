@@ -564,14 +564,27 @@ export class Registry extends DurableObject<Env> {
     return found;
   }
 
-  createApp(hash: string, app: string, name: string) {
+  private checkApp(id: string, account: Row, name: string, setup: boolean) {
+    if (account.delete_at) throw new Refuse(409, "deleting", "Keep your account first.");
+    const all = this.rows("SELECT name, color FROM apps WHERE account = ?", id);
+    const taken = all.some((other) => (other.name as string).toLowerCase() === name.toLowerCase());
+    // Setup retries should report the name conflict even if the first press took the last slot.
+    if (all.length >= MAX_APPS && !(setup && taken)) throw new Refuse(409, "too_many", `You can have ${MAX_APPS} apps, counting deleted ones until they’re erased.`);
+    if (taken) throw new Refuse(409, "name_taken", "You already have an app with that name." + (setup ? " Choose another name or open the existing app." : ""));
+    return all;
+  }
+
+  previewApp(hash: string, name: string) {
+    return this.act(hash, (id, account) => { this.checkApp(id, account, name, true); });
+  }
+
+  createApp(hash: string, app: string, name: string, firstKey?: NewKey) {
     return this.act(hash, (id, account) => {
-      if (account.delete_at) throw new Refuse(409, "deleting", "Keep your account first.");
-      const all = this.rows("SELECT name, color FROM apps WHERE account = ?", id);
-      if (all.length >= MAX_APPS) throw new Refuse(409, "too_many", `You can have ${MAX_APPS} apps, counting deleted ones until they’re erased.`);
-      if (all.some((other) => (other.name as string).toLowerCase() === name.toLowerCase())) throw new Refuse(409, "name_taken", "You already have an app with that name.");
+      const all = this.checkApp(id, account, name, Boolean(firstKey));
       const color = [0, 1, 2, 3, 4].find((n) => !all.some((other) => other.color === n)) ?? 0;
       this.sql.exec("INSERT INTO apps VALUES (?, ?, ?, ?, ?, NULL)", app, id, name, color, this.now());
+      // Both inserts must stay in this one synchronous transaction.
+      if (firstKey) this.insertKey(app, firstKey);
       return { id: app };
     });
   }
@@ -670,16 +683,21 @@ export class Registry extends DurableObject<Env> {
   createKey(hash: string, app: string, key: NewKey) {
     return this.act(hash, (id) => {
       this.mine(id, app);
-      const now = this.now();
-      const names = this.rows<{ name: string }>("SELECT name FROM keys WHERE app = ? AND revoked IS NULL AND (expires IS NULL OR expires > ?)", app, now);
-      if (names.length >= MAX_KEYS) throw new Refuse(409, "too_many", `An app can have ${MAX_KEYS} working keys. Revoke one first.`);
-      if (names.some((other) => other.name.toLowerCase() === key.name.toLowerCase())) throw new Refuse(409, "name_taken", "Another key already has that name.");
-      this.sql.exec(
-        "INSERT INTO keys VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, NULL)",
-        key.id, app, key.name, letters(key.can), letters(key.what), key.folder, JSON.stringify(key.origins), key.hash, now, key.days ? now + key.days * DAY : null,
-      );
+      this.insertKey(app, key);
     });
   }
+
+  private insertKey(app: string, key: NewKey) {
+    const now = this.now();
+    const names = this.rows<{ name: string }>("SELECT name FROM keys WHERE app = ? AND revoked IS NULL AND (expires IS NULL OR expires > ?)", app, now);
+    if (names.length >= MAX_KEYS) throw new Refuse(409, "too_many", `An app can have ${MAX_KEYS} working keys. Revoke one first.`);
+    if (names.some((other) => other.name.toLowerCase() === key.name.toLowerCase())) throw new Refuse(409, "name_taken", "Another key already has that name.");
+    this.sql.exec(
+      "INSERT INTO keys VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL, NULL)",
+      key.id, app, key.name, letters(key.can), letters(key.what), key.folder, JSON.stringify(key.origins), key.hash, now, key.days ? now + key.days * DAY : null,
+    );
+  }
+
   private key(id: string, app: string, key: string) {
     this.mine(id, app);
     const found = this.row("SELECT * FROM keys WHERE id = ? AND app = ? AND revoked IS NULL", key, app);
