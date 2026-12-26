@@ -1394,6 +1394,19 @@ textarea {
 .switcher-background-form { display: flex; gap: 8px; }
 .switcher-background-form input { flex: 1; min-width: 0; }
 
+.palette-apps { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; }
+.palette-app { display: grid; justify-items: center; gap: 4px; flex: none; width: 84px; padding: 6px;
+  background: transparent; border: 1px solid transparent; border-radius: var(--radius); font-size: 11px; }
+.palette-app:hover { background: var(--fill); }
+.palette-app[aria-pressed="true"] { border-color: var(--plot); background: var(--plot-fill); }
+.palette-app > span:last-child { width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.palette-tools { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+.palette-confirm { width: min(420px, 90vw); padding: 20px; background: var(--paper); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 12px 48px #0004; }
+.palette-confirm::backdrop { background: #0004; }
+.palette-confirm h2 { margin: 0; font-size: 16px; }
+.palette-confirm p { overflow-wrap: anywhere; max-height: 45vh; overflow: auto; margin: 12px 0 18px; }
+
 /* App Palette's action rows: the symbol as it will look, title and symbol name, the
    shortcut; under them, the right- and middle-click shortcuts. */
 .row.palette-action { flex-direction: column; align-items: stretch; gap: 8px; }

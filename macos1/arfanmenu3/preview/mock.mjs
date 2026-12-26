@@ -193,6 +193,8 @@ export async function install({ notify, surface, theme, layout, access, macos })
     clipboardChanged();
   };
 
+  for (const app of state.appPalette.settings.apps) for (const item of app.actions) item.kind ??= "shortcut";
+
   /** AppModel.addAppPaletteApps: on with its preset's actions, or back on if it was already there. */
   function addPaletteApp(bundleID, name) {
     const apps = state.appPalette.settings.apps, existing = apps.find((app) => app.bundleID === bundleID);
@@ -213,8 +215,19 @@ export async function install({ notify, surface, theme, layout, access, macos })
         else if (key === "launcher") state.launcher.configuration = value;
         else if (key === "appPalette") {
           // The app re-encodes each shortcut with its displayName; recorded ones arrive without.
-          for (const app of value.apps) for (const action of app.actions) for (const key of ["shortcut", "rightClick", "middleClick"]) {
-            if (action[key]) action[key].displayName ??= chordName(action[key]);
+          for (const app of value.apps) {
+            if (app.actions.length > 24 || new Set(app.actions.map((item) => item.id)).size !== app.actions.length) return "Invalid layout";
+            for (const item of app.actions) {
+              item.kind ??= "shortcut";
+              if (item.kind === "divider" || item.kind === "spacer") {
+                if (Object.keys(item).some((key) => !["kind", "id"].includes(key))) return "Invalid decoration";
+                continue;
+              }
+              if (item.kind !== "shortcut" || !item.shortcut) return "Invalid action";
+              for (const key of ["shortcut", "rightClick", "middleClick"]) {
+                if (item[key]) item[key].displayName ??= chordName(item[key]);
+              }
+            }
           }
           state.appPalette.settings = value;
           state.appPalette.presets.forEach((preset) => { preset.added = value.apps.some((app) => app.bundleID === preset.bundleID); });

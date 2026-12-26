@@ -63,6 +63,7 @@ final class AppModel: ObservableObject {
     /// Called whenever anything a page renders has changed. The Window Manager
     /// installs this; it is nil in the self-test and before the windows exist.
     var stateDidChange: (() -> Void)?
+    var openSettingsRoute: (String) -> Void = { WindowManager.shared.showSettings(route: $0) }
 
     /// Sends a one-off event to every open page. Also installed by the Window
     /// Manager; the State Snapshot carries the same facts, this is the nudge.

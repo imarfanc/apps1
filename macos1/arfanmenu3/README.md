@@ -132,11 +132,29 @@ For immediate, single edits (no revision check or preview), use:
 These return a fresh launcher inspection. Hiding does not remove a pin; unhide before
 pinning a hidden app. Use `apply` above for atomic batches with stale-state protection.
 
+### Open Settings from the CLI
+
+```sh
+"$cli" settings open                 # last Settings page
+"$cli" settings open app-palette
+"$cli" settings open app-switcher
+"$cli" settings open quick-panel
+"$cli" settings open screenshots
+"$cli" settings open clipboard
+```
+
+These bring the native Settings window forward. The JSON `route` acknowledges navigation;
+this does not open the tools themselves, take a screenshot or read clipboard content.
+
 ### App Palette CLI
 
 ```sh
 "$cli" palette inspect
 "$cli" palette enable com.rokartur.rscode
+"$cli" palette add-divider com.rokartur.rscode
+"$cli" palette add-action com.rokartur.rscode 'Command Palette' command 'cmd+shift+p'
+"$cli" palette add-spacer com.rokartur.rscode
+"$cli" palette remove com.rokartur.rscode ITEM_ID
 "$cli" palette disable com.rokartur.rscode
 ```
 
@@ -144,7 +162,16 @@ Use the bundle ID, not the display name (RSCode here). IDs match case-insensitiv
 Enabling a new app requires it in the launcher's index and adds its bundled preset or
 the generic actions (64 apps maximum). Disable keeps the entry; re-enable preserves
 custom actions and placement. Responses list configured apps, enabled flags and action
-counts, not shortcuts. A visible palette still requires Accessibility and actions.
+counts, not shortcut bindings. `apps[].items` lists stable `id` and `kind` values in
+layout order. `actionCount` counts only shortcut buttons. A visible palette requires
+Accessibility and at least one shortcut.
+
+Add commands append to a configured app, even if disabled. `add-action` takes a title
+(1–64 characters), an available SF Symbol name, and a preset-style chord: one or more
+modifiers (`cmd`, `shift`, `ctrl`, `option`) followed by a named key, joined with `+`.
+Use the returned `itemID` or an exact ID from that app's inspection, not an index or
+title, to remove any kind of item. Each palette holds at most 24 items including
+decorations. Invalid edits don't change settings. Reorder in the Actions editor.
 
 ### Clipboard History CLI
 
@@ -326,6 +353,20 @@ Finder cannot be quit, so its preset closes the window instead. **Actions** edit
 a shortcut to add one, rename it, change its SF Symbol, drag to reorder, remove, or **Reset to preset**.
 Each action can also send a shortcut of its own on a **right-click** or a **middle-click**. Right-click
 an action that has none to open the palette's menu instead.
+
+Select an app by its labelled icon (Tab or arrow keys to focus, Space or Return to choose).
+**Add divider** draws a line between groups. **Add spacer** leaves one blank button slot
+(26 points). Neither accepts clicks. Use the arrows or drag to move an item; **Remove**
+deletes it. Older settings and backups without `kind` load as shortcuts in their original
+order with the same IDs and right/middle-click bindings.
+
+Single-app edits save immediately. To share one layout, choose the source app first, then
+**Select multiple** and pick additional apps. Edit the draft or keep the source layout as-is.
+**Apply to selected…** shows all destinations and warns when their layouts differ. Only
+**Replace layouts** writes the shared list, including the source. Cancel or Escape in the
+confirmation dialog discards the draft. Each app keeps its enabled state, side and display;
+unselected apps are untouched.
+
 **Placement & look** sets every app's side, **Left** (a column down the window's left edge, the
 default) or **Top** (a row above the title bar), and whether buttons show **Icons**, **Text**, or
 **Icons and text**. An

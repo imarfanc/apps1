@@ -110,6 +110,19 @@ enum LauncherControlSelfTest {
             _ = try cli(["unhide", notes])
             expect(settings.launcherHidden.count == 1 && settings.launcherPins.count == 2, "unhide without pin")
 
+            let previousRouteHandler = model.openSettingsRoute
+            defer { model.openSettingsRoute = previousRouteHandler }
+            var opened: [String] = []
+            model.openSettingsRoute = { opened.append($0) }
+            for (name, route) in [("", "settings"), ("app-palette", "appPalette"), ("app-switcher", "appSwitcher"),
+                                  ("quick-panel", "quickPanel"), ("screenshots", "screenshots"), ("clipboard", "clipboard")] {
+                let response = try cli(name.isEmpty ? ["open"] : ["open", name], group: "settings")
+                expect(response["route"] as? String == route && opened.last == route, "open native settings route")
+            }
+            _ = try cli(["open", "debug"], group: "settings", success: false)
+            _ = try cli(["open", "clipboard", "extra"], group: "settings", success: false)
+            expect(opened.count == 6, "unsupported pages rejected")
+
             let rs = "com.rokartur.rscode"
             _ = try cli(["enable", "not.indexed"], group: "palette", success: false)
             _ = try cli(["enable", rs], group: "palette")
@@ -123,6 +136,34 @@ enum LauncherControlSelfTest {
             expect(!settings.appPalette.apps[index].enabled, "case insensitive disable")
             _ = try cli(["enable", rs], group: "palette")
             expect(AppSettings(defaults: defaults).appPalette == customized, "preserve custom palette")
+
+            _ = try cli(["disable", rs], group: "palette")
+            _ = try cli(["enable", finder], group: "palette")
+            let beforeEdits = settings.appPalette
+            var ids = [String]()
+            for args in [["add-action", rs.uppercased(), "Test", "command", "cmd+shift+p"], ["add-divider", rs], ["add-spacer", rs]] {
+                guard let id = try cli(args, group: "palette")["itemID"] as? String else { throw LauncherSocket.ioError }
+                ids.append(id)
+            }
+            let layout = AppSettings(defaults: defaults).appPalette.apps[index]
+            expect(!layout.enabled && layout.actions.suffix(3).map(\.id) == ids &&
+                   layout.actions.suffix(3).map(\.kind) == [.shortcut, .divider, .spacer] &&
+                   layout.actions.suffix(3).first?.shortcut == AppPaletteKeys.shortcut("shift+cmd+p"), "persist edits without enabling")
+            let metadata = try cli(["inspect"], group: "palette")["apps"] as? [[String: Any]]
+            let items = metadata?.first?["items"] as? [[String: String]]
+            expect(items?.suffix(3).compactMap { $0["id"] } == ids && items?.last?.count == 2, "discover stable IDs without chords")
+            let edited = settings.appPalette
+            for args in [["remove", finder, ids[0]], ["remove", rs, "unknown"], ["add-spacer", "unknown"], ["add-divider", rs, "extra"],
+                         ["add-action", rs, " ", "command", "cmd+p"], ["add-action", rs, "Test", "command", "p"],
+                         ["add-action", rs, "Test", "not.a.symbol", "cmd+p"], ["add-action", rs, String(repeating: "x", count: 65), "command", "cmd+p"]] {
+                _ = try cli(args, group: "palette", success: false)
+                expect(settings.appPalette == edited, "invalid edit is atomic")
+            }
+            for id in ids { _ = try cli(["remove", rs, id], group: "palette") }
+            expect(settings.appPalette == beforeEdits, "removing stable IDs preserves other settings")
+            settings.appPalette.apps[index].actions = (0..<24).map { .init(id: "slot-\($0)", decoration: .spacer) }
+            expect(try cli(["add-divider", rs], group: "palette", success: false)["code"] as? String == "limit", "layout capacity")
+            settings.appPalette = customized
 
             let board = ClipboardSelfTest.modelBoard
             let sample = "Synthetic " + UUID().uuidString

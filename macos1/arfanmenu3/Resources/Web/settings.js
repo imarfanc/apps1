@@ -786,7 +786,7 @@
     },
 
     appPalette(page) {
-      return window.renderAppPalette(state, { card, row, button, render, pageTabs, appListRow, header, page, selectTab: selectPageTab, transferLink,
+      return window.renderAppPalette(state, { currentPalette: () => state.appPalette.settings, card, row, button, render, pageTabs, appListRow, header, page, selectTab: selectPageTab, transferLink,
         chooseTab: (name, id) => { selectedTabs[name] = id; } });
     },
 

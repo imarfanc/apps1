@@ -5,10 +5,21 @@ extension AppModel {
     func featureControl(_ command: LauncherRequest.Command, _ args: [String]) throws -> Data {
         var result: [String: Any] = ["version": 1, "command": command.rawValue]
         switch command {
-        case .palette, .enable, .disable:
-            if command != .palette { try setPalette(args[0], enabled: command == .enable) }
+        case .openSettings:
+            guard let route = LauncherRequest.settingsRoutes[args[0]], MainWindow.routes.contains(route) else {
+                throw ControlError("invalidRoute", "Select a supported settings page.")
+            }
+            openSettingsRoute(route)
+            result["route"] = route
+        case .palette, .enable, .disable, .addAction, .addDivider, .addSpacer, .removeItem:
+            switch command {
+            case .palette: break
+            case .enable, .disable: try setPalette(args[0], enabled: command == .enable)
+            default: result["itemID"] = try editPalette(command, args)
+            }
             result["apps"] = settings.appPalette.apps.map { app -> [String: Any] in
-                ["bundleID": app.bundleID, "name": app.name, "enabled": app.enabled, "actionCount": app.actions.count]
+                ["bundleID": app.bundleID, "name": app.name, "enabled": app.enabled, "actionCount": app.actions.filter { $0.kind == .shortcut }.count,
+                 "items": app.actions.map { ["id": $0.id, "kind": $0.kind.rawValue] }]
             }
         case .clipboard, .list:
             let history = clipboardHistory
@@ -74,6 +85,44 @@ extension AppModel {
         let data = try JSONSerialization.data(withJSONObject: result)
         guard data.count <= LauncherSocket.maximumResponse else { throw ControlError("limit", "Result exceeds 16 MiB.") }
         return data
+    }
+
+    /// Edit a value copy, then validate and publish once, without enabling or resetting the app.
+    private func editPalette(_ command: LauncherRequest.Command, _ args: [String]) throws -> String {
+        var palette = settings.appPalette
+        guard let index = palette.apps.firstIndex(where: { $0.bundleID.lowercased() == args[0].lowercased() }) else {
+            throw ControlError("unknownApp", "Select a configured bundle ID from palette inspect.")
+        }
+        var items = palette.apps[index].actions
+        let itemID: String
+        if command == .removeItem {
+            guard let position = items.firstIndex(where: { $0.id == args[1] }) else {
+                throw ControlError("unknownItem", "Select an item ID from this app's palette.")
+            }
+            itemID = items.remove(at: position).id
+        } else {
+            guard items.count < AppPaletteApp.maximumActions else { throw ControlError("limit", "A palette holds up to 24 items.") }
+            itemID = UUID().uuidString
+            switch command {
+            case .addAction:
+                let title = args[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !title.isEmpty, title.count <= AppPaletteAction.maximumTitle,
+                      args[1].rangeOfCharacter(from: .controlCharacters) == nil,
+                      args[2].count <= AppPaletteAction.maximumSymbol,
+                      NSImage(systemSymbolName: args[2], accessibilityDescription: nil) != nil,
+                      let shortcut = AppPaletteKeys.shortcut(args[3]) else {
+                    throw ControlError("invalidAction", "Use a title of 1–64 characters, an available SF Symbol and a chord like cmd+shift+p.")
+                }
+                items.append(.init(id: itemID, title: title, symbol: args[2], shortcut: shortcut))
+            case .addDivider, .addSpacer:
+                items.append(.init(id: itemID, decoration: command == .addDivider ? .divider : .spacer))
+            default: throw ControlError("invalidRequest", "Unknown palette edit.")
+            }
+        }
+        palette.apps[index].actions = items
+        guard palette.isValid else { throw ControlError("invalidPalette", "Invalid palette layout.") }
+        settings.appPalette = palette
+        return itemID
     }
 
     private func setPalette(_ id: String, enabled: Bool) throws {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5 Beta — 2026-12-26
+
+- `arfanmenu settings open` jumps to five Settings pages. The CLI can also add shortcuts, dividers and blank spacers to an app’s palette and remove items by ID.
+- App Palette’s Actions editor now has keyboard-accessible app icons, reorderable layout items and an optional multi-app draft. Review and confirm before replacing selected layouts, or cancel without saving.
+
 ## 1.4 Beta — 2026-12-26
 
 - The bundled `arfanmenu` CLI now manages launcher pins and visibility, toggles App Palette per app, works with individual Clipboard History items and opens the interactive screenshot picker or reveals saved shots. Clipboard lists and screenshot status omit content. Same-user processes can request individual clipboard contents.

@@ -6,7 +6,7 @@ const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 // Resources/AppPalettePresets/*.yaml, as AppPalettePresets reads them.
 const chord = (keyCode, modifiers, displayName) => ({ keyCode, modifiers, displayName });
-const action = (id, title, symbol, shortcut, extra = {}) => ({ id, title, symbol, shortcut, ...extra });
+const action = (id, title, symbol, shortcut, extra = {}) => ({ id, kind: "shortcut", title, symbol, shortcut, ...extra });
 export const paletteActions = {
   default: [action("hide", "Hide", "eye.slash", chord(4, COMMAND, "⌘H")), action("quit", "Quit", "power", chord(12, COMMAND, "⌘Q")),
     action("new", "New", "plus.square", chord(45, COMMAND, "⌘N")), action("new-shift", "New (Shift)", "plus.square.on.square", chord(45, COMMAND | SHIFT, "⇧⌘N"))],
@@ -158,7 +158,9 @@ export function snapshot() {
       settings: {
         placement: { side: "left", anchor: "start", offset: 0, gap: 6 }, display: "icons", showWindowCount: true, hideWhileDragging: false, activeWindowOnly: true,
         apps: [
-          { bundleID: "com.apple.finder", name: "Finder", enabled: true, actions: paletteActions.finder },
+          { bundleID: "com.apple.finder", name: "Finder", enabled: true,
+            actions: [...paletteActions.finder.slice(0, 2), { id: "group", kind: "divider" }, ...paletteActions.finder.slice(2, 4),
+              { id: "gap", kind: "spacer" }, ...paletteActions.finder.slice(4)] },
           { bundleID: "com.google.Chrome", name: "Google Chrome", enabled: true, placement: { side: "top", anchor: "start", offset: 0, gap: 6 }, display: "text",
             // A middle-click shortcut added in Settings, which no preset has.
             actions: paletteActions.chrome.map((entry, index) => index ? entry : { ...entry, middleClick: chord(17, COMMAND | SHIFT, "⇧⌘T") }) },

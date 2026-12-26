@@ -22,6 +22,9 @@ struct LauncherRequest: Codable {
         case inspect, preview, apply
         case pin = "launcher pin", unpin = "launcher unpin", hide = "launcher hide", unhide = "launcher unhide"
         case move = "launcher move", sort = "launcher sort", assign = "launcher assign", unassign = "launcher unassign"
+        case openSettings = "settings open"
+        case addAction = "palette add-action", addDivider = "palette add-divider", addSpacer = "palette add-spacer"
+        case removeItem = "palette remove"
         case palette = "palette inspect", enable = "palette enable", disable = "palette disable"
         case clipboard = "clipboard inspect", list = "clipboard list", get = "clipboard get", copy = "clipboard copy"
         case pinItem = "clipboard pin", unpinItem = "clipboard unpin", trash = "clipboard trash", restore = "clipboard restore"
@@ -30,11 +33,14 @@ struct LauncherRequest: Codable {
         var argumentCount: Int {
             switch self {
             case .inspect, .preview, .apply, .sort, .palette, .clipboard, .list, .screenshots: return 0
-            case .move, .assign: return 2
+            case .move, .assign, .removeItem: return 2
+            case .addAction: return 4
             default: return 1
             }
         }
     }
+    static let settingsRoutes = ["settings": "settings", "app-palette": "appPalette", "app-switcher": "appSwitcher",
+                                 "quick-panel": "quickPanel", "screenshots": "screenshots", "clipboard": "clipboard"]
     let version: Int
     let command: Command
     let plan: Data?
@@ -45,6 +51,7 @@ struct LauncherRequest: Codable {
         let args = arguments ?? []
         let validValues: Bool
         switch command {
+        case .openSettings: validValues = args.count == 1 && Self.settingsRoutes[args[0]] != nil
         case .take: validValues = args == ["--interactive"]
         case .reveal: validValues = args == ["last"] || args == ["folder"]
         default: validValues = args.allSatisfy { !$0.isEmpty && $0.count <= 1024 && !$0.hasPrefix("--") }

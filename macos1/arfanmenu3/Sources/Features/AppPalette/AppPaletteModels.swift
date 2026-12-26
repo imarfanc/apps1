@@ -1,8 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// One button on App Palette: a keyboard shortcut sent to the window's app.
+/// One slot in a palette. Legacy documents contain only shortcut buttons.
 struct AppPaletteAction: Codable, Equatable {
+    enum Kind: String, Codable { case shortcut, divider, spacer }
+    let kind: Kind
     static let maximumTitle = 64
     static let maximumSymbol = 64
     /// Stable within its app, so a page can edit or move one action.
@@ -11,20 +13,59 @@ struct AppPaletteAction: Codable, Equatable {
     /// The SF Symbol shown in icon view.
     var symbol: String
     /// Sent on a click.
-    var shortcut: KeyShortcut
+    var shortcut: KeyShortcut?
     /// Sent on a right-click. Without one, a right-click opens App Palette's settings.
     var rightClick: KeyShortcut?
     /// Sent on a middle-click. Without one, a middle-click does nothing.
     var middleClick: KeyShortcut?
 
     init(id: String, title: String, symbol: String, shortcut: KeyShortcut, rightClick: KeyShortcut? = nil, middleClick: KeyShortcut? = nil) {
+        kind = .shortcut
         self.id = id; self.title = title; self.symbol = symbol; self.shortcut = shortcut
         self.rightClick = rightClick; self.middleClick = middleClick
     }
 
+    init(id: String, decoration: Kind) {
+        self.id = id; kind = decoration
+        title = ""; symbol = ""
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, kind, title, symbol, shortcut, rightClick, middleClick }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try values.decode(String.self, forKey: .id)
+        let kind = values.contains(.kind) ? try values.decode(Kind.self, forKey: .kind) : .shortcut
+        if kind == .shortcut {
+            self.init(id: id, title: try values.decode(String.self, forKey: .title),
+                      symbol: try values.decode(String.self, forKey: .symbol),
+                      shortcut: try values.decode(KeyShortcut.self, forKey: .shortcut),
+                      rightClick: try values.decodeIfPresent(KeyShortcut.self, forKey: .rightClick),
+                      middleClick: try values.decodeIfPresent(KeyShortcut.self, forKey: .middleClick))
+        } else {
+            guard values.allKeys.allSatisfy({ $0 == .id || $0 == .kind }) else {
+                throw DecodingError.dataCorruptedError(forKey: .kind, in: values, debugDescription: "Decorations accept only id and kind.")
+            }
+            self.init(id: id, decoration: kind)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(kind, forKey: .kind)
+        guard kind == .shortcut else { return }
+        try values.encode(title, forKey: .title)
+        try values.encode(symbol, forKey: .symbol)
+        try values.encode(shortcut, forKey: .shortcut)
+        try values.encodeIfPresent(rightClick, forKey: .rightClick)
+        try values.encodeIfPresent(middleClick, forKey: .middleClick)
+    }
+
     /// The shortcut a click with this button sends, if it has one.
     func shortcut(for click: AppPaletteClick) -> KeyShortcut? {
-        switch click {
+        guard kind == .shortcut else { return nil }
+        return switch click {
         case .left: shortcut
         case .right: rightClick
         case .middle: middleClick
@@ -32,8 +73,12 @@ struct AppPaletteAction: Codable, Equatable {
     }
 
     var isValid: Bool {
-        !id.isEmpty && id.count <= 64 && !title.trimmingCharacters(in: .whitespaces).isEmpty && title.count <= Self.maximumTitle
-            && !symbol.isEmpty && symbol.count <= Self.maximumSymbol && shortcut.isValid
+        guard !id.isEmpty, id.count <= 64 else { return false }
+        if kind != .shortcut {
+            return title.isEmpty && symbol.isEmpty && shortcut == nil && rightClick == nil && middleClick == nil
+        }
+        return !title.trimmingCharacters(in: .whitespaces).isEmpty && title.count <= Self.maximumTitle
+            && !symbol.isEmpty && symbol.count <= Self.maximumSymbol && shortcut?.isValid == true
             && rightClick?.isValid != false && middleClick?.isValid != false
     }
 }
@@ -94,6 +139,7 @@ struct AppPaletteApp: Codable, Equatable {
     var placement: AppPalettePlacement?
     var display: AppPaletteDisplay?
     var actions: [AppPaletteAction]
+    var hasButtons: Bool { actions.contains { $0.kind == .shortcut } }
 
     init(bundleID: String, name: String, enabled: Bool = true, placement: AppPalettePlacement? = nil,
          display: AppPaletteDisplay? = nil, actions: [AppPaletteAction]) {
@@ -155,7 +201,7 @@ struct AppPaletteSettings: Codable, Equatable {
 
     func app(bundleID: String) -> AppPaletteApp? { apps.first { $0.bundleID.lowercased() == bundleID.lowercased() } }
     /// Bundle ids, lowercased, with the palette on.
-    var enabledBundleIDs: Set<String> { Set(apps.filter { $0.enabled && !$0.actions.isEmpty }.map { $0.bundleID.lowercased() }) }
+    var enabledBundleIDs: Set<String> { Set(apps.filter { $0.enabled && $0.hasButtons }.map { $0.bundleID.lowercased() }) }
     /// An app's own placement sets its side; Settings offers the start gap
     /// and the rest for every app at once, so they come from the default.
     func placement(for app: AppPaletteApp) -> AppPalettePlacement {

@@ -47,11 +47,11 @@ enum AppPaletteMetrics {
 /// SF Symbols, square buttons; the title and shortcuts are in the tooltip.
 struct AppPaletteIconRenderer: AppPaletteRenderer {
     func view(for actions: [AppPaletteAction], vertical: Bool, footer: String?, events: AppPaletteEvents) -> NSView {
-        stack(vertical: vertical, footer: footer, events: events, buttons: actions.map { action in
+        stack(actions: actions, vertical: vertical, footer: footer, events: events) { action in
             let button = AppPaletteButton(action: action, perform: events.action)
             button.setContent(symbol: symbolImage(for: action), title: nil, centered: true)
             return button
-        })
+        }
     }
 }
 
@@ -61,11 +61,11 @@ struct AppPaletteTextRenderer: AppPaletteRenderer {
     var showsIcons: Bool
 
     func view(for actions: [AppPaletteAction], vertical: Bool, footer: String?, events: AppPaletteEvents) -> NSView {
-        stack(vertical: vertical, footer: footer, events: events, buttons: actions.map { action in
+        stack(actions: actions, vertical: vertical, footer: footer, events: events) { action in
             let button = AppPaletteButton(action: action, perform: events.action)
             button.setContent(symbol: showsIcons ? symbolImage(for: action) : nil, title: action.title, centered: !vertical)
             return button
-        })
+        }
     }
 }
 
@@ -77,9 +77,38 @@ private func symbolImage(for action: AppPaletteAction) -> NSImage? {
         .withSymbolConfiguration(configuration)
 }
 
+/// Occupies space, but has no shortcut, accessibility button, tooltip or menu.
+final class AppPaletteDecoration: NSView {
+    private let divider: Bool
+    private let vertical: Bool
+
+    init(kind: AppPaletteAction.Kind, vertical: Bool) {
+        divider = kind == .divider
+        self.vertical = vertical
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        setAccessibilityElement(false)
+        let extent = vertical ? heightAnchor : widthAnchor
+        extent.constraint(equalToConstant: divider ? 7 : AppPaletteMetrics.button).isActive = true
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard divider else { return }
+        NSColor.separatorColor.setFill()
+        let line = vertical ? NSRect(x: 4, y: 3, width: bounds.width - 8, height: 1)
+                            : NSRect(x: 3, y: 4, width: 1, height: bounds.height - 8)
+        line.fill()
+    }
+}
+
 @MainActor
-private func stack(vertical: Bool, footer: String?, events: AppPaletteEvents, buttons: [AppPaletteButton]) -> NSView {
-    var views = buttons
+private func stack(actions: [AppPaletteAction], vertical: Bool, footer: String?, events: AppPaletteEvents,
+                   button: (AppPaletteAction) -> AppPaletteButton) -> NSView {
+    var views = actions.map { action -> NSView in
+        if action.kind == .shortcut { return button(action) }
+        return AppPaletteDecoration(kind: action.kind, vertical: vertical)
+    }
     if let footer {
         // The window count: a click shows the app's next window, a right-click the menu.
         let count = AppPaletteButton(perform: events.count)

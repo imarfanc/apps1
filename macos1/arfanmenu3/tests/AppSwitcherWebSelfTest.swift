@@ -434,6 +434,7 @@ enum AppSwitcherWebSelfTest {
             expect(evaluate("document.querySelector('#page-menuBarItems').scrollWidth <= document.querySelector('#page-menuBarItems').clientWidth") as? Bool == true, "Menu Bar Items fits \(width)-point Window")
             WebSelfTest.savePicture(of: view, as: "menu-bar-items-\(theme)")
         }
+        failures += AppPaletteWebSelfTest.run(in: view) { handler.settingsRequests }
         return failures
     }
 }

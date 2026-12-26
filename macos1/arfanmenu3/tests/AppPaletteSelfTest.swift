@@ -133,6 +133,55 @@ enum AppPaletteSelfTest {
                "a right-click shortcut round-trips, and an action saved without one still reads")
         expect(AppPaletteDisplay(rawValue: "iconsAndText") != nil, "Icons and text is a display")
 
+        let legacy = #"{"id":"hide","title":"Hide","symbol":"eye.slash","shortcut":{"keyCode":4,"modifiers":1048576},"rightClick":{"keyCode":17,"modifiers":1048576}}"#
+        func decodeItem(_ text: String) -> AppPaletteAction? {
+            try? JSONDecoder().decode(AppPaletteAction.self, from: Data(text.utf8))
+        }
+        expect(decodeItem(legacy) == clicked, "untagged legacy item preserves ID, title and click bindings")
+        for bad in [#"{"id":"x","kind":"spacer","shortcut":{"keyCode":4,"modifiers":1048576}}"#,
+                    #"{"id":"x","kind":"divider","middleClick":null}"#, #"{"id":"x","kind":"unknown"}"#,
+                    #"{"id":"x","kind":"shortcut"}"#] {
+            expect(decodeItem(bad) == nil, "malformed layout item rejected")
+        }
+        let divider = AppPaletteAction(id: "line", decoration: .divider)
+        let spacer = AppPaletteAction(id: "gap", decoration: .spacer)
+        settings.apps[0].actions = [divider, spacer]
+        expect(settings.isValid && settings.enabledBundleIDs.isEmpty && divider.shortcut(for: .left) == nil,
+               "no tracking or action for decoration-only layouts")
+        var second = clicked
+        second.id = "second"
+        for display in AppPaletteDisplay.allCases {
+            for vertical in [false, true] {
+                var fired: [String] = []
+                let events = AppPaletteEvents(action: { item, _ in fired.append(item.id) }, count: { _ in fired.append("count") })
+                let view = AppPaletteRenderers.renderer(for: display).view(for: [action, divider, spacer, second],
+                    vertical: vertical, footer: "2", events: events)
+                view.setFrameSize(view.fittingSize)
+                view.layoutSubtreeIfNeeded()
+                guard let stack = view as? NSStackView, stack.arrangedSubviews.count == 5 else {
+                    failures.append("layout slot count"); continue
+                }
+                let rows = stack.arrangedSubviews
+                let axis = { (view: NSView) in vertical ? view.frame.height : view.frame.width }
+                expect(rows[1] is AppPaletteDecoration && rows[2] is AppPaletteDecoration &&
+                       axis(rows[1]) == 7 && axis(rows[2]) == AppPaletteMetrics.button,
+                       "divider and one-slot spacer sizes for \(display) vertical=\(vertical)")
+                for row in rows.compactMap({ $0 as? NSButton }) { row.performClick(nil) }
+                expect(fired == ["hide", "second", "count"], "only shortcuts and count are buttons")
+                if let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: bitmap)
+                    func centerAlpha(_ row: NSView) -> CGFloat {
+                        let rect = row.convert(row.bounds, to: view)
+                        let x = Int(rect.midX * CGFloat(bitmap.pixelsWide) / view.bounds.width)
+                        let y = Int((view.isFlipped ? rect.midY : view.bounds.height - rect.midY) * CGFloat(bitmap.pixelsHigh) / view.bounds.height)
+                        return bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0
+                    }
+                    expect(centerAlpha(rows[1]) > 0 && centerAlpha(rows[2]) == 0,
+                           "visible divider and blank spacer for \(display) vertical=\(vertical)")
+                } else { failures.append("render mixed palette into a bitmap") }
+            }
+        }
+
         // --- The palette's menu ----------------------------------------------
         var menuSettings = AppPaletteSettings(apps: [AppPaletteApp(bundleID: "com.apple.finder", name: "Finder", actions: [action])])
         menuSettings.placement.offset = 12
@@ -228,6 +277,8 @@ enum AppPaletteSelfTest {
 
         let settings = AppSettings(defaults: source)
         settings.appPalette = AppPaletteSettings(display: .text, apps: [AppPalettePresets.bundled.app(bundleID: "com.apple.finder", name: "Finder")])
+        settings.appPalette.apps[0].actions.insert(.init(id: "line", decoration: .divider), at: 1)
+        settings.appPalette.apps[0].actions.append(.init(id: "space", decoration: .spacer))
         settings.theme = .classic
         settings.middleClickEnabled = true
         settings.backupFormat = .yaml

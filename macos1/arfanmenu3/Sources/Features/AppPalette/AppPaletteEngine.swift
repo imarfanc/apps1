@@ -100,7 +100,7 @@ final class AppPaletteEngine: @preconcurrency FeatureEngine {
 
     /// Fills and frames a window's palette; nil when the window gets none.
     private func layout(_ window: AppPaletteWindow) -> AppPalettePanel? {
-        guard let app = settings.app(bundleID: window.bundleID), app.enabled, !app.actions.isEmpty else { return nil }
+        guard let app = settings.app(bundleID: window.bundleID), app.enabled, app.hasButtons else { return nil }
         let placement = settings.placement(for: app)
         let panel = panels[window.id] ?? makePanel(for: window.id)
         panel.tracked = (window.id, window.pid)
@@ -219,7 +219,10 @@ final class AppPalettePanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)) {
             var view = contentView?.hitTest(event.locationInWindow)
-            while let current = view, !(current is AppPaletteButton) { view = current.superview }
+            while let current = view, !(current is AppPaletteButton) {
+                if current is AppPaletteDecoration { return }
+                view = current.superview
+            }
             if view == nil { onBackgroundRightClick?(); return }
         }
         super.sendEvent(event)

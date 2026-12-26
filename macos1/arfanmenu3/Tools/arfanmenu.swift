@@ -10,8 +10,12 @@ enum ArfanMenuCLI {
     arfanmenu launcher move APP_ID INDEX   (zero-based)
     arfanmenu launcher assign APP_ID CATEGORY_ID
     arfanmenu launcher sort
+    arfanmenu settings open [app-palette|app-switcher|quick-panel|screenshots|clipboard]
     arfanmenu palette inspect
     arfanmenu palette enable|disable BUNDLE_ID
+    arfanmenu palette add-action BUNDLE_ID TITLE SF_SYMBOL CHORD   (e.g. cmd+shift+p)
+    arfanmenu palette add-divider|add-spacer BUNDLE_ID
+    arfanmenu palette remove BUNDLE_ID ITEM_ID   (see inspect → apps[].items)
     arfanmenu clipboard inspect|list
     arfanmenu clipboard get|copy|pin|unpin|trash|restore UUID   (get prints content)
     arfanmenu screenshots inspect
@@ -26,6 +30,7 @@ enum ArfanMenuCLI {
         }
         if args.count >= 2, let command = LauncherRequest.Command(rawValue: args[0] + " " + args[1]) {
             var values = Array(args.dropFirst(2))
+            if command == .openSettings && values.isEmpty { values = ["settings"] }
             if [.palette, .clipboard, .list, .get, .screenshots].contains(command), values.last == "--json" { values.removeLast() }
             let request = LauncherRequest(version: 1, command: command, plan: nil, arguments: values)
             do { try request.validate() } catch { throw ControlError("usage", usage) }
