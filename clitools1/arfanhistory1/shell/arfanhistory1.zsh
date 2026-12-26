@@ -1,5 +1,6 @@
 # Up Arrow history picker. Source this from an interactive zsh, after anything else that binds Up Arrow.
-# It reads zsh's own in-memory history and never runs a command: Enter only puts one on the prompt.
+# It reads zsh's own in-memory history. Tab puts a command on the prompt, and Enter also runs it, the way zsh runs any
+# typed line. Nothing the picker prints is ever run: it names an action and an event number, and zsh looks up the rest.
 
 zmodload zsh/parameter zsh/datetime
 autoload -Uz add-zsh-hook
@@ -147,7 +148,7 @@ _arfanhistory1_up() {
     return
   fi
 
-  local terminal reply code query=$BUFFER notice='' REPLY=''
+  local terminal reply code action='' id='' query=$BUFFER notice='' REPLY=''
   local -a lines
   local -i row=0
   zle -R
@@ -157,7 +158,7 @@ _arfanhistory1_up() {
     # of the shell it runs in. By default those don't even allow comments.
     # The text goes through a pipe, so commands never appear in a process list. Only event numbers come back.
     # If the window closes, this subshell would save the history as well as the shell itself. Without HISTFILE it can't.
-    reply=$(unset HISTFILE; _arfanhistory1_send "$query" 2>/dev/null | ARFANHISTORY1_DELETE=1 ARFANHISTORY1_ROW=$row ARFANHISTORY1_NOTICE=$notice "$ARFANHISTORY1_BIN" 2>/dev/null)
+    reply=$(unset HISTFILE; _arfanhistory1_send "$query" 2>/dev/null | ARFANHISTORY1_RUN=1 ARFANHISTORY1_DELETE=1 ARFANHISTORY1_ROW=$row ARFANHISTORY1_NOTICE=$notice "$ARFANHISTORY1_BIN" 2>/dev/null)
     code=$?
     if (( code != 3 )); then break; fi
 
@@ -177,9 +178,14 @@ _arfanhistory1_up() {
     fi
   done
 
-  if (( code == 0 )) && [[ $reply == <-> ]] && (( $+history[$reply] )); then
-    BUFFER=$history[$reply]
-    CURSOR=$#BUFFER
+  if (( code == 0 )); then
+    # Exactly "edit" or "run" and the number of a command that is still there. Anything else leaves the prompt alone.
+    if [[ $reply == (edit|run)' '<-> ]] && (( $+history[${reply#* }] )); then
+      action=${reply%% *}
+      id=${reply#* }
+      BUFFER=$history[$id]
+      CURSOR=$#BUFFER
+    fi
   elif (( code == 2 )); then
     if [[ -n $notice ]]; then builtin print -n '\e[?25h' >/dev/tty; fi
     zle up-line-or-history
@@ -190,6 +196,8 @@ _arfanhistory1_up() {
     builtin print -n '\e[?2026l\e[?7h\e[?25h\e[0m' >/dev/tty
   fi
   zle reset-prompt
+  # By name, so widgets wrapped around accept-line see this line like any other.
+  if [[ $action == run ]]; then zle accept-line; fi
 }
 
 zle -N _arfanhistory1_up

@@ -3,8 +3,8 @@
 Follow [the clitools1 guide](../AGENTS.md). Read [README.md](README.md) for behavior and the file map.
 
 - local only: no network, sync, accounts, background process, telemetry or history file of its own.
-- picking never runs a command. the plugin must not call `accept-line` or `eval`.
-- the picker prints only an event number. the plugin looks the command up in zsh, so its text is never re-encoded.
+- only Enter runs a command, and only through `zle accept-line`. Tab must never run one. never use `eval`, or run anything the picker prints.
+- the picker prints only an action and an event number. the plugin checks both. the plugin looks the command up in zsh, so its text is never re-encoded.
 - `src/main.swift` and `shell/arfanhistory1.zsh` share the input format and the exit codes. change them together.
 - the name is `arfanhistory1` everywhere. keep `shell/arfanhistory.zsh`, the `build/arfanhistory` link, the old config path and the two old variables working.
 - deleting must leave every other command alone. rehearse before touching the shell's list, change the file before memory, and never let the panel claim more than what happened. run the `delete` tests in every saving mode.

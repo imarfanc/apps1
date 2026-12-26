@@ -3,7 +3,7 @@ import faulthandler, fcntl, os, pty, re, select, shutil, signal, struct, subproc
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UP, DOWN, ESC, ENTER = b"\x1b[A", b"\x1b[B", b"\x1b", b"\r"
+UP, DOWN, ESC, TAB, ENTER = b"\x1b[A", b"\x1b[B", b"\x1b", b"\t", b"\r"
 OPENED, CLOSED = b"\x1b[?2026l", b"\x1b[?25h"
 # Ctrl-X Ctrl-E writes the prompt's exact text and cursor to a file, and Ctrl-X Ctrl-B moves the cursor to column 3.
 EXTRA = """
@@ -183,7 +183,7 @@ class Shell:
 def test_select_then_edit_then_run():
     with Shell("echo old\ntouch EXECUTED\n") as shell:
         assert b"touch EXECUTED" in shell.open()
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("touch EXECUTED")
         time.sleep(0.2)
         assert not os.path.exists(f"{shell.home}/EXECUTED"), "picking ran the command"
@@ -192,8 +192,87 @@ def test_select_then_edit_then_run():
         shell.settle()
         assert os.listdir(shell.home).count("EXECUTED2") == 1, "the edited command did not run"
         shell.open()
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("touch EXECUTED2")
+
+
+def test_enter_runs():
+    multiline = "for n in 1 2; do\\\n  echo \"$n  line\" >> ran\\\ndone\n"
+    history = "read answer; echo \"got $answer\" >> ran\n" + multiline + "echo 'a  \"b\" $HOME' >> ran\necho other\n"
+    wrapper = "accept-line-wrapper() { echo wrapped >> $ZDOTDIR/wrapped; zle .accept-line }\nzle -N accept-line accept-line-wrapper\n"
+    with Shell(history, extra=wrapper) as shell:
+        def ran():
+            with open(f"{shell.home}/ran") as file:
+                return file.read()
+
+        before = shell.commands()
+        normal = termios.tcgetattr(shell.fd)
+        # What was typed is only the filter. It isn't run, and doesn't come back.
+        shell.send(b"echo a")
+        shell.open()
+        shell.send(ENTER)
+        shell.wait(CLOSED)
+        shell.settle()
+        assert ran() == "a  \"b\" $HOME\n", ran()
+        shell.expect("")
+        # It joins the history like any typed line, and other widgets see it.
+        assert shell.commands() == before + [before[-2]]
+        with open(f"{shell.home}/wrapped") as file:
+            assert file.read() == "wrapped\n"
+
+        shell.send(b"for n")
+        shell.open()
+        shell.send(ENTER)
+        shell.wait(CLOSED)
+        shell.settle()
+        assert ran().endswith("$HOME\n1  line\n2  line\n"), ran()
+
+        # The command gets a normal terminal, and keys typed ahead go to it.
+        shell.send(b"read")
+        shell.open()
+        shell.send(ENTER + b"typed\r")
+        shell.wait(CLOSED)
+        shell.settle()
+        assert ran().endswith("got typed\n"), ran()
+        shell.expect("")
+        assert termios.tcgetattr(shell.fd) == normal
+
+
+def test_tab_edits_multiline():
+    with Shell("for n in 1 2; do\\\n  echo $n >> ran\\\ndone\necho other\n") as shell:
+        shell.send(b"for")
+        shell.open()
+        shell.close(TAB)
+        text = "for n in 1 2; do\n  echo $n >> ran\ndone"
+        shell.expect(text)
+        assert not os.path.exists(f"{shell.home}/ran"), "Tab ran the command"
+
+
+def test_enter_and_tab_with_nothing_to_pick():
+    for key in (TAB, ENTER):
+        with Shell("echo a >> ran\n") as shell:
+            shell.send(b"echo typed >> ran")
+            assert "no matches" in "".join(rows(shell.open()))
+            shell.send(key)
+            assert CLOSED not in shell.settle(), "closed with nothing selected"
+            shell.close(ESC)
+            shell.expect("echo typed >> ran")
+            assert not os.path.exists(f"{shell.home}/ran"), "something ran"
+
+
+def test_unexpected_replies_change_nothing():
+    # Whatever stands in for the picker, only an action and a known number count.
+    for reply in ("run 99", "run 1; touch ran", "touch ran", "run", "1", "edit 1 2", "exec 1", "run 1\\nrun 1", ""):
+        with Shell("touch ran\n") as shell:
+            path = f"{shell.home}/fake"
+            with open(path, "w") as file:
+                file.write(f"#!/bin/sh\ncat >/dev/null\nprintf '{reply}\\n'\n")
+            os.chmod(path, 0o755)
+            shell.run(f"ARFANHISTORY1_BIN={path}")
+            shell.send(b"typed" + UP)
+            shell.settle()
+            shell.expect("typed")
+            assert not os.path.exists(f"{shell.home}/ran"), reply
 
 
 def test_navigation_and_both_arrow_encodings():
@@ -201,7 +280,7 @@ def test_navigation_and_both_arrow_encodings():
         with Shell("echo one\necho two\necho three\n") as shell:
             shell.open(up)
             shell.send(up + up + DOWN)
-            shell.close(ENTER)
+            shell.close(TAB)
             shell.expect("echo two")
 
 
@@ -222,7 +301,7 @@ def test_live_filter():
         shell.open()
         shell.send(b"SWI main")
         assert b"1/" in shell.settle()
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("git switch main")
 
 
@@ -230,7 +309,7 @@ def test_no_matches():
     with Shell() as shell:
         shell.send(b"zzz")
         assert b"no matches" in shell.open()
-        shell.send(ENTER)
+        shell.send(TAB + ENTER)
         shell.settle()
         shell.close(ESC)
         shell.expect("zzz")
@@ -249,7 +328,7 @@ def test_exact_text():
             frame = shell.open(UP)
             assert b"\x1b[31m" not in frame, "history reached the terminal unescaped"
             shell.send(UP)
-            shell.close(ENTER)
+            shell.close(TAB)
             shell.expect(want)
 
 
@@ -257,7 +336,7 @@ def test_multiline():
     with Shell() as shell:
         shell.send(b"for n in")
         shell.open()
-        shell.close(ENTER)
+        shell.close(TAB)
         text = 'for n in 1 2 3; do\n  echo "line $n"\ndone'
         shell.expect(text)
         # Up now moves inside the command instead of opening the picker.
@@ -269,7 +348,7 @@ def test_multiline():
 
 def test_typing_ahead():
     with Shell("echo hello\n") as shell:
-        shell.send(UP + ENTER + b" world")
+        shell.send(UP + TAB + b" world")
         shell.wait(CLOSED)
         shell.settle()
         shell.expect("echo hello world")
@@ -281,7 +360,7 @@ def test_paste_does_not_pick():
         shell.send(b"\x1b[200~git\nswitch\x1b[201~")
         frame = shell.settle()
         assert CLOSED not in frame and b"1/" in frame
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("git switch main")
 
 
@@ -299,7 +378,7 @@ def test_resize():
 def test_terminal_restored():
     with Shell() as shell:
         before = termios.tcgetattr(shell.fd)
-        for end in (ESC, ENTER, signal.SIGTERM, signal.SIGKILL):
+        for end in (ESC, TAB, ENTER, signal.SIGTERM, signal.SIGKILL):
             shell.send(b"\x15echo")
             shell.settle()
             shell.open()
@@ -333,7 +412,7 @@ def test_empty_history():
 def test_vi_insert_mode():
     with Shell("echo vi\n", extra="bindkey -v; bindkey -M viins '^X^E' dump\n") as shell:
         shell.open()
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("echo vi")
 
 
@@ -417,7 +496,7 @@ def test_color_fallback():
         with Shell(env=env) as shell:
             frame = shell.open()
             assert wanted in frame and unwanted not in frame, (env, frame)
-            shell.close(ENTER)
+            shell.close(TAB)
             shell.expect("sw_vers")
 
 
@@ -430,9 +509,9 @@ def test_config():
         # Changes apply the next time it opens, and a mistake is shown without breaking the picker.
         shell.configure("height: lots\ncolor: never\n")
         frame = shell.open()
-        assert len(rows(frame)) == 16 and b"38;5;" not in frame
+        assert len(rows(frame)) == 17 and b"38;5;" not in frame
         assert "config: line 1: height must be 1 to 100" in rows(frame)[-1]
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("echo 39")
     with tempfile.NamedTemporaryFile("w", suffix=".yaml") as file:
         file.write("height: 2\n")
@@ -452,7 +531,7 @@ def test_shell_options():
             frame = shell.open()
             assert b"error" not in frame and b"unmatched" not in frame, (setup, frame)
             shell.send(UP)
-            shell.close(ENTER)
+            shell.close(TAB)
             shell.expect("echo one")
 
 
@@ -479,8 +558,8 @@ def test_config_folder_not_writable():
         for _ in range(2):
             frame = rows(shell.open())
             assert "config: can't create it: Permission denied" in frame[-1], frame[-1]
-            assert len(frame) == 16, "the defaults were not used"
-            shell.close(ENTER)
+            assert len(frame) == 17, "the defaults were not used"
+            shell.close(TAB)
             shell.expect("sw_vers")
             shell.send(b"\x15")
         assert os.listdir(f"{shell.home}/.config") == []
@@ -502,7 +581,7 @@ def test_delete_everywhere():
         before = shell.commands()
         shell.send(b"typed")
         # Anything but y keeps it.
-        for answer in (b"n", ESC, ENTER, UP, b"\x04", b"\x1b[200~y\x1b[201~"):
+        for answer in (b"n", ESC, TAB, ENTER, UP, b"\x04", b"\x1b[200~y\x1b[201~"):
             shell.open()
             shell.send(b"\x15echo doomed" + UP)
             shell.settle()
@@ -691,7 +770,7 @@ def test_old_names_still_work():
     # The path in people's startup files.
     with Shell("echo a\necho b\n", env={"ARFANHISTORY1_PLUGIN": f"{ROOT}/shell/arfanhistory.zsh"}) as shell:
         shell.open()
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("echo b")
     # A shell that loaded the plugin before the rename, now with the new program behind it.
     old = f'ARFANHISTORY_BIN={ROOT}/build/arfanhistory\nbindkey -r "^[[A"\nunset ARFANHISTORY1_BIN _arfanhistory1_started\nsource {ROOT}/tests/fixtures/plugin-arfanhistory.zsh\n'
@@ -714,7 +793,7 @@ def test_config_moves_to_the_new_name():
         untouched = file.read()
     with open(f"{ROOT}/data/config.sample.yaml") as file:
         sample = file.read()
-    for old, new, count in (("height: 3\n# mine\n", "height: 3\n# mine\n", 5), (untouched, sample, 16)):
+    for old, new, count in (("height: 3\n# mine\n", "height: 3\n# mine\n", 5), (untouched, sample, 17)):
         with Shell() as shell:
             os.makedirs(f"{shell.home}/.config/arfanhistory")
             path = f"{shell.home}/.config/arfanhistory/config.yaml"
@@ -785,7 +864,7 @@ def test_height_follows_the_window():
         shell.resize(10, 50)
         frame = rows(shell.wait(OPENED))
         assert any(line.startswith("▌") and "echo 34" in line for line in frame), "the selected row left the panel"
-        shell.close(ENTER)
+        shell.close(TAB)
         shell.expect("echo 34")
 
 

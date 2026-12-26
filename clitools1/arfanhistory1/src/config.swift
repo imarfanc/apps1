@@ -5,7 +5,7 @@ struct Config: Equatable {
     static let heights = 1...100
     static let previews = 0...20
 
-    var height = 14
+    var height = 24
     var preview = 4
     var numbers = true
     var ages = true

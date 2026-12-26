@@ -1,6 +1,6 @@
 enum Key: Equatable {
     case up, down, pageUp, pageDown, oldest, newest
-    case enter, cancel, backspace, deleteWord, clear
+    case enter, tab, cancel, backspace, deleteWord, clear
     case delete
     case text(String)
     /// Pasted text, kept apart so that it can never answer a question.
@@ -27,7 +27,8 @@ struct KeyReader {
             return .ignored
         }
         switch first {
-        case 0x0D, 0x0A, 0x09: return .enter
+        case 0x0D, 0x0A: return .enter
+        case 0x09: return .tab
         case 0x03, 0x07: return .cancel
         case 0x04: return .delete
         case 0x08, 0x7F: return .backspace

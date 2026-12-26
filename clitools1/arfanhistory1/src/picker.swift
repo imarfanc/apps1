@@ -1,7 +1,10 @@
 enum Outcome: Equatable {
     case open
     case cancelled
-    case picked(Int)
+    /// Put the command with this event number on the prompt.
+    case edit(Int)
+    /// Put it there and run it.
+    case run(Int)
     /// The user confirmed. `row` is where the selection was, to open the picker again in the same place.
     case delete(id: Int, row: Int)
 }
@@ -26,6 +29,7 @@ struct Picker {
     private var showsHeader = true
     private var previewRows = 0
     private let canDelete: Bool
+    private let canRun: Bool
     private(set) var isConfirming = false
     /// What the last action did, shown until the next key. It starts with ! when something went wrong.
     private(set) var notice: String
@@ -34,7 +38,7 @@ struct Picker {
     private static let rowsBeforePreview = 5
 
     init(entries: [Entry], query: String, config: Config = Config(), level: ColorLevel = .full, now: Int = 0,
-         canDelete: Bool = true, notice: String = "", row: Int = 0) {
+         canDelete: Bool = true, canRun: Bool = true, notice: String = "", row: Int = 0) {
         self.entries = entries
         self.query = query
         self.config = config
@@ -42,6 +46,7 @@ struct Picker {
         theme = Theme(config.color ? level : .none, config)
         numberWidth = max(2, String((entries.first?.id ?? 0) - (entries.last?.id ?? 0) + 1).count)
         self.canDelete = canDelete
+        self.canRun = canRun
         self.notice = notice
         matches = filter(entries, query)
         selected = max(0, min(row, matches.count - 1))
@@ -79,8 +84,10 @@ struct Picker {
         case .pageDown: move(-rows)
         case .oldest: move(matches.count)
         case .newest: move(-matches.count)
-        case .enter:
-            if !matches.isEmpty { return .picked(entries[matches[selected]].id) }
+        case .enter, .tab:
+            if matches.isEmpty { return .open }
+            let id = entries[matches[selected]].id
+            return key == .enter && canRun ? .run(id) : .edit(id)
         case .cancel: return .cancelled
         case .backspace: if !query.isEmpty { search(String(query.dropLast())) }
         case .clear: search("")
@@ -262,7 +269,7 @@ struct Picker {
         let total = String(entries.count), count = String(matches.count)
         var status = String(repeating: " ", count: total.count - count.count) + count + "/" + total
         // A mistake in the config file takes the place of the hints, so it can't go unnoticed.
-        let hints = config.problems.isEmpty ? ["  ⏎ edit", "  ^d delete", "  esc cancel"] : ["  config: \(config.problems[0])", "  config problem"]
+        let hints = config.problems.isEmpty ? (canRun ? ["  ⏎ run", "  tab edit"] : ["  ⏎ edit"]) + ["  ^d delete", "  esc cancel"] : ["  config: \(config.problems[0])", "  config problem"]
         for hint in hints where (config.problems.isEmpty || !status.contains("config")) && status.count + hint.count + 24 <= width { status += hint }
         if status.count + 12 > width { status = "" }
         // " / ", the cursor block and a space before the status.

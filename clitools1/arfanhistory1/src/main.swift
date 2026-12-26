@@ -1,6 +1,7 @@
 import Darwin
 
 // Exit codes the plugin relies on: 0 picked, 1 cancelled, 2 could not open, 3 delete.
+// Picked prints an action and an event number, "edit 12" or "run 12", and never the command itself.
 // With --delete-from: 0 done, 2 could not change the file, 3 the file is busy.
 
 func fail(_ message: String) -> Never {
@@ -50,8 +51,11 @@ if entries.isEmpty, notice.isEmpty { exit(1) }
 guard let terminal = Terminal() else { fail("no terminal.") }
 // The usual config file appears on first use.
 if let location, let problem = Config.createIfMissing(location) { config.problems = [problem] }
+// A plugin from before Enter could run a command knows only a bare number, and takes it as one to edit.
+let canRun = number("ARFANHISTORY1_RUN") == 1
 var picker = Picker(entries: entries, query: query, config: config, level: .detect(environment), now: time(nil),
-                    canDelete: number("ARFANHISTORY1_DELETE") == 1, notice: notice, row: number("ARFANHISTORY1_ROW"))
+                    canDelete: number("ARFANHISTORY1_DELETE") == 1,
+                    canRun: canRun, notice: notice, row: number("ARFANHISTORY1_ROW"))
 var keys = KeyReader { terminal.byte($0) }
 var outcome = Outcome.open
 picker.resize(terminalRows: terminal.size.rows)
@@ -71,8 +75,9 @@ if case .delete(let id, let row) = outcome {
     exit(3)
 }
 terminal.close()
-if case .picked(let id) = outcome {
-    print(id)
-    exit(0)
+switch outcome {
+case .edit(let id): print(canRun ? "edit \(id)" : "\(id)")
+case .run(let id): print("run \(id)")
+default: exit(1)
 }
-exit(1)
+exit(0)

@@ -61,6 +61,8 @@ struct UnitTests {
         check(read([0x1B]) == [.cancel], "lone Esc")
         check(read([0x03, 0x04]) == [.cancel, .delete], "Ctrl+C and Ctrl+D")
         check(read(Array("aé🎉\r".utf8)) == [.text("a"), .text("é"), .text("🎉"), .enter], "text")
+        check(read([0x09, 0x0A, 0x0D]) == [.tab, .enter, .enter], "Tab is not Enter")
+        check(read(Array("\u{1B}[200~\t\r\u{1B}[201~".utf8)) == [.ignored, .pasted(" "), .pasted(" "), .ignored], "a paste picks nothing")
         check(read([0xFF, 0x61]) == [.ignored, .text("a")], "bad UTF-8")
         check(read(Array("\u{1B}[200~a\nb\u{1B}[201~\r".utf8)) == [.ignored, .pasted("a"), .pasted(" "), .pasted("b"), .ignored, .enter],
               "a pasted newline does not pick")
@@ -71,19 +73,20 @@ struct UnitTests {
     static func picking() {
         var picker = Picker(entries: entries((1...20).map { "command \($0)" }), query: "")
         picker.resize(terminalRows: 24)
-        check(picker.rows == 14, "default height")
-        check(picker.handle(.enter) == .picked(20), "newest is selected first")
+        check(picker.rows == 15, "as tall as the window allows")
+        check(picker.handle(.enter) == .run(20), "newest is selected first")
+        check(picker.handle(.tab) == .edit(20), "Tab edits")
         _ = picker.handle(.down)
         check(picker.selected == 0, "stops at the newest")
         _ = picker.handle(.up)
-        check(picker.handle(.enter) == .picked(19), "Up is older")
+        check(picker.handle(.enter) == .run(19), "Up is older")
         _ = picker.handle(.oldest)
-        check(picker.handle(.enter) == .picked(1), "oldest")
+        check(picker.handle(.enter) == .run(1), "oldest")
         check(picker.lines(width: 60).joined().contains("command 1\u{1B}") || picker.lines(width: 60)[1].contains("command 1"), "scrolled to it")
         for letter in ["1", "9"] { _ = picker.handle(.text(letter)) }
-        check(picker.handle(.enter) == .picked(19) && picker.matches.count == 1, "typing filters and reselects")
+        check(picker.handle(.enter) == .run(19) && picker.matches.count == 1, "typing filters and reselects")
         _ = picker.handle(.text("zz"))
-        check(picker.handle(.enter) == .open, "Enter with no matches does nothing")
+        check(picker.handle(.enter) == .open && picker.handle(.tab) == .open, "Enter and Tab with no matches do nothing")
         _ = picker.handle(.up)
         check(picker.selected == 0, "moving with no matches")
         _ = picker.handle(.clear)
@@ -103,14 +106,14 @@ struct UnitTests {
         picker.resize(terminalRows: 5)
         check(picker.lines(width: 40).count == 2, "no header in a very short terminal")
         picker.resize(terminalRows: 60)
-        check(picker.rows == 14, "tall again")
+        check(picker.rows == 20, "tall again")
         var narrow = Picker(entries: entries((1...20).map { "command \($0)" }), query: "20")
         narrow.resize(terminalRows: 24)
         check(narrow.rows == 1, "opens to fit the matches")
         _ = narrow.handle(.clear)
-        check(narrow.rows == 14, "grows for more")
+        check(narrow.rows == 15, "grows for more")
         _ = narrow.handle(.text("20"))
-        check(narrow.rows == 14, "does not shrink while filtering")
+        check(narrow.rows == 15, "does not shrink while filtering")
     }
 
     /// Columns used once styling is removed.
@@ -213,7 +216,7 @@ struct UnitTests {
         check(config.height == 5 && !config.ages && config.ageColor == .indexed(1) && config.matchColor == .indexed(200) && config.problems.isEmpty, "values: \(config)")
         let bad = Config(yaml: "height: 0\nheight: tall\nages: yes\nnope\nsize\u{1B}: 3\nselected-color:\nage-color: red")
         check(bad.problems.count == 6 && bad.problems[0].hasPrefix("line 1:") && bad.problems[4].contains("size^["), "problems: \(bad.problems)")
-        check(bad.height == 14 && bad.ageColor == .indexed(1), "bad lines keep defaults, good lines still count")
+        check(bad.height == 24 && bad.ageColor == .indexed(1), "bad lines keep defaults, good lines still count")
         let sample = Config.load("data/config.sample.yaml")
         check(sample == Config() && Config(yaml: Sample.yaml) == Config(), "the sample must match the defaults")
         check(Config.load("/nonexistent/x") == Config() && Config.load(nil) == Config(), "missing file")
@@ -286,7 +289,7 @@ struct UnitTests {
         picker.resize(terminalRows: 24)
         _ = picker.handle(.up)
         check(picker.handle(.delete) == .open && picker.isConfirming, "asks first")
-        for key in [Key.enter, .cancel, .delete, .text("n"), .pasted("y"), .up] {
+        for key in [Key.enter, .tab, .cancel, .delete, .text("n"), .pasted("y"), .up] {
             check(picker.handle(key) == .open && !picker.isConfirming && picker.selected == 1, "\(key) keeps it and stays")
             _ = picker.handle(.delete)
         }
@@ -296,8 +299,9 @@ struct UnitTests {
         var none = Picker(entries: parsed, query: "zzz")
         none.resize(terminalRows: 24)
         check(none.handle(.delete) == .open && !none.isConfirming, "nothing to delete")
-        var old = Picker(entries: parsed, query: "", canDelete: false)
+        var old = Picker(entries: parsed, query: "", canDelete: false, canRun: false)
         old.resize(terminalRows: 24)
+        check(old.handle(.tab) == .edit(3) && old.handle(.enter) == .edit(3), "an old plugin only edits")
         check(old.handle(.delete) == .open && !old.isConfirming && old.notice.hasPrefix("!"), "an old plugin can't delete")
         var back = Picker(entries: parsed, query: "", notice: "done", row: 9)
         back.resize(terminalRows: 24)
@@ -306,6 +310,6 @@ struct UnitTests {
         check(back.notice.isEmpty, "until the next key")
         var empty = Picker(entries: [], query: "", notice: "done")
         empty.resize(terminalRows: 24)
-        check(empty.lines(width: 40).count == 7 && empty.handle(.enter) == .open, "nothing left")
+        check(empty.lines(width: 40).count == 7 && empty.handle(.enter) == .open && empty.handle(.tab) == .open, "nothing left")
     }
 }

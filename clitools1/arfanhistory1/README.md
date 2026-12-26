@@ -1,6 +1,6 @@
 # arfanhistory1
 
-An Up Arrow history picker for zsh. It opens under the prompt, filters as you type, and puts the command you choose back on the prompt to edit. Nothing leaves the Mac.
+An Up Arrow history picker for zsh. It opens under the prompt, filters as you type, and runs the command you choose or puts it back on the prompt to edit. Nothing leaves the Mac.
 
 ```text
 demo % line
@@ -8,7 +8,7 @@ demo % line
   15   3mo  git log --oneline --graph --all
   11    --  echo "café, 日本語 and 🎉 all line up"
 ▌ 10    1d  for n in 1 2 3; do↵  echo "line $n"↵done
- / line                    3/16  ⏎ edit  ^d delete  esc cancel
+ / line         3/16  ⏎ run  tab edit  ^d delete  esc cancel
  │ for n in 1 2 3; do
  │   echo "line $n"
  │ done
@@ -37,10 +37,13 @@ Needs macOS 14.5 and Apple's Swift 6 Command Line Tools.
 | home, end | oldest, newest |
 | any text | filter: every word must appear, in any order or case |
 | ⌫, ⌃W, ⌃U | delete a letter, a word, everything |
-| ⏎, tab | put the command on the prompt, without running it |
+| ⏎ | run the command |
+| tab | put the command on the prompt to edit, without running it |
 | ⌃D, then y | delete the selected command from the history |
 | esc, ⌃C, ⌃G | close and leave the prompt as it was |
 
+- ⏎ runs the command as if you had typed it: it joins the history, and tools that watch the prompt see it. it runs all lines of a multi-line command.
+- with no match, ⏎ and tab do nothing.
 - what you had typed becomes the first filter.
 - repeated commands show once.
 - in a multi-line command, ↑ moves the cursor as usual.
@@ -69,7 +72,7 @@ source ~/Documents/GitHub/apps1/clitools1/arfanhistory1/shell/arfanhistory1.zsh
 
 `shell/arfanhistory.zsh`, the name before the rename, still works.
 
-After updating the plugin, shells already open keep the old one. Run the same `source` line in each, or `exec zsh`.
+After updating the plugin, shells already open keep the old one, where ⏎ still only edits. Run the same `source` line in each, or `exec zsh`.
 
 Remove the line and open a new shell to go back.
 
@@ -79,7 +82,7 @@ The first time the picker opens, it saves its settings with their defaults to `~
 
 | setting | default | |
 | --- | --- | --- |
-| `height` | `14` | most commands to show, 1 to 100 |
+| `height` | `24` | most commands to show, 1 to 100 |
 | `preview` | `4` | lines of the selected command to show, 0 to 20. `0` turns it off |
 | `numbers` | `true` | show how many commands back each one is |
 | `ages` | `true` | show how long ago each command ran |
