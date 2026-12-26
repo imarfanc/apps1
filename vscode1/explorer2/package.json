@@ -2,7 +2,7 @@
   "name": "explorer-2",
   "displayName": "explorer2",
   "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
-  "version": "0.4.10",
+  "version": "0.5.0",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,
@@ -43,7 +43,8 @@
         {
           "id": "explorer2.files",
           "name": "EXPLORER 2",
-          "icon": "media/files.svg"
+          "icon": "media/files.svg",
+          "type": "webview"
         }
       ],
       "scm": [
@@ -58,7 +59,8 @@
           "id": "explorer2.filesBar",
           "name": "EXPLORER 2",
           "icon": "media/files.svg",
-          "when": "!explorer2.hide.files"
+          "when": "!explorer2.hide.files",
+          "type": "webview"
         }
       ],
       "explorer2-changes": [
@@ -129,18 +131,6 @@
             "markdownDescription": "Hide Git's own **Open File** icon on changed files. This flips Cursor's `#git.showInlineOpenFileAction#` setting for you, so either one works."
           }
         }
-      }
-    ],
-    "viewsWelcome": [
-      {
-        "view": "explorer2.files",
-        "contents": "No folder is open.\n[Open Folder](command:vscode.openFolder)",
-        "when": "workspaceFolderCount == 0"
-      },
-      {
-        "view": "explorer2.filesBar",
-        "contents": "No folder is open.\n[Open Folder](command:vscode.openFolder)",
-        "when": "workspaceFolderCount == 0"
       }
     ],
     "commands": [
@@ -392,46 +382,6 @@
       ],
       "view/item/context": [
         {
-          "command": "explorer2.newFile",
-          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(root|folder)$/ && !listMultiSelection",
-          "group": "1_new@1"
-        },
-        {
-          "command": "explorer2.newFolder",
-          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(root|folder)$/ && !listMultiSelection",
-          "group": "1_new@2"
-        },
-        {
-          "command": "explorer2.openToSide",
-          "when": "view =~ /^explorer2\\.files/ && viewItem == file && !listMultiSelection",
-          "group": "2_open@1"
-        },
-        {
-          "command": "explorer2.revealInFinder",
-          "when": "view =~ /^explorer2\\.files/ && !listMultiSelection",
-          "group": "2_open@2"
-        },
-        {
-          "command": "explorer2.copyPath",
-          "when": "view =~ /^explorer2\\.files/",
-          "group": "5_copy@1"
-        },
-        {
-          "command": "explorer2.copyRelativePath",
-          "when": "view =~ /^explorer2\\.files/",
-          "group": "5_copy@2"
-        },
-        {
-          "command": "explorer2.rename",
-          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(file|folder)$/ && !listMultiSelection",
-          "group": "7_change@1"
-        },
-        {
-          "command": "explorer2.delete",
-          "when": "view =~ /^explorer2\\.files/ && viewItem =~ /^(file|folder)$/",
-          "group": "7_change@2"
-        },
-        {
           "command": "explorer2.openFile",
           "when": "view == explorer2.changes && viewItem =~ /\\.file\\|/ && viewItem in explorer2.changes.selected",
           "group": "inline@1"
@@ -530,6 +480,48 @@
           "command": "explorer2.copyRelativePath",
           "when": "view =~ /^explorer2\\.changes/ && viewItem =~ /\\.(file|folder)\\|/",
           "group": "5_copy@2"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "explorer2.newFile",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind =~ /^(root|folder)$/ && !explorer2Many",
+          "group": "1_new@1"
+        },
+        {
+          "command": "explorer2.newFolder",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind =~ /^(root|folder)$/ && !explorer2Many",
+          "group": "1_new@2"
+        },
+        {
+          "command": "explorer2.openToSide",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind == 'file' && !explorer2Many",
+          "group": "2_open@1"
+        },
+        {
+          "command": "explorer2.revealInFinder",
+          "when": "webviewId =~ /^explorer2\\.files/ && !explorer2Many && explorer2Kind",
+          "group": "2_open@2"
+        },
+        {
+          "command": "explorer2.copyPath",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "explorer2.copyRelativePath",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind",
+          "group": "5_copy@2"
+        },
+        {
+          "command": "explorer2.rename",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind =~ /^(file|folder)$/ && !explorer2Many",
+          "group": "7_change@1"
+        },
+        {
+          "command": "explorer2.delete",
+          "when": "webviewId =~ /^explorer2\\.files/ && explorer2Kind =~ /^(file|folder)$/",
+          "group": "7_change@2"
         }
       ],
       "commandPalette": [
@@ -707,13 +699,13 @@
       {
         "command": "explorer2.rename",
         "key": "f2",
-        "when": "listFocus && !inputFocus && focusedView =~ /^explorer2\\.files/"
+        "when": "focusedView =~ /^explorer2\\.files/ && !inputFocus"
       },
       {
         "command": "explorer2.delete",
         "key": "delete",
         "mac": "cmd+backspace",
-        "when": "listFocus && !inputFocus && focusedView =~ /^explorer2\\.files/"
+        "when": "focusedView =~ /^explorer2\\.files/ && !inputFocus"
       },
       {
         "command": "revealChangedFile.cycleFolder",

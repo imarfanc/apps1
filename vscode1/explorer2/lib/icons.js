@@ -27,7 +27,8 @@ function iconUri(id) {
 }
 
 // Changes uses a status URI, which RSCode does not recognize as a local file.
-function fileIcon(name) {
+// `always` gives files the theme does not know its plain file icon.
+function fileIcon(name, always = false) {
   if (vscode.workspace.getConfiguration('workbench').get('iconTheme') !== 'icons2') return;
   if (theme === undefined) theme = load();
   if (!theme) return;
@@ -46,6 +47,13 @@ function fileIcon(name) {
     const icon = lookup('fileExtensions', lower.slice(dot + 1));
     if (icon) return icon;
   }
+  return always ? iconUri(theme.file) : undefined;
+}
+
+/** Where the icons are loaded from, or undefined without the theme. */
+function iconFolder() {
+  if (theme === undefined) theme = load();
+  return theme ? theme.dir : undefined;
 }
 
 function folderIcon(name, isRoot = false) {
@@ -58,4 +66,4 @@ function folderIcon(name, isRoot = false) {
   return light ? { light, dark } : dark;
 }
 
-module.exports = { fileIcon, folderIcon, resetIcons };
+module.exports = { fileIcon, folderIcon, iconFolder, resetIcons };

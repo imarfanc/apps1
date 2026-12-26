@@ -20,6 +20,25 @@ stops at 500 folders. Folder icons come from the `icons 2` theme.
 - Drag to move files. Files dragged in from outside the workspace are copied.
   Nothing is ever overwritten.
 - `files.exclude` is respected.
+- Files and folders that Git ignores are dimmed and italic, with everything
+  inside them. Git's own rules apply, so a tracked file is never dimmed.
+- Click the empty space below the rows to clear the selection. The open editor
+  stays as it is. With nothing selected, new files go in the workspace folder.
+- Click previews a file, double-click keeps it open, Option-click opens it to
+  the side. Cmd-click and Shift-click select several.
+- Keys: arrows, Home, End, Page Up and Page Down move, with Shift to select.
+  Left and Right close and open folders. Space previews, Enter opens, Cmd+A
+  selects all, Escape clears, Shift+F10 opens the menu, and typing a name jumps
+  to it. F2 and Cmd+Backspace act on the row with the outline.
+
+This tree is drawn by the extension (`lib/webtree.js` and `media/tree.js`),
+because VS Code's own trees cannot do italics or clear their selection. So:
+
+- Its file icons come from `icons 2`. With another icon theme, files get a plain icon.
+- Files dragged in from Finder are copied by their contents, up to 100 MB at a
+  time, so dates and permissions are not kept.
+- VS Code's own list features, such as Find in the tree, sticky folders and
+  `workbench.list` settings, do not apply to it.
 
 ## CHANGES 2
 
@@ -73,6 +92,6 @@ Turn the entries off with `explorer2.filesInActivityBar` and
 
 Install the result, then reload the window:
 
-    /Applications/VSRustium.app/Contents/Resources/app/bin/code --install-extension release/explorer-2-0.4.0.vsix
+    rscode --install-extension release/explorer-2-0.5.0.vsix
 
-To go back, install `release/explorer-2-0.2.0.vsix` with `--force`.
+To go back, install `release/explorer-2-0.4.10.vsix` with `--force`.

@@ -1,15 +1,17 @@
 const vscode = require('vscode');
 const { ChangesTree, changeColors } = require('./lib/changes');
 const { FilesTree } = require('./lib/files');
+const { Ignored } = require('./lib/ignored');
 const { resetIcons } = require('./lib/icons');
 const { activateReveal } = require('./lib/reveal');
 
 function activate(context) {
-  const files = new FilesTree('explorer2.files');
+  const ignored = new Ignored();
+  const files = new FilesTree('explorer2.files', ignored);
   const changes = new ChangesTree('explorer2.changes', context.workspaceState);
   // The same two trees as activity bar entries. They exist for their icons:
   // VSRustium gives a view dragged there the icon of the container it came from.
-  const filesBar = new FilesTree('explorer2.filesBar');
+  const filesBar = new FilesTree('explorer2.filesBar', ignored);
   const changesBar = new ChangesTree('explorer2.changesBar', context.workspaceState);
   const trees = Object.fromEntries([files, changes, filesBar, changesBar].map((tree) => [tree.viewId, tree]));
 
@@ -42,9 +44,19 @@ function activate(context) {
     return Promise.all(reporting.map((tree) => tree.refreshNow()));
   };
 
+  // Menus in the files views name a row, where the Changes views pass it.
+  const rowsIn = (args) => {
+    const [menu] = args;
+    if (!menu || typeof menu.explorer2Key !== 'string') return args;
+    const tree = trees[menu.explorer2View];
+    const node = tree && tree.nodes.get(menu.explorer2Key);
+    if (!node) throw new Error('That row is no longer there.');
+    return [node, tree.view.selection];
+  };
+
   const command = (name, run) => vscode.commands.registerCommand(`explorer2.${name}`, async (...args) => {
     try {
-      return await run(...args);
+      return await run(...rowsIn(args));
     } catch (error) {
       vscode.window.showErrorMessage(`Explorer 2: ${error.message || error}`);
     }
@@ -57,6 +69,7 @@ function activate(context) {
   };
 
   context.subscriptions.push(
+    ignored,
     files,
     filesBar,
     changes,
@@ -64,13 +77,16 @@ function activate(context) {
     vscode.window.registerFileDecorationProvider(changeColors),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('explorer2')) updateActivityBar();
-      if (e.affectsConfiguration('workbench.iconTheme')) {
+      if (e.affectsConfiguration('workbench.iconTheme') || e.affectsConfiguration('workbench.tree')) {
+        files.view.update();
+        filesBar.view.update();
         changes.refresh();
         changesBar.refresh();
       }
     }),
     vscode.extensions.onDidChange(() => {
       resetIcons();
+      for (const { view } of [files, filesBar]) if (view.view) view.allowIcons();
       changes.refresh();
       changesBar.refresh();
       files.refresh();
@@ -119,7 +135,11 @@ function activate(context) {
     command('refreshChanges', () => refreshShown(changes, changesBar)),
   );
   activateReveal(context);
-  return Promise.all([changes.connect(), changesBar.connect()]);
+  return Promise.all([
+    changes.connect(),
+    changesBar.connect(),
+    ignored.connect().catch((error) => console.error('Explorer 2', error)),
+  ]);
 }
 
 module.exports = { activate };

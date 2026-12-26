@@ -1,0 +1,83 @@
+/* Matches VS Code's own trees. Every color comes from the theme. */
+html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+body {
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size, 13px);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+[hidden] { display: none !important; }
+
+#tree { height: 100%; overflow: hidden auto; outline: none; }
+#rows { position: relative; }
+
+.row {
+  position: absolute;
+  inset: 0 4px auto;
+  height: 22px;
+  padding-left: 10px;
+  line-height: 22px;
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.guide { flex: none; align-self: stretch; box-sizing: border-box; border-left: 1px solid transparent; }
+.guides-always .guide, .guides-onHover:hover .guide { border-color: var(--vscode-tree-inactiveIndentGuidesStroke); }
+.guides-always .guide.active, .guides-onHover .guide.active { border-color: var(--vscode-tree-indentGuidesStroke); }
+
+.arrow { flex: none; width: 16px; height: 16px; }
+.folder > .arrow::before {
+  content: '';
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 5px 0 0 3px;
+  box-sizing: border-box;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+  opacity: .9;
+}
+.folder.open > .arrow::before { margin: 3px 0 0 5px; transform: rotate(135deg); }
+
+.icon { flex: none; width: 16px; height: 16px; margin: 0 6px 0 4px; }
+img.icon { object-fit: contain; }
+/* Without the icons 2 theme: a plain outline, folder or page. */
+span.icon { box-sizing: border-box; border: 1px solid var(--vscode-icon-foreground, currentColor); border-radius: 2px; }
+.file > span.icon { width: 11px; margin: 0 8px 0 7px; }
+.folder > span.icon { height: 12px; border-top-width: 3px; }
+.label { overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+
+/* Faded rather than given the theme's color for ignored files, which can be as bright as the rest. */
+.ignored > .label { font-style: italic; opacity: .6; }
+.ignored > .icon { opacity: .5; }
+
+.row:hover { background: var(--vscode-list-hoverBackground); color: var(--vscode-list-hoverForeground, inherit); }
+.row.selected { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground, inherit); }
+#tree:focus .row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground, inherit); }
+.row.selected.ignored > .label { opacity: .75; }
+#tree:focus .row.focused { outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder)); outline-offset: -1px; }
+.row.drop, #tree.drop { background: var(--vscode-list-dropBackground); }
+.vscode-high-contrast .row.selected { outline: 1px solid var(--vscode-contrastActiveBorder); outline-offset: -1px; }
+
+#empty { padding: 0 20px; line-height: 1.4; }
+#open {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+  padding: 5px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 4px;
+  font: inherit;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  cursor: pointer;
+}
+#open:hover { background: var(--vscode-button-hoverBackground); }
+#open:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }

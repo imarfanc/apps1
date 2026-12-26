@@ -34,7 +34,7 @@ function reset(folders = []) {
   Object.assign(state, {
     folders: folders.map((p) => ({ uri: Uri.file(p), name: path.basename(p) })),
     settings: { 'files.exclude': { '**/.git': true, '**/.DS_Store': true } },
-    answers: [], dialogs: [], errors: [], commands: [], trashed: [], reveals: [], configListeners: [], registered: {}, extensions: {}, documents: [], clipboard: '', explorerSelection: '',
+    answers: [], dialogs: [], errors: [], commands: [], trashed: [], reveals: [], configListeners: [], registered: {}, webviews: {}, extensions: {}, documents: [], clipboard: '', explorerSelection: '',
   });
 }
 reset();
@@ -59,6 +59,7 @@ const vscode = {
   TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } },
   ThemeIcon: Object.assign(class { constructor(id) { this.id = id; } }, { Folder: 'theme-folder' }),
   ThemeColor: class { constructor(id) { this.id = id; } },
+  DataTransfer: Map,
   DataTransferItem: class { constructor(value) { this.value = value; } async asString() { return this.value; } },
   extensions: { getExtension: (id) => state.extensions[id], onDidChange: none },
   commands: {
@@ -90,6 +91,7 @@ const vscode = {
       };
     },
     registerFileDecorationProvider: none,
+    registerWebviewViewProvider: (id, provider) => { state.webviews[id] = provider; return none(); },
     showInputBox: (options) => ask('input', options.title, options),
     showWarningMessage: (message, options, ...buttons) => ask('warning', message, options, ...buttons),
     showInformationMessage: (message, options, ...buttons) => ask('info', message, options, ...buttons),
@@ -106,7 +108,7 @@ const vscode = {
       update: async (key, value) => { state.settings[`${section}.${key}`] = value; },
     }),
     getWorkspaceFolder: (uri) => state.folders.find((f) => uri.path.startsWith(`${f.uri.path}/`)),
-    createFileSystemWatcher: () => ({ onDidCreate: none, onDidDelete: none, dispose() {} }),
+    createFileSystemWatcher: () => ({ onDidCreate: none, onDidChange: none, onDidDelete: none, dispose() {} }),
     onDidChangeWorkspaceFolders: none,
     onDidChangeConfiguration(fn) { state.configListeners.push(fn); return none(); },
     async applyEdit(edit) {

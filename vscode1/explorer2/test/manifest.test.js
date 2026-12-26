@@ -12,6 +12,19 @@ test('identity and views are unchanged', () => {
   assert.deepEqual(manifest.contributes.views.scm.map((v) => v.id), ['explorer2.changes']);
 });
 
+test('the files views are drawn by the extension, with their menus and keys', () => {
+  const { views, menus, keybindings } = manifest.contributes;
+  for (const [place, type] of [['explorer', 'webview'], ['explorer2-files', 'webview'], ['scm', undefined], ['explorer2-changes', undefined]]) {
+    assert.deepEqual(views[place].map((v) => v.type), [type]);
+  }
+  const names = menus['webview/context'].map((m) => m.command.replace('explorer2.', ''));
+  assert.deepEqual(names, ['newFile', 'newFolder', 'openToSide', 'revealInFinder', 'copyPath', 'copyRelativePath', 'rename', 'delete']);
+  for (const { when } of menus['webview/context']) assert.match(when, /webviewId =~ \/\^explorer2\\\.files\/ .*explorer2Kind/);
+  for (const { when } of menus['view/item/context']) assert.doesNotMatch(when, /explorer2\\?\.files/);
+  // `listFocus` is never set in a webview.
+  for (const { when } of keybindings.slice(0, 2)) assert.equal(when, 'focusedView =~ /^explorer2\\.files/ && !inputFocus');
+});
+
 test('each activity bar entry has its own icon', () => {
   const icons = manifest.contributes.viewsContainers.activitybar.map((c) => c.icon);
   assert.equal(new Set(icons).size, 2);

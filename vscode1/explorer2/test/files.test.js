@@ -18,7 +18,7 @@ async function setup(t, files, folderCount = 1) {
     }
   }
   reset(roots);
-  const tree = new FilesTree('explorer2.files');
+  const tree = new FilesTree('explorer2.files', undefined, vscode.window.createTreeView);
   await tree.getChildren();
   const at = (p, root = roots[0]) => tree.find(vscode.Uri.file(path.join(root, p)));
   return { tree, at, base, root: roots[0], roots, has: (p) => fs.existsSync(path.join(roots[0], p)) };

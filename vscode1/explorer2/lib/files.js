@@ -1,8 +1,9 @@
 const vscode = require('vscode');
 const path = require('path').posix;
 const { Folds, Redraw } = require('./folds');
-const { folderIcon } = require('./icons');
+const { fileIcon, folderIcon } = require('./icons');
 const { Notice } = require('./notice');
+const { WebTree } = require('./webtree');
 const { compareNodes, compileExcludes, isInside, nameProblem, planTransfer, topmost } = require('./model');
 
 const MIME = 'application/vnd.code.tree.explorer2.files';
@@ -15,8 +16,12 @@ const describe = (names) => (names.length === 1 ? quote(names[0]) : `${names.len
 
 /** EXPLORER 2: the workspace's own files. */
 class FilesTree {
-  /** @param viewId  the view in the Explorer, or its copy in the activity bar */
-  constructor(viewId) {
+  /**
+   * @param viewId      the view in the Explorer, or its copy in the activity bar
+   * @param ignored     knows which files Git ignores
+   * @param createView  draws the tree
+   */
+  constructor(viewId, ignored, createView = (id, options) => new WebTree(id, options)) {
     this.viewId = viewId;
     this.nodes = new Map();
     this.roots = [];
@@ -30,7 +35,8 @@ class FilesTree {
     });
     this.dragMimeTypes = [MIME, URI_LIST];
     this.dropMimeTypes = [MIME, URI_LIST];
-    this.view = vscode.window.createTreeView(viewId, {
+    this.ignored = ignored;
+    this.view = createView(viewId, {
       treeDataProvider: this,
       dragAndDropController: this,
       canSelectMany: true,
@@ -45,6 +51,7 @@ class FilesTree {
       this.notice,
       this.changed,
       watcher,
+      ...(ignored ? [ignored.onDidChange(() => this.checkIgnored())] : []),
       watcher.onDidCreate((uri) => this.touched(uri)),
       watcher.onDidDelete((uri) => this.touched(uri)),
       this.view.onDidExpandElement((e) => this.folds.open.add(e.element.key)),
@@ -58,6 +65,7 @@ class FilesTree {
 
   dispose() {
     clearTimeout(this.timer);
+    clearTimeout(this.ignoredTimer);
     this.disposables.forEach((d) => d.dispose());
   }
 
@@ -80,7 +88,7 @@ class FilesTree {
   node(uri, label, parent, type = vscode.FileType.Directory) {
     const root = parent ? parent.root : undefined;
     const key = root ? this.keyFor(root, uri.path) : `${uri.toString()}|${uri.path}`;
-    const node = this.nodes.get(key) || { key, childKeys: [] };
+    const node = this.nodes.get(key) || { key, childKeys: [], ignored: !!parent && parent.ignored };
     Object.assign(node, {
       uri, label, parent,
       file: !(type & vscode.FileType.Directory),
@@ -126,9 +134,39 @@ class FilesTree {
   }
 
   async rows(node) {
+    this.checkIgnored();
     if (node) return this.read(node);
     const roots = this.loadRoots();
     return roots.length === 1 ? this.read(roots[0]) : roots;
+  }
+
+  /** Asks Git again, shortly after the last call, and redraws if the answer changed. */
+  checkIgnored() {
+    if (!this.ignored) return;
+    clearTimeout(this.ignoredTimer);
+    this.ignoredTimer = setTimeout(() => {
+      this.checking = (this.checking || Promise.resolve()).then(() => this.markIgnored())
+        .catch((error) => console.error('Explorer 2', error));
+    }, 50);
+  }
+
+  async markIgnored() {
+    const local = this.roots.filter((root) => root.uri.scheme === 'file');
+    const known = (node) => node.childKeys.map((key) => this.nodes.get(key)).filter(Boolean);
+    // Everything inside an ignored folder is ignored too, so Git is not asked.
+    // It is not asked about paths through a link either, which it refuses.
+    const ask = [...local];
+    for (const node of ask) if (!node.link) ask.push(...known(node));
+    const answer = await this.ignored.among(ask.map((node) => node.uri.fsPath));
+    let changed = false;
+    const mark = (node, inherited) => {
+      const ignored = inherited || answer.has(node.uri.fsPath);
+      if (node.ignored !== ignored) changed = true;
+      node.ignored = ignored;
+      known(node).forEach((child) => mark(child, ignored));
+    };
+    local.forEach((root) => mark(root, false));
+    if (changed) await this.view.update();
   }
 
   getParent(node) {
@@ -140,8 +178,11 @@ class FilesTree {
     const item = new vscode.TreeItem(node.label, node.file ? None : this.folds.open.has(node.key) ? Expanded : Collapsed);
     item.id = this.folds.id(node.key);
     item.resourceUri = node.uri;
+    item.tooltip = node.uri.fsPath + (node.ignored ? '\nIgnored by Git' : '');
+    item.ignored = node.ignored;
     item.contextValue = !node.parent ? 'root' : node.file ? 'file' : 'folder';
     if (node.file) {
+      item.iconPath = fileIcon(node.label, true);
       item.command = { command: 'vscode.open', title: 'Open', arguments: [node.uri] };
     } else {
       item.iconPath = folderIcon(node.label, !node.parent);
@@ -241,8 +282,16 @@ class FilesTree {
 
   /** The rows a command applies to: the clicked one, or the selection it is part of. */
   targets(node, nodes) {
-    if (!node) return [...this.view.selection];
+    if (!node) {
+      const { focused, selection } = this.view;
+      return !focused || selection.includes(focused) ? [...selection] : [focused];
+    }
     return nodes && nodes.includes(node) ? nodes : [node];
+  }
+
+  /** The row for a command that takes one and was given none. */
+  current() {
+    return this.view.focused || this.view.selection[0];
   }
 
   /** Rows that may be renamed, moved or deleted. Workspace folders may not. */
@@ -269,7 +318,7 @@ class FilesTree {
   }
 
   async create(node, isFolder) {
-    const parent = await this.folderFor(node || this.view.selection[0]);
+    const parent = await this.folderFor(node || this.current());
     if (!parent) return;
     const kind = isFolder ? 'folder' : 'file';
     const name = await vscode.window.showInputBox({
@@ -293,7 +342,7 @@ class FilesTree {
   }
 
   async rename(node) {
-    const target = node || this.view.selection[0];
+    const target = node || this.current();
     if (!target || !target.parent) return;
     const old = target.label;
     const destination = (name) => vscode.Uri.joinPath(target.uri, '..', name);
