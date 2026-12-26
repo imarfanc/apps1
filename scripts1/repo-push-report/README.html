@@ -17,10 +17,16 @@
 </ul>
 
 <h2>Run it</h2>
-<p>You need Git and Python 3.9 or later. From the <code>apps1</code> folder:</p>
-<pre><code>scripts1/repo-push-report/repo_push_report.py</code></pre>
+<p>You need Git and <a href="https://docs.astral.sh/uv/">uv</a>. uv finds a suitable Python and installs Rich, which draws the terminal table. From the <code>apps1</code> folder:</p>
+<pre><code>uv run scripts1/repo-push-report/repo_push_report.py</code></pre>
+<p>The script also runs without <code>uv run</code> in front, as long as uv is installed.</p>
 <p>To search another folder or save the report somewhere else:</p>
-<pre><code>scripts1/repo-push-report/repo_push_report.py ~/Projects -o ~/Desktop/report.html</code></pre>
+<pre><code>uv run scripts1/repo-push-report/repo_push_report.py ~/Projects -o ~/Desktop/report.html</code></pre>
+
+<h2>What you see</h2>
+<p>The terminal shows a colored table, the number of repos with each status, and the report's path. The HTML report shows the same results plus each upstream, and follows your light or dark setting. Both list repos that need a push first, then unknown ones.</p>
+<p>Only the path goes to standard output, so this opens the new report:</p>
+<pre><code>open "$(uv run scripts1/repo-push-report/repo_push_report.py)"</code></pre>
 
 <h2>Where the report appears</h2>
 <p>Each run saves a new report in <a href="reports/">reports/</a> beside the script and prints its full path. The link works after the first run.</p>
@@ -31,12 +37,12 @@
 <h2>What each status means</h2>
 <table>
 <thead>
-<tr><th scope="col">Needs a push</th><th scope="col">Meaning</th></tr>
+<tr><th scope="col">Status</th><th scope="col">Meaning</th></tr>
 </thead>
 <tbody>
-<tr><th scope="row">yes</th><td>The branch has commits its upstream lacks. If it is also behind, merge or rebase before pushing.</td></tr>
-<tr><th scope="row">no</th><td>The fetch worked and there is nothing to push. A branch that is only behind is also "no".</td></tr>
-<tr><th scope="row">unknown</th><td>The script could not tell. The fetch failed, HEAD is detached, the branch has no remote upstream or no commits yet, or Git could not read the repo. The Details column gives the reason.</td></tr>
+<tr><th scope="row">↑ Needs push</th><td>The branch has commits its upstream lacks. If it is also behind, merge or rebase before pushing.</td></tr>
+<tr><th scope="row">✓ No push</th><td>The fetch worked and there is nothing to push. A branch that is only behind is also "No push".</td></tr>
+<tr><th scope="row">? Unknown</th><td>The script could not tell. The fetch failed, HEAD is detached, the branch has no remote upstream or no commits yet, or Git could not read the repo. The Details column gives the reason.</td></tr>
 </tbody>
 </table>
 </body>

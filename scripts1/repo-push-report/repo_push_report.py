@@ -1,11 +1,18 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["rich>=14,<16"]
+# ///
 """Write an HTML list of the workspace's Git repos and which ones need a push.
 
 Each repo's upstream branch is fetched first. Nothing is pushed or merged.
 
 From the apps1 folder:
 
-    scripts1/repo-push-report/repo_push_report.py [workspace] [-o report.html]
+    uv run scripts1/repo-push-report/repo_push_report.py [workspace] [-o report.html]
+
+uv installs Rich for the terminal table. The table goes to stderr and the
+report's path to stdout, so the path can be piped.
 
 The workspace defaults to the GitHub folder that holds apps1. Each run adds a
 new report, reports/repo_push_report-YYYYMMDD-HHMMSS.html, beside this script.
@@ -31,11 +38,55 @@ import subprocess
 import sys
 import threading
 
+from rich import box
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
+
 HERE = Path(__file__).resolve().parent
 WORKSPACE = HERE.parents[2]  # GitHub/apps1/scripts1/repo-push-report
 REPORTS = HERE / "reports"
 FETCH_TIMEOUT = 120
 ORDER = ("yes", "unknown", "no")
+# Symbol, label and terminal color. The symbol and label carry the meaning without color.
+STATUS = {
+    "yes": ("↑", "Needs push", "bold yellow"),
+    "unknown": ("?", "Unknown", "bold magenta"),
+    "no": ("✓", "No push", "green"),
+}
+
+STYLE = """
+:root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --text: #1c2026; --muted: #5c6470;
+  --line: #dfe3e8; --yes: #8a4300; --yes-bg: #ffe8cc; --unknown: #6b2fa0; --unknown-bg: #f0e4fb;
+  --no: #1b6638; --no-bg: #ddf3e4; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15181c; --card: #1d2126; --text: #e6e9ed; --muted: #a0a8b3; --line: #333941;
+    --yes: #ffc078; --yes-bg: #4a2c0c; --unknown: #d7b3f7; --unknown-bg: #3b2450;
+    --no: #8fdcaa; --no-bg: #173a25; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1040px; padding: 32px 20px; background: var(--bg); color: var(--text);
+  font: 15px/1.5 system-ui, sans-serif; }
+h1 { margin: 0 0 4px; font-size: 26px; line-height: 1.25; }
+p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.counts { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; padding: 0; list-style: none; }
+.counts li { padding: 8px 16px; border-radius: 8px; font-weight: 600; }
+.counts strong { margin-right: 4px; font-size: 22px; }
+.counts .zero { background: var(--card); color: var(--muted); }
+.table { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 14px; text-align: left; vertical-align: top; }
+tr + tr > *, tbody tr > * { border-top: 1px solid var(--line); }
+thead th { color: var(--muted); font-size: 13px; }
+tbody th { font-weight: 600; }
+.badge { display: inline-block; padding: 1px 10px; border-radius: 99px; font-size: 13px; font-weight: 600;
+  white-space: nowrap; }
+.yes { background: var(--yes-bg); color: var(--yes); }
+.unknown { background: var(--unknown-bg); color: var(--unknown); }
+.no { background: var(--no-bg); color: var(--no); }
+.note { margin-top: 16px; font-size: 13px; }
+@media print { * { print-color-adjust: exact; } }
+"""
 
 # Never wait for a password, and ignore any repo the caller's shell points at.
 ENV = {key: value for key, value in os.environ.items()
@@ -137,26 +188,56 @@ def check(repo):
     return branch, upstream, "yes" if ahead else "no", ", ".join(details) or "Up to date"
 
 
+def tally(rows):
+    return {state: sum(row[3] == state for row in rows) for state in ORDER}
+
+
 def render(root, rows, checked):
-    counts = ", ".join(f"{sum(row[3] == state for row in rows)} {state}" for state in ORDER)
     lines = [
         "<!DOCTYPE html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
-        "<title>Git repos that need a push</title>", "</head>", "<body>",
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        "<title>Git repos that need a push</title>", f"<style>{STYLE}</style>", "</head>", "<body>",
         "<h1>Git repos that need a push</h1>",
-        f"<p>{len(rows)} repos in {escape(str(root))}. Needs a push: {counts}.</p>",
-        f"<p>Checked {escape(checked)}. Only the current branch is compared with its "
-        "upstream. Uncommitted changes are not counted.</p>",
-        "<table>", "<thead>",
-        '<tr><th scope="col">Repo</th><th scope="col">Needs a push</th>'
-        '<th scope="col">Branch</th><th scope="col">Upstream</th>'
-        '<th scope="col">Details</th></tr>',
+        f"<p>{len(rows)} repos in {escape(str(root))}. Checked {escape(checked)}.</p>",
+        '<ul class="counts">',
+    ]
+    for state, number in tally(rows).items():
+        lines.append(f'<li class="{state if number else "zero"}">'
+                     f"<strong>{number}</strong> {STATUS[state][1]}</li>")
+    lines += [
+        "</ul>", '<div class="table">', "<table>", "<thead>",
+        '<tr><th scope="col">Status</th><th scope="col">Repo</th><th scope="col">Branch</th>'
+        '<th scope="col">Upstream</th><th scope="col">Details</th></tr>',
         "</thead>", "<tbody>",
     ]
     for name, branch, upstream, state, details in rows:
-        cells = "".join(f"<td>{escape(cell)}</td>" for cell in (state, branch, upstream, details))
-        lines.append(f'<tr><th scope="row">{escape(name)}</th>{cells}</tr>')
-    lines += ["</tbody>", "</table>", "</body>", "</html>", ""]
+        symbol, label, _ = STATUS[state]
+        cells = "".join(f"<td>{escape(cell)}</td>" for cell in (branch, upstream, details))
+        lines.append(f'<tr><td><span class="badge {state}">{symbol} {label}</span></td>'
+                     f'<th scope="row">{escape(name)}</th>{cells}</tr>')
+    lines += ["</tbody>", "</table>", "</div>",
+              '<p class="note">Only the current branch is compared with its upstream. '
+              "Uncommitted changes are not counted.</p>",
+              "</body>", "</html>", ""]
     return "\n".join(lines)
+
+
+def show(console, rows):
+    """Print the table and counts. Text objects keep names from being read as markup."""
+    table = Table(box=box.SIMPLE_HEAD)
+    table.add_column("Status", no_wrap=True)
+    for heading in ("Repo", "Branch", "Details"):
+        table.add_column(heading, overflow="fold")
+    for name, branch, _, state, details in rows:
+        symbol, label, color = STATUS[state]
+        table.add_row(Text(f"{symbol} {label}", style=color),
+                      Text(name, style="" if state == "no" else "bold"), Text(branch), Text(details))
+    console.print(table)
+    summary = Text("  ")
+    for state, number in tally(rows).items():
+        _, label, color = STATUS[state]
+        summary.append(f"{number} {label}", style=color if number else "dim").append("   ")
+    console.print(summary)
 
 
 def save_new(page, now):
@@ -186,8 +267,9 @@ def main():
         parser.error(f"not a folder: {root}")
 
     repos = list(find_repos(root))
-    print(f"  Checking {len(repos)} repos in {root}", file=sys.stderr)
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    console = Console(stderr=True, highlight=False)
+    with console.status(Text(f"Checking {len(repos)} repos in {root}")), \
+            ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(check, repos))
     rows = [(str(repo.relative_to(root)), *result) for repo, result in zip(repos, results)]
     rows.sort(key=lambda row: (ORDER.index(row[3]), row[0].lower()))
@@ -200,6 +282,8 @@ def main():
         output.write_text(page, encoding="utf-8", errors="replace")
     else:
         output = save_new(page, now)
+    show(console, rows)
+    console.print("\n  Report:")
     print(output)
 
 
