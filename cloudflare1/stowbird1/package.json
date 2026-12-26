@@ -1,0 +1,34 @@
+{
+  "name": "stowbird1",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "types": "wrangler types src/worker-types.d.ts",
+    "check": "vp run types && tsc --noEmit",
+    "build": "vp run check && vp build",
+    "dev": "vp run build && vp preview",
+    "test": "vp test run tests/unit.test.ts",
+    "demo": "DEMO=1 tests/local.sh",
+    "test:local": "tests/local.sh",
+    "test:live": "tests/live.sh",
+    "deploy": "vp run check && CLOUDFLARE_ENV=production vp build && wrangler deploy"
+  },
+  "dependencies": {
+    "@shoojs/auth": "0.3.0",
+    "antd": "^6.7.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shiki": "4.8.2"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.68.0",
+    "@types/node": "26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jose": "^6.3.1",
+    "typescript": "7.1.2",
+    "vite-plus": "1.10.0",
+    "wrangler": "4.169.0"
+  }
+}

@@ -1,0 +1,29 @@
+# stowbird1
+
+> Private storage for files and JSON bins, with an HTTP API. A key belongs to one app and can only reach that app's files and bins. There is no public sign-up: accounts need an invite.
+
+Base URL: https://stowbird1.arfanc.workers.dev/v1
+
+Send `Authorization: Bearer <key>` from a server. Keys start with `stowbird1_` and are made in the dashboard. Never put one in a web page: a request with a key and an `Origin` header is refused. Web pages use a short-lived pass instead, which starts with `stowp_`.
+
+## Docs
+
+- [Guide](https://stowbird1.arfanc.workers.dev/docs): how to save, list, upload from a browser, share links, and handle errors
+- [OpenAPI file](https://stowbird1.arfanc.workers.dev/openapi.yaml): every `/v1` request and answer
+
+## API
+
+- `GET /v1/bins`, `GET /v1/files`: list up to 100 items. Add `?folder=` to narrow it and `?cursor=` for the next page
+- `POST /v1/bins`: save JSON under a random name
+- `GET`, `PUT`, `DELETE /v1/bins/{name}`: one JSON document, up to 1 MB. `GET` with `?versions` lists old versions
+- `GET`, `PUT`, `DELETE /v1/files/{name}`: any file, up to 25 MB. `PUT` needs a `Content-Length`
+- `POST /v1/passes`, `DELETE /v1/passes/{id}`: make or end a pass for a web page
+- `POST /v1/links`: make a short-lived link to one file. Anyone with the link can open it until it expires
+- `GET /v1/usage`: current use and limits
+
+## Good to know
+
+- Names can contain folders, such as `photos/soup.jpg`. Encode each part.
+- To avoid overwriting someone else's save, send `If-Match` with the item's `ETag`. To save only a new name, send `If-None-Match: *`. A `412` means the save didn't happen.
+- Errors look like `{"error":{"code":"…","message":"…"}}`. On `429`, wait for `Retry-After` if it's there.
+- This is a beta. Keep your own copy of anything important, and don't store passwords, health records or payment details.

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Docs · stowbird1</title><link rel="icon" href="/bird.svg"><link rel="stylesheet" href="/site.css"></head>
+<body>
+<header><a href="/"><img src="/bird.svg" alt="" width="36" height="36">stowbird1</a><a href="/">dashboard</a></header>
+<main>
+<h1>Save files and JSON from your app.</h1>
+<p>Everything is private. A key belongs to one app and can only reach that app’s files and bins. There’s also an <a href="/openapi.yaml">OpenAPI file</a>.</p>
+<nav aria-label="On this page"><a href="#start">Start</a><a href="#bins">JSON bins</a><a href="#files">Files</a><a href="#lists">Lists</a><a href="#browser">Browser uploads</a><a href="#links">Links</a><a href="#limits">Limits</a><a href="#errors">Errors</a></nav>
+
+<h2 id="start">Start</h2>
+<ol><li>In the <a href="/">dashboard</a>, make an app, then a key that can write.</li><li>Keep the key on your server as a secret. This page calls it <code>STOWBIRD1_KEY</code>.</li><li>Save something.</li></ol>
+<pre tabindex="0"><code>curl -X PUT https://stowbird1.arfanc.workers.dev/v1/bins/hello \
+  -H "Authorization: Bearer $STOWBIRD1_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"hello"}'</code></pre>
+<p class="note">Never put a key in a web page. Anyone can read it there. stowbird1 refuses keys sent from a browser page, but someone who copies one could still use it elsewhere.</p>
+
+<h2 id="bins">JSON bins</h2>
+<p>A bin is one JSON document, up to 1 MB. You don’t need to send a <code>Content-Length</code>.</p>
+<div class="scroll"><table><tbody>
+<tr><td><code>POST /v1/bins?folder=users</code></td><td>Save a new bin under a random name.</td></tr>
+<tr><td><code>PUT /v1/bins/users/mira</code></td><td>Create or replace it.</td></tr>
+<tr><td><code>GET /v1/bins/users/mira</code></td><td>Get the same bytes back.</td></tr>
+<tr><td><code>DELETE /v1/bins/users/mira</code></td><td>Move it to the trash.</td></tr>
+<tr><td><code>GET /v1/bins/users/mira?versions</code></td><td>List its versions. Read one with <code>?version=v_…</code></td></tr>
+</tbody></table></div>
+<h3>Don’t overwrite someone else’s save</h3>
+<pre tabindex="0"><code>const url = "https://stowbird1.arfanc.workers.dev/v1/bins/users/mira";
+const headers = { Authorization: `Bearer ${process.env.STOWBIRD1_KEY}` };
+
+const old = await fetch(url, { headers });
+const settings = await old.json();
+
+const saved = await fetch(url, {
+  method: "PUT",
+  headers: { ...headers, "Content-Type": "application/json", "If-Match": old.headers.get("ETag") },
+  body: JSON.stringify({ ...settings, theme: "dark" }),
+});
+if (saved.status === 412) {
+  // Someone saved first. Read it again.
+}</code></pre>
+<p>Without <code>If-Match</code>, the last save wins. <code>If-None-Match: *</code> saves only if the name is new. A bin keeps its last 5 replaced versions for up to 7 days, and you can restore one in the dashboard.</p>
+
+<h2 id="files">Files</h2>
+<p>Any kind of file, up to 25 MB. Send the raw bytes, with a <code>Content-Type</code> and a <code>Content-Length</code>. Most tools add the length for you.</p>
+<pre tabindex="0"><code>curl -X PUT https://stowbird1.arfanc.workers.dev/v1/files/photos/soup.jpg \
+  -H "Authorization: Bearer $STOWBIRD1_KEY" \
+  -H "Content-Type: image/jpeg" \
+  --data-binary @soup.jpg</code></pre>
+<p><code>GET</code> and <code>DELETE</code> work the same way as for bins. Replaced and deleted files stay in the trash for up to 7 days.</p>
+<h3>Names</h3>
+<p>Names can have folders, spaces and any language. Encode each part, as <code>encodeURIComponent</code> does. Names can’t have empty parts, backslashes, encoded slashes, <code>.</code> or <code>..</code>. A file and a bin can have the same name.</p>
+
+<h2 id="lists">Lists</h2>
+<p><code>GET /v1/files?folder=photos</code> and <code>GET /v1/bins?folder=users</code> return 100 at a time, in name order. If <code>cursor</code> isn’t null, send it back as <code>?cursor=</code> for the next page.</p>
+<pre tabindex="0"><code>{
+  "items": [{ "name": "photos/soup.jpg", "size": 184220, "type": "image/jpeg", "version": "v_…", "saved": "2027-01-10T18:00:00.000Z" }],
+  "cursor": null
+}</code></pre>
+
+<h2 id="browser">Browser uploads</h2>
+<p>Your server checks who the visitor is, then asks for a short-lived pass and gives that to the page. The key needs browser access and the page’s web address on its list.</p>
+<pre tabindex="0"><code>// On your server, after checking who the visitor is.
+const response = await fetch("https://stowbird1.arfanc.workers.dev/v1/passes", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.STOWBIRD1_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    folder: `users/${visitor.id}/photos`,
+    can: ["write"],
+    what: ["files"],
+    origin: "https://recipes.example",
+    seconds: 600,
+    rules: { maxFiles: 3, maxBytes: 5000000, types: ["image/jpeg", "image/png"] },
+  }),
+});
+const { id, pass, expires } = await response.json();
+
+// In the page.
+await fetch(`https://stowbird1.arfanc.workers.dev/v1/files/users/${me}/photos/soup.jpg`, {
+  method: "PUT",
+  headers: { Authorization: `Bearer ${pass}`, "Content-Type": file.type },
+  body: file,
+});</code></pre>
+<ul><li>A pass lasts 10 minutes unless you say otherwise, and 1 hour at most.</li><li>It can never do more than its key, and stops when the key does.</li><li>With a type rule, the first bytes of a JPEG, PNG, GIF, WebP or PDF have to match its type. For any other type, only the <code>Content-Type</code> is checked, so don’t trust what’s inside.</li><li>If an upload dies partway without an answer, the pass gets that upload back after about 10 minutes, if the pass hasn’t ended by then.</li><li>End one early with <code>DELETE /v1/passes/pass_…</code> and the key that made it.</li><li>Choose the folder on your server. Don’t take it from the page.</li></ul>
+
+<h2 id="links">Links</h2>
+<p>An <code>&lt;img&gt;</code> tag can’t send a key, so ask for a link to that one file. The key needs browser access and permission to read files.</p>
+<pre tabindex="0"><code>POST /v1/links
+{ "file": "photos/soup.jpg", "seconds": 300 }
+
+201 { "url": "https://stowbird1.arfanc.workers.dev/v1/open/…", "expires": "2027-01-10T18:05:00.000Z" }</code></pre>
+<p>Anyone with the link can open the file until it expires, after 5 minutes by default and 1 hour at most. JPEG, PNG, GIF and WebP display. Everything else downloads.</p>
+
+<h2 id="limits">Limits</h2>
+<div class="scroll"><table><thead><tr><th>For each account</th><th>To start with</th></tr></thead><tbody>
+<tr><td>Space, with trash and old versions</td><td>250 MB</td></tr><tr><td>Files and bins</td><td>2,000</td></tr><tr><td>Uploaded per day</td><td>250 MB</td></tr><tr><td>Requests per day</td><td>2,000</td></tr><tr><td>Uploads at once</td><td>4</td></tr><tr><td>Passes and links made per minute</td><td>30</td></tr>
+</tbody></table></div>
+<p>Days start at midnight UTC, and 1 MB is 1,048,576 bytes. The owner can change these, so <code>GET /v1/usage</code> tells you the current ones and what you’ve used. If a save needs room, the oldest trash goes first.</p>
+
+<h2 id="errors">Errors</h2>
+<pre tabindex="0"><code>{ "error": { "code": "over_space", "message": "Your account has used its 250 MB." } }</code></pre>
+<div class="scroll"><table><tbody>
+<tr><td><b>400</b></td><td>The request, name or JSON is wrong. The message says how.</td></tr>
+<tr><td><b>401</b></td><td><code>bad_key</code>. The same answer for unknown, expired and revoked keys.</td></tr>
+<tr><td><b>403</b></td><td><code>not_allowed</code>, <code>key_in_browser</code> or <code>suspended</code>.</td></tr>
+<tr><td><b>404</b></td><td>It isn’t there, or isn’t yours.</td></tr>
+<tr><td><b>409</b></td><td><code>upload_expired</code>. The upload took more than 10 minutes.</td></tr>
+<tr><td><b>411</b></td><td>A file was sent without a <code>Content-Length</code>.</td></tr>
+<tr><td><b>412</b></td><td>Someone else saved first, or the name is taken.</td></tr>
+<tr><td><b>413</b></td><td>Too large.</td></tr>
+<tr><td><b>415</b></td><td>The pass doesn’t allow that type, or the file isn’t what it says.</td></tr>
+<tr><td><b>429</b></td><td><code>slow_down</code>, <code>daily_limit</code> or <code>over_space</code>. <code>Retry-After</code> says how many seconds to wait, when waiting helps.</td></tr>
+<tr><td><b>503</b></td><td><code>paused</code> or <code>unavailable</code>.</td></tr>
+</tbody></table></div>
+<p class="note">This is a beta. Keep your own copy of anything important, and don’t store passwords, health records or payment details. Other people here can’t see your files, but the owner of the Cloudflare account could.</p>
+</main></body></html>

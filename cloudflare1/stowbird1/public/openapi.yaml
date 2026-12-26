@@ -1,0 +1,78 @@
+openapi: 3.1.0
+info:
+  title: stowbird1
+  version: "1"
+  description: Private storage for files and JSON. See https://stowbird1.arfanc.workers.dev/docs
+servers: [{ url: https://stowbird1.arfanc.workers.dev/v1 }]
+security: [{ key: [] }]
+components:
+  securitySchemes:
+    key: { type: http, scheme: bearer, description: "A key (stowbird1_…) from a server, or a pass (stowp_…) from its web page." }
+  parameters:
+    name: { name: name, in: path, required: true, description: "Can contain folders, such as photos/soup.jpg.", schema: { type: string, maxLength: 512 } }
+    folder: { name: folder, in: query, schema: { type: string } }
+    cursor: { name: cursor, in: query, schema: { type: string } }
+    ifMatch: { name: If-Match, in: header, description: Only if the item still has this ETag., schema: { type: string } }
+    ifNoneMatch: { name: If-None-Match, in: header, description: Only if the name is new., schema: { type: string, enum: ["*"] } }
+  schemas:
+    Error: { type: object, properties: { error: { type: object, properties: { code: { type: string }, message: { type: string } }, required: [code, message] } }, required: [error] }
+    Saved: { type: object, properties: { name: { type: string }, size: { type: integer }, saved: { type: string, format: date-time }, version: { type: string } }, required: [name, size, saved, version] }
+    Item: { allOf: [{ $ref: "#/components/schemas/Saved" }, { type: object, properties: { type: { type: string } } }] }
+    List: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Item" } }, cursor: { type: [string, "null"] } }, required: [items, cursor] }
+  responses:
+    Refused: { description: "Refused. The code says why.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Saved: { description: Saved. 201 if new and 200 if replaced., headers: { ETag: { schema: { type: string } } }, content: { application/json: { schema: { $ref: "#/components/schemas/Saved" } } } }
+    List: { description: Up to 100 items in name order., content: { application/json: { schema: { $ref: "#/components/schemas/List" } } } }
+    Gone: { description: Moved to the trash. }
+paths:
+  /bins:
+    get: { summary: List bins, parameters: [{ $ref: "#/components/parameters/folder" }, { $ref: "#/components/parameters/cursor" }], responses: { "200": { $ref: "#/components/responses/List" }, default: { $ref: "#/components/responses/Refused" } } }
+    post: { summary: Save a bin under a random name, parameters: [{ $ref: "#/components/parameters/folder" }], requestBody: { required: true, content: { application/json: { schema: {} } } }, responses: { "201": { $ref: "#/components/responses/Saved" }, default: { $ref: "#/components/responses/Refused" } } }
+  /bins/{name}:
+    parameters: [{ $ref: "#/components/parameters/name" }]
+    get:
+      summary: Read a bin, an old version, or its list of versions
+      parameters:
+        - { name: version, in: query, schema: { type: string } }
+        - { name: versions, in: query, allowEmptyValue: true, description: List the versions instead., schema: { type: string } }
+      responses: { "200": { description: The saved bytes, or the versions., content: { application/json: { schema: {} } } }, default: { $ref: "#/components/responses/Refused" } }
+    put: { summary: Create or replace a bin, parameters: [{ $ref: "#/components/parameters/ifMatch" }, { $ref: "#/components/parameters/ifNoneMatch" }], requestBody: { required: true, content: { application/json: { schema: {} } } }, responses: { "200": { $ref: "#/components/responses/Saved" }, "201": { $ref: "#/components/responses/Saved" }, default: { $ref: "#/components/responses/Refused" } } }
+    delete: { summary: Move a bin to the trash, parameters: [{ $ref: "#/components/parameters/ifMatch" }], responses: { "204": { $ref: "#/components/responses/Gone" }, default: { $ref: "#/components/responses/Refused" } } }
+  /files:
+    get: { summary: List files, parameters: [{ $ref: "#/components/parameters/folder" }, { $ref: "#/components/parameters/cursor" }], responses: { "200": { $ref: "#/components/responses/List" }, default: { $ref: "#/components/responses/Refused" } } }
+  /files/{name}:
+    parameters: [{ $ref: "#/components/parameters/name" }]
+    get: { summary: Download a file, responses: { "200": { description: The saved bytes., content: { "*/*": { schema: { type: string, format: binary } } } }, default: { $ref: "#/components/responses/Refused" } } }
+    put: { summary: Create or replace a file, parameters: [{ $ref: "#/components/parameters/ifMatch" }, { $ref: "#/components/parameters/ifNoneMatch" }], requestBody: { required: true, content: { "*/*": { schema: { type: string, format: binary } } } }, responses: { "200": { $ref: "#/components/responses/Saved" }, "201": { $ref: "#/components/responses/Saved" }, default: { $ref: "#/components/responses/Refused" } } }
+    delete: { summary: Move a file to the trash, parameters: [{ $ref: "#/components/parameters/ifMatch" }], responses: { "204": { $ref: "#/components/responses/Gone" }, default: { $ref: "#/components/responses/Refused" } } }
+  /passes:
+    post:
+      summary: Make a short-lived pass for a web page
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folder, origin]
+              properties:
+                folder: { type: string }
+                origin: { type: string, examples: ["https://recipes.example"] }
+                can: { type: array, items: { enum: [read, write, delete] }, default: [write] }
+                what: { type: array, items: { enum: [bins, files] }, default: [files] }
+                seconds: { type: integer, minimum: 1, maximum: 3600, default: 600 }
+                rules: { type: object, properties: { maxFiles: { type: integer, maximum: 1000, default: 20 }, maxBytes: { type: integer, maximum: 26214400 }, types: { type: array, items: { type: string }, maxItems: 20 } } }
+      responses: { "201": { description: The pass. It's shown once., content: { application/json: { schema: { type: object, properties: { id: { type: string }, pass: { type: string }, expires: { type: string, format: date-time } } } } } }, default: { $ref: "#/components/responses/Refused" } }
+  /passes/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    delete: { summary: End a pass early, responses: { "204": { description: Ended. }, default: { $ref: "#/components/responses/Refused" } } }
+  /links:
+    post:
+      summary: Make a short-lived link to one file
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [file], properties: { file: { type: string }, seconds: { type: integer, minimum: 1, maximum: 3600, default: 300 } } } } } }
+      responses: { "201": { description: The link., content: { application/json: { schema: { type: object, properties: { url: { type: string }, expires: { type: string, format: date-time } } } } } }, default: { $ref: "#/components/responses/Refused" } }
+  /open/{token}:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    get: { summary: Open a link, security: [], responses: { "200": { description: The file., content: { "*/*": { schema: { type: string, format: binary } } } }, default: { $ref: "#/components/responses/Refused" } } }
+  /usage:
+    get: { summary: What this app has used and the account's limits, responses: { "200": { description: Usage in bytes and counts., content: { application/json: { schema: { type: object } } } }, default: { $ref: "#/components/responses/Refused" } } }

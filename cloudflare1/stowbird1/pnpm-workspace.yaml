@@ -1,0 +1,9 @@
+# Vite+ stands in for vite: packages that ask for vite get the core that ships with vite-plus 1.10.0.
+overrides:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+
+# Packages allowed to run their own install step (they fetch their binaries).
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: false

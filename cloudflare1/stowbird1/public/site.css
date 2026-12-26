@@ -1,0 +1,13 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f1ead6;color:#1d2b27;font:16px/1.55 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+header{background:#17352f;color:#fffdf6;padding:18px clamp(16px,5vw,40px);display:flex;align-items:center;gap:12px;font-size:22px;letter-spacing:-.03em}
+header a{color:inherit;text-decoration:none;display:flex;align-items:center;gap:11px;font-weight:700}header a+a{margin-left:auto;font-size:15px;letter-spacing:0;color:#ffcf70;text-decoration:underline}
+main{max-width:860px;margin:auto;padding:34px 16px 90px}
+h1{font-size:38px;letter-spacing:-.045em;line-height:1.1;margin:0 0 10px}h2{font-size:24px;letter-spacing:-.03em;margin:38px 0 8px;scroll-margin-top:12px}h3{font-size:16px;margin:20px 0 6px}
+p{margin:0 0 10px;max-width:68ch}ul,ol{margin:0 0 12px;padding-left:22px}li{margin:4px 0}a{color:#0b5b45}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0}nav a{background:#fffdf6;border-radius:20px;padding:5px 13px;font-weight:650;text-decoration:none}
+code{font:600 .87em ui-monospace,monospace;overflow-wrap:anywhere}
+pre{background:#17352f;color:#e6f2ec;border-radius:12px;padding:15px;overflow:auto;font:13px/1.6 ui-monospace,monospace;margin:0 0 14px}pre code{font:inherit}
+table{border-collapse:collapse;width:100%;background:#fffdf6;border-radius:12px;overflow:hidden;margin-bottom:14px;font-size:15px}td,th{text-align:left;padding:8px 13px;vertical-align:top}tr+tr td,tbody td{border-top:1px solid #ece5d2}th{color:#55645e;font-size:13px}
+.scroll{overflow-x:auto}.note{background:#fff0cf;border-radius:12px;padding:12px 15px;max-width:none}
+:focus-visible{outline:3px solid #e08a00;outline-offset:1px}
