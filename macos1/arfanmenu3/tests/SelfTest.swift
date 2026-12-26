@@ -15,6 +15,7 @@ enum SelfTest {
         failures += AppSwitcherSelfTest.run()
         failures += AppSwitcherCenterSelfTest.run()
         failures += AppPaletteSelfTest.run()
+        failures += AppPaletteMenuItemsSelfTest.run()
         failures += AppSwitcherUsageSelfTest.run()
         failures += AppSwitcherBackgroundSelfTest.run()
         failures += AppSwitcherWebSelfTest.run()
@@ -832,6 +833,7 @@ enum SelfTest {
             ("appPalette.addApps", nil),
             ("appPalette.addPreset", ["bundleID": "com.apple.finder"]),
             ("appPalette.resetActions", ["bundleID": "com.apple.finder"]),
+            ("appPalette.menuItems", ["bundleID": "com.apple.finder"]),
             ("settings.import", nil),
             ("volume.set", ["bundleID": "com.apple.Music", "volume": 40, "muted": false]),
             ("volume.remove", ["bundleID": "com.apple.Music"]),

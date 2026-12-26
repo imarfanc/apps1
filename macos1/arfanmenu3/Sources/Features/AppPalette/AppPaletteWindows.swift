@@ -350,6 +350,13 @@ final class AppPaletteWindowTracker {
 
     // MARK: Acting
 
+    /// Whether this is the window its app is working in.
+    static func isFocused(_ id: AppPaletteWindowID, pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        return app.attribute(kAXFocusedWindowAttribute).map { CFEqual($0, id.element) } ?? false
+    }
+
     /// Brings this window to the front, ready for a shortcut. Throws when
     /// macOS will not, as `AppWindowManager` does.
     func focus(_ id: AppPaletteWindowID, pid: pid_t) throws {

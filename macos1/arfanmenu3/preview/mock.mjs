@@ -2,7 +2,7 @@
 // which replies to each {type, payload}, and the `chrome` handler. Changes update a sample StateSnapshot
 // (sample.mjs) and are sent back as a `state` event, the way WindowManager.broadcastState does.
 import { showMenu } from "./menu.mjs";
-import { apps, colorHexes, gestureDefaults, launcherApps, paletteActions, snapshot, superKeyStatus } from "./sample.mjs";
+import { apps, colorHexes, gestureDefaults, launcherApps, paletteActions, paletteMenus, snapshot, superKeyStatus } from "./sample.mjs";
 
 // SF Symbols only exist on the Mac, so a symbol is drawn with a bundled Lucide icon of the same idea.
 const LUCIDE = [
@@ -204,6 +204,9 @@ export async function install({ notify, surface, theme, layout, access, macos })
     changed(); return null;
   }
 
+  /** Apps opened in this preview, which then have menus to pick from. */
+  const launched = new Set();
+
   async function answer(type, payload = {}) {
     switch (type) {
       case "state.get": return currentState();
@@ -223,7 +226,8 @@ export async function install({ notify, surface, theme, layout, access, macos })
                 if (Object.keys(item).some((key) => !["kind", "id"].includes(key))) return "Invalid decoration";
                 continue;
               }
-              if (item.kind !== "shortcut" || !item.shortcut) return "Invalid action";
+              if (item.kind === "menuItem" ? item.shortcut || !Array.isArray(item.menuPath) || item.menuPath.length < 2 || !item.menuPath.every((title) => title?.trim?.())
+                : item.kind !== "shortcut" || !item.shortcut) return "Invalid action";
               for (const key of ["shortcut", "rightClick", "middleClick"]) {
                 if (item[key]) item[key].displayName ??= chordName(item[key]);
               }
@@ -399,7 +403,8 @@ export async function install({ notify, surface, theme, layout, access, macos })
         if (next) { group.apps.push({ bundleID: next[0], name: next[1] }); changed(); }
         return { added: next ? 1 : 0 };
       }
-      case "presets.launch": case "presets.launchGroup": notify("Preview: the app opens those apps."); return null;
+      case "presets.launch": launched.add(payload.bundleID); notify("Preview: the app opens that app."); return null;
+      case "presets.launchGroup": notify("Preview: the app opens those apps."); return null;
       case "presets.quit": notify("Preview: the app asks that app to quit."); return null;
       case "settings.export": {
         const format = payload?.format ?? state.settings.backupFormat, parts = payload?.parts ?? state.backup.parts.map((part) => part.id);
@@ -412,6 +417,12 @@ export async function install({ notify, surface, theme, layout, access, macos })
       case "appPalette.addPreset": {
         const preset = state.appPalette.presets.find((entry) => entry.bundleID === payload.bundleID);
         return addPaletteApp(payload.bundleID, preset?.name ?? payload.bundleID);
+      }
+      case "appPalette.menuItems": {
+        // Finder and Chrome are running; any other app is not until the picker's Open button is used.
+        if (!state.appPalette.settings.apps.some((app) => app.bundleID === payload.bundleID)) throw new Error("That app is no longer in App Palette.");
+        const items = paletteMenus[payload.bundleID] ?? (launched.has(payload.bundleID) ? paletteMenus["com.apple.finder"] : null);
+        return items ? { status: "ready", menu: { items: structuredClone(items), complete: true } } : { status: "notRunning" };
       }
       case "appPalette.resetActions": {
         const app = state.appPalette.settings.apps.find((entry) => entry.bundleID === payload.bundleID);

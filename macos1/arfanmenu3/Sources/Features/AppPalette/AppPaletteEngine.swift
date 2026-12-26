@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 
-/// App Palette: a small panel of shortcut buttons beside the active window, or
+/// App Palette: a small panel of buttons, for shortcuts and menu items, beside the active window, or
 /// every window, of the apps it is turned on for. Joins three parts that know nothing of each
 /// other: the tracker says which windows are where, the settings say what each
 /// app's palette holds and where it sits (`AppPaletteLayout`), and a renderer
@@ -17,6 +17,8 @@ final class AppPaletteEngine: @preconcurrency FeatureEngine {
     var actionPerformed: (() -> Void)?
     /// Called when an action could not be sent, with what to tell the person.
     var failed: ((String) -> Void)?
+    /// Called when a menu item was not run, with its button's title and why.
+    var menuItemFailed: ((String, String) -> Void)?
     /// A choice from a palette's menu that the Engine does not run itself, and
     /// the bundle id of the app whose palette it was. `AppPaletteMenu.applying`
     /// turns a settings choice into new settings.
@@ -121,6 +123,10 @@ final class AppPaletteEngine: @preconcurrency FeatureEngine {
         panel.events = AppPaletteEvents(
             action: { [weak self, weak panel] action, click in
                 guard let self, let panel, let tracked = panel.tracked else { return }
+                if click == .left, let path = action.menuPath {
+                    self.runMenuItem(path, title: action.title, window: tracked.id, pid: tracked.pid)
+                    return
+                }
                 if action.shortcut(for: click) == nil {
                     // An action with nothing of its own on a right-click opens the menu.
                     if click == .right { self.showMenu(on: panel) }
@@ -163,19 +169,41 @@ final class AppPaletteEngine: @preconcurrency FeatureEngine {
     /// click to its app once the app is in front, so it lands in that window.
     func perform(_ action: AppPaletteAction, click: AppPaletteClick = .left, window: AppPaletteWindowID, pid: pid_t) {
         guard let shortcut = action.shortcut(for: click) else { return }
+        bringForward(window, pid: pid, until: { true }) { [weak self] _ in
+            ShortcutSender.emit(shortcut, to: pid)
+            self?.actionPerformed?()
+        }
+    }
+
+    /// Brings the palette's window forward, then runs this item of its app's
+    /// menus. Menus act on the window in use, so unlike a shortcut, nothing is
+    /// run when the app does not come to the front.
+    func runMenuItem(_ path: [String], title: String, window: AppPaletteWindowID, pid: pid_t) {
+        let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "The app"
+        func report(_ problem: AppMenuProblem) { menuItemFailed?(title, problem.message(path: path, app: name)) }
+        bringForward(window, pid: pid, until: { AppPaletteWindowTracker.isFocused(window, pid: pid) }) { [weak self] inFront in
+            guard inFront else { return report(.notInFront) }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let problem = AppMenuReader.press(path, pid: pid)
+                DispatchQueue.main.async {
+                    if let problem { report(problem) } else { self?.actionPerformed?() }
+                }
+            }
+        }
+    }
+
+    /// Focuses the window, waits up to half a second for its app to be in front
+    /// and `ready`, then says whether the app is in front.
+    private func bringForward(_ window: AppPaletteWindowID, pid: pid_t, until ready: @escaping () -> Bool, then: @escaping (Bool) -> Void) {
         do { try tracker.focus(window, pid: pid) }
         catch { failed?(error.localizedDescription); return }
-        var remaining = 20
-        func send() {
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid || remaining == 0 {
-                ShortcutSender.emit(shortcut, to: pid)
-                actionPerformed?()
-                return
-            }
-            remaining -= 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { send() }
+        let deadline = Date().addingTimeInterval(0.5)
+        func check() {
+            let inFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+            if (inFront && ready()) || Date() >= deadline { then(inFront); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { check() }
         }
-        send()
+        check()
     }
 }
 

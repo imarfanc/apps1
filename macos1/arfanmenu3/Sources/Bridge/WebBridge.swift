@@ -143,6 +143,22 @@ final class WebBridge {
             reply(.success(model.addAppPaletteApps([(bundleID, ApplicationTool.installedName(bundleID: bundleID))])))
         case .appPaletteResetActions(let bundleID):
             reply(.success(model.resetAppPaletteActions(bundleID: bundleID)))
+        case .appPaletteMenuItems(let bundleID):
+            guard model.settings.appPalette.app(bundleID: bundleID) != nil else {
+                return reply(.failure(SaveError.message("That app is no longer in App Palette.")))
+            }
+            guard AXIsProcessTrusted() else { return reply(.success(["status": "noAccess"])) }
+            guard let app = NSWorkspace.shared.runningApplications.first(where: {
+                !$0.isTerminated && $0.bundleIdentifier?.lowercased() == bundleID.lowercased()
+            }) else { return reply(.success(["status": "notRunning"])) }
+            let pid = app.processIdentifier
+            // Waits for the other app, so it stays off the main thread.
+            DispatchQueue.global(qos: .userInitiated).async {
+                let listing = AppMenuReader.list(pid: pid)
+                DispatchQueue.main.async {
+                    reply(.success(["status": "ready", "menu": self.json(listing) as Any]))
+                }
+            }
         case .actionsChooseFile:
             let picker = NSOpenPanel()
             picker.title = "Choose a file or folder to open"

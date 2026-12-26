@@ -182,6 +182,10 @@ final class AppModel: ObservableObject {
             DebugLog.shared.log("app-palette", message)
             if !AXIsProcessTrusted() { self?.permissions.requestAccessibility() }
         }
+        appPaletteEngine.menuItemFailed = { title, reason in
+            DebugLog.shared.log("app-palette", reason)
+            InputNotificationManager.shared.show(symbol: "exclamationmark.triangle", title: "\(title) did not run", detail: reason, isProblem: true)
+        }
         appVolumeEngine.changed = { [weak self] in self?.scheduleBroadcast() }
         appSwitcherPanel.filesDropped = { [weak self] bundleID, urls in
             guard let self else { return }

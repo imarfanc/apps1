@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6 Beta — 2026-12-26
+
+- An App Palette button can run a **menu bar item** of its app, so commands without a shortcut can be buttons too. In Settings › App Palette › Actions, **Pick menu item…** lists the app’s menus with a search box. A click brings the window forward and runs the item without opening the menu.
+- A menu item is found by its exact names. If it is missing, turned off or there are two with the same name, nothing runs and a small message says why.
+- ArfanMenu3 1.5 and earlier cannot read App Palette settings or backups that hold a menu item button. Settings and backups from earlier versions load here unchanged.
+
 ## 1.5 Beta — 2026-12-26
 
 - `arfanmenu settings open` jumps to five Settings pages. The CLI can also add shortcuts, dividers and blank spacers to an app’s palette and remove items by ID.

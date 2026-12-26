@@ -435,6 +435,8 @@ enum AppSwitcherWebSelfTest {
             WebSelfTest.savePicture(of: view, as: "menu-bar-items-\(theme)")
         }
         failures += AppPaletteWebSelfTest.run(in: view) { handler.settingsRequests }
+        failures += AppPaletteWebSelfTest.runPicker(in: view, writes: { handler.settingsRequests }, reads: { handler.menuReads },
+                                                    launches: { handler.menuLaunches }, answer: { handler.menuReply = $0 })
         return failures
     }
 }
@@ -443,6 +445,10 @@ enum AppSwitcherWebSelfTest {
 private final class SwitcherTestBridge: NSObject, WKScriptMessageHandlerWithReply {
     var settingsState: [String: Any]?
     var settingsRequests: [[String: Any]] = []
+    /// What the menu item picker is told, and what it asked for.
+    var menuReply: [String: Any] = ["status": "notRunning"]
+    var menuReads: [String] = []
+    var menuLaunches: [String] = []
     var ready = false
     var actions: [[String: Any]] = []
     var menuItems: [[String: Any]] = []
@@ -476,6 +482,10 @@ private final class SwitcherTestBridge: NSObject, WKScriptMessageHandlerWithRepl
             let name = payload["name"] as? String ?? "terminal"
             let size = payload["pointSize"] as? Double ?? 14
             replyHandler(["ok": true, "result": ["dataURL": SymbolRenderer.dataURL(name: name, pointSize: size) ?? "", "name": SymbolRenderer.resolvedName(name)]], nil)
+        case "appPalette.menuItems":
+            menuReads.append(payload["bundleID"] as? String ?? ""); replyHandler(["ok": true, "result": menuReply], nil)
+        case "presets.launch":
+            menuLaunches.append(payload["bundleID"] as? String ?? ""); replyHandler(["ok": true], nil)
         case "actions.chooseFile":
             replyHandler(["ok": true, "result": "/tmp"], nil)
         case "settings.set":

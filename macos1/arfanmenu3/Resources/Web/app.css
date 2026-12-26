@@ -1407,6 +1407,23 @@ textarea {
 .palette-confirm h2 { margin: 0; font-size: 16px; }
 .palette-confirm p { overflow-wrap: anywhere; max-height: 45vh; overflow: auto; margin: 12px 0 18px; }
 
+/* The menu item picker: a list that scrolls inside its dialog. */
+.palette-menu[open] { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(600px, 92vw); max-height: min(620px, 88vh); }
+.palette-menu p { flex: none; margin: 0; max-height: none; color: var(--muted); font-size: 12px; }
+.palette-menu .palette-menu-status { color: var(--ink); }
+.palette-menu-list { flex: 1 1 auto; min-height: 60px; overflow-y: auto; }
+.palette-menu-list:empty { display: none; }
+.palette-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink); font-size: 13px; text-align: left; }
+.palette-menu-item:hover:not(:disabled), .palette-menu-item:focus-visible { background: var(--plot-fill); }
+.palette-menu-item:disabled { opacity: 0.55; }
+.palette-menu-path { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.palette-menu-path > span, .palette-menu-state { color: var(--muted); }
+.palette-menu-path strong { font-weight: 600; }
+.palette-menu-state { flex: none; font-size: 11px; }
+.palette-menu-keys { flex: none; font-family: var(--font-data); font-size: 12px; }
+.palette-menu-pill { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* App Palette's action rows: the symbol as it will look, title and symbol name, the
    shortcut; under them, the right- and middle-click shortcuts. */
 .row.palette-action { flex-direction: column; align-items: stretch; gap: 8px; }

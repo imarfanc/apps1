@@ -3,7 +3,7 @@ import Foundation
 
 /// One slot in a palette. Legacy documents contain only shortcut buttons.
 struct AppPaletteAction: Codable, Equatable {
-    enum Kind: String, Codable { case shortcut, divider, spacer }
+    enum Kind: String, Codable { case shortcut, menuItem, divider, spacer }
     let kind: Kind
     static let maximumTitle = 64
     static let maximumSymbol = 64
@@ -14,6 +14,9 @@ struct AppPaletteAction: Codable, Equatable {
     var symbol: String
     /// Sent on a click.
     var shortcut: KeyShortcut?
+    /// Run on a click instead, for a `menuItem`: the titles from the menu bar
+    /// down to the item, exactly as the app writes them.
+    var menuPath: [String]?
     /// Sent on a right-click. Without one, a right-click opens App Palette's settings.
     var rightClick: KeyShortcut?
     /// Sent on a middle-click. Without one, a middle-click does nothing.
@@ -25,12 +28,21 @@ struct AppPaletteAction: Codable, Equatable {
         self.rightClick = rightClick; self.middleClick = middleClick
     }
 
+    init(id: String, title: String, symbol: String, menuPath: [String], rightClick: KeyShortcut? = nil, middleClick: KeyShortcut? = nil) {
+        kind = .menuItem
+        self.id = id; self.title = title; self.symbol = symbol; self.menuPath = menuPath
+        self.rightClick = rightClick; self.middleClick = middleClick
+    }
+
+    /// Something to click, rather than a divider or a spacer.
+    var isButton: Bool { kind == .shortcut || kind == .menuItem }
+
     init(id: String, decoration: Kind) {
         self.id = id; kind = decoration
         title = ""; symbol = ""
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, title, symbol, shortcut, rightClick, middleClick }
+    private enum CodingKeys: String, CodingKey { case id, kind, title, symbol, shortcut, menuPath, rightClick, middleClick }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -40,6 +52,15 @@ struct AppPaletteAction: Codable, Equatable {
             self.init(id: id, title: try values.decode(String.self, forKey: .title),
                       symbol: try values.decode(String.self, forKey: .symbol),
                       shortcut: try values.decode(KeyShortcut.self, forKey: .shortcut),
+                      rightClick: try values.decodeIfPresent(KeyShortcut.self, forKey: .rightClick),
+                      middleClick: try values.decodeIfPresent(KeyShortcut.self, forKey: .middleClick))
+        } else if kind == .menuItem {
+            guard !values.contains(.shortcut) else {
+                throw DecodingError.dataCorruptedError(forKey: .shortcut, in: values, debugDescription: "A menu item has a menuPath, not a shortcut.")
+            }
+            self.init(id: id, title: try values.decode(String.self, forKey: .title),
+                      symbol: try values.decode(String.self, forKey: .symbol),
+                      menuPath: try values.decode([String].self, forKey: .menuPath),
                       rightClick: try values.decodeIfPresent(KeyShortcut.self, forKey: .rightClick),
                       middleClick: try values.decodeIfPresent(KeyShortcut.self, forKey: .middleClick))
         } else {
@@ -54,17 +75,18 @@ struct AppPaletteAction: Codable, Equatable {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(id, forKey: .id)
         try values.encode(kind, forKey: .kind)
-        guard kind == .shortcut else { return }
+        guard isButton else { return }
         try values.encode(title, forKey: .title)
         try values.encode(symbol, forKey: .symbol)
-        try values.encode(shortcut, forKey: .shortcut)
+        try values.encodeIfPresent(shortcut, forKey: .shortcut)
+        try values.encodeIfPresent(menuPath, forKey: .menuPath)
         try values.encodeIfPresent(rightClick, forKey: .rightClick)
         try values.encodeIfPresent(middleClick, forKey: .middleClick)
     }
 
     /// The shortcut a click with this button sends, if it has one.
     func shortcut(for click: AppPaletteClick) -> KeyShortcut? {
-        guard kind == .shortcut else { return nil }
+        guard isButton else { return nil }
         return switch click {
         case .left: shortcut
         case .right: rightClick
@@ -74,11 +96,12 @@ struct AppPaletteAction: Codable, Equatable {
 
     var isValid: Bool {
         guard !id.isEmpty, id.count <= 64 else { return false }
-        if kind != .shortcut {
-            return title.isEmpty && symbol.isEmpty && shortcut == nil && rightClick == nil && middleClick == nil
+        if !isButton {
+            return title.isEmpty && symbol.isEmpty && shortcut == nil && menuPath == nil && rightClick == nil && middleClick == nil
         }
         return !title.trimmingCharacters(in: .whitespaces).isEmpty && title.count <= Self.maximumTitle
-            && !symbol.isEmpty && symbol.count <= Self.maximumSymbol && shortcut?.isValid == true
+            && !symbol.isEmpty && symbol.count <= Self.maximumSymbol
+            && (kind == .menuItem ? shortcut == nil && menuPath.map(AppMenuReader.isValid) == true : shortcut?.isValid == true && menuPath == nil)
             && rightClick?.isValid != false && middleClick?.isValid != false
     }
 }
@@ -139,7 +162,7 @@ struct AppPaletteApp: Codable, Equatable {
     var placement: AppPalettePlacement?
     var display: AppPaletteDisplay?
     var actions: [AppPaletteAction]
-    var hasButtons: Bool { actions.contains { $0.kind == .shortcut } }
+    var hasButtons: Bool { actions.contains(where: \.isButton) }
 
     init(bundleID: String, name: String, enabled: Bool = true, placement: AppPalettePlacement? = nil,
          display: AppPaletteDisplay? = nil, actions: [AppPaletteAction]) {

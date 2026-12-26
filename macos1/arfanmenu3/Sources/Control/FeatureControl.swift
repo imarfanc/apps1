@@ -18,7 +18,7 @@ extension AppModel {
             default: result["itemID"] = try editPalette(command, args)
             }
             result["apps"] = settings.appPalette.apps.map { app -> [String: Any] in
-                ["bundleID": app.bundleID, "name": app.name, "enabled": app.enabled, "actionCount": app.actions.filter { $0.kind == .shortcut }.count,
+                ["bundleID": app.bundleID, "name": app.name, "enabled": app.enabled, "actionCount": app.actions.filter(\.isButton).count,
                  "items": app.actions.map { ["id": $0.id, "kind": $0.kind.rawValue] }]
             }
         case .clipboard, .list:

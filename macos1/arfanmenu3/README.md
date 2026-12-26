@@ -11,7 +11,7 @@ Three web surfaces carry the interface, each on a real AppKit container so the t
   - **Custom Shortcuts** — the script library, grouped by category with counts and a search field, and an editor split into five tabs — Shortcut, Appearance, Hotkey, Script, Last run — for the scripts you wrote. The editor saves itself, so there is no Save button. Scripts are syntax-highlighted for Zsh, AppleScript, and Python.
 - **Quick Panel** — a summoned search grid for running any shortcut by keyboard.
 - **App Launcher** — a Spotlight-style search for your apps, with pins. See [App Launcher](#app-launcher).
-- **App Palette** — a small row of shortcut buttons beside every window of the apps you choose. See [App Palette](#app-palette).
+- **App Palette** — a small row of buttons for shortcuts and menu items beside every window of the apps you choose. See [App Palette](#app-palette).
 - **Screenshots** — shoot an area or a window, then mark it up. See [Screenshots](#screenshots).
 - **Clipboard History** — everything you copy, kept on this Mac, to search and paste again: a shelf along the bottom, a column on the left or right, or a window in the middle. See [Clipboard History](#clipboard-history).
 
@@ -163,8 +163,9 @@ Enabling a new app requires it in the launcher's index and adds its bundled pres
 the generic actions (64 apps maximum). Disable keeps the entry; re-enable preserves
 custom actions and placement. Responses list configured apps, enabled flags and action
 counts, not shortcut bindings. `apps[].items` lists stable `id` and `kind` values in
-layout order. `actionCount` counts only shortcut buttons. A visible palette requires
-Accessibility and at least one shortcut.
+layout order; `kind` is `shortcut`, `menuItem`, `divider` or `spacer`. `actionCount` counts
+shortcut and menu item buttons. A visible palette requires Accessibility and at least one
+button. Menu item buttons are added in Settings, not by the CLI.
 
 Add commands append to a configured app, even if disabled. `add-action` takes a title
 (1–64 characters), an available SF Symbol name, and a preset-style chord: one or more
@@ -325,8 +326,8 @@ and what the App Launcher has opened stay on this Mac.
 ## App Palette
 
 App Palette puts a small translucent panel of buttons beside every window of the apps you turn it on
-for, near the traffic lights. Each button sends that app a keyboard shortcut: the window comes forward,
-then the shortcut lands in it. The palette follows its window as it moves and resizes, frame by frame
+for, near the traffic lights. Each button sends that app a keyboard shortcut or runs one of its menu bar
+items: the window comes forward, then the shortcut or menu item acts on it. The palette follows its window as it moves and resizes, frame by frame
 while you drag it, hides while the window is minimized, in full screen or in another Space, and goes
 when the window closes. Turn on **Hide while dragging** to put it away during a drag instead and show
 it where the window lands. The last thing on each palette is the app's window count: click it to
@@ -354,6 +355,23 @@ a shortcut to add one, rename it, change its SF Symbol, drag to reorder, remove,
 Each action can also send a shortcut of its own on a **right-click** or a **middle-click**. Right-click
 an action that has none to open the palette's menu instead.
 
+**Pick menu item…** makes a button from the app's own menus, so a command without a shortcut can be one.
+It lists the items with their path, such as View > Appearance > Zen Mode, and their shortcut, and has a
+search box. The new button has the item's name and a symbol guessed from it. Click its path to pick
+another item. It can also send shortcuts on a right-click and a middle-click.
+
+- The app must be open for its menus to be read. If it isn't, the picker says so and offers to open it.
+- The Apple menu, Services and separators are left out. Submenus that fill in when opened, such as Open
+  Recent, may be incomplete. Reading stops after about 4 seconds, and the picker says if it stopped early.
+- A click finds the item by its exact path of names, and runs it without opening the menu. If the item is
+  missing or turned off, nothing runs and a small message says why.
+- **Names that change**: a Show Sidebar button works only while the item is called Show Sidebar. Once it
+  says Hide Sidebar, a click says it isn't there. Use the item's shortcut if it has one, or add both.
+  Changing the app's language changes the names too.
+- **Two items with the same path**, such as Finder's Option-key versions of Eject, can't be told apart. The
+  picker shows them but doesn't let you pick them. If a second one appears later, a click runs neither.
+- ArfanMenu3 1.5 and earlier can't read settings or a backup that hold a menu item button.
+
 Select an app by its labelled icon (Tab or arrow keys to focus, Space or Return to choose).
 **Add divider** draws a line between groups. **Add spacer** leaves one blank button slot
 (26 points). Neither accepts clicks. Use the arrows or drag to move an item; **Remove**
@@ -376,7 +394,7 @@ a screen edge or the menu bar, the palette moves just inside it, clear of the tr
 The presets are YAML files in `Resources/AppPalettePresets/`, one per app, with `default.yaml` for
 every other app. Each action is a `title`, an SF Symbol name in `symbol`, and `keys` such as
 `shift+cmd+n`, with optional `rightClick` and `middleClick` chords; a new file there is a new preset. App Palette needs Accessibility permission, to see
-other apps' windows and to send them keys.
+other apps' windows, send them keys and run their menu items.
 
 ## App Switcher
 

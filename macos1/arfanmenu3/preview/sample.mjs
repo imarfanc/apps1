@@ -7,6 +7,21 @@ const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 // Resources/AppPalettePresets/*.yaml, as AppPalettePresets reads them.
 const chord = (keyCode, modifiers, displayName) => ({ keyCode, modifiers, displayName });
 const action = (id, title, symbol, shortcut, extra = {}) => ({ id, kind: "shortcut", title, symbol, shortcut, ...extra });
+// AppMenuListing: what the menu item picker lists for each running app. Chrome has one of each state.
+const menuItem = (path, symbol = "filemenu.and.selection", shortcut, state = "ready") =>
+  ({ path: path.split(" > "), name: path.split(" > ").pop(), symbol, state, ...(shortcut ? { shortcut } : {}) });
+export const paletteMenus = {
+  "com.apple.finder": [menuItem("Finder > Settings…", "gearshape", "⌘,"), menuItem("File > New Smart Folder", "folder"), menuItem("File > Eject", undefined, "⌘E", "duplicate"),
+    menuItem("File > Eject", undefined, "⌃⌘E", "duplicate"), menuItem("View > as Icons", undefined, "⌘1"), menuItem("View > Sort By > Name", undefined, "⌃⌥⌘1"),
+    menuItem("View > Show Path Bar", "eye", "⌥⌘P"), menuItem("Go > Recent Folders", "clock", null, "empty")],
+  "com.google.Chrome": [menuItem("Google Chrome > About Google Chrome", "info.circle"), menuItem("Google Chrome > Settings…", "gearshape", "⌘,"),
+    menuItem("File > New Tab", "square.on.square", "⌘T"), menuItem("File > Open Recent", "clock", null, "empty"), menuItem("File > Share > Copy Link", "doc.on.doc"),
+    menuItem("Edit > Undo", "arrow.uturn.backward", "⌘Z", "off"), menuItem("Edit > Find > Find…", "magnifyingglass", "⌘F"),
+    menuItem("View > Always Show Bookmarks Bar", "bookmark", "⇧⌘B"), menuItem("View > Appearance > Zen Mode", "arrow.up.left.and.arrow.down.right"),
+    menuItem("View > Developer > View Source", "eye", "⌥⌘U"), menuItem("View > Developer > Developer Tools", undefined, "⌥⌘I"),
+    menuItem("Tab > Group Tab", "square.on.square"), menuItem("Tab > Pin Tab", "square.on.square"), menuItem("Window > Untitled", undefined, null, "duplicate"),
+    menuItem("Window > Untitled", undefined, null, "duplicate"), menuItem("Help > <b>Report an Issue…</b>", "questionmark.circle", "⌥⇧⌘I")],
+};
 export const paletteActions = {
   default: [action("hide", "Hide", "eye.slash", chord(4, COMMAND, "⌘H")), action("quit", "Quit", "power", chord(12, COMMAND, "⌘Q")),
     action("new", "New", "plus.square", chord(45, COMMAND, "⌘N")), action("new-shift", "New (Shift)", "plus.square.on.square", chord(45, COMMAND | SHIFT, "⇧⌘N"))],
@@ -160,7 +175,8 @@ export function snapshot() {
         apps: [
           { bundleID: "com.apple.finder", name: "Finder", enabled: true,
             actions: [...paletteActions.finder.slice(0, 2), { id: "group", kind: "divider" }, ...paletteActions.finder.slice(2, 4),
-              { id: "gap", kind: "spacer" }, ...paletteActions.finder.slice(4)] },
+              { id: "gap", kind: "spacer" }, ...paletteActions.finder.slice(4),
+              { id: "path-bar", kind: "menuItem", title: "Path Bar", symbol: "eye", menuPath: ["View", "Show Path Bar"] }] },
           { bundleID: "com.google.Chrome", name: "Google Chrome", enabled: true, placement: { side: "top", anchor: "start", offset: 0, gap: 6 }, display: "text",
             // A middle-click shortcut added in Settings, which no preset has.
             actions: paletteActions.chrome.map((entry, index) => index ? entry : { ...entry, middleClick: chord(17, COMMAND | SHIFT, "⇧⌘T") }) },

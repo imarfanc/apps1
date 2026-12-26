@@ -152,6 +152,11 @@ enum LauncherControlSelfTest {
             let metadata = try cli(["inspect"], group: "palette")["apps"] as? [[String: Any]]
             let items = metadata?.first?["items"] as? [[String: String]]
             expect(items?.suffix(3).compactMap { $0["id"] } == ids && items?.last?.count == 2, "discover stable IDs without chords")
+            settings.appPalette.apps[index].actions.append(.init(id: "menu", title: "Zen", symbol: "star", menuPath: ["View", "Zen Mode"]))
+            let withMenu = (try cli(["inspect"], group: "palette")["apps"] as? [[String: Any]])?.first
+            expect((withMenu?["items"] as? [[String: String]])?.last == ["id": "menu", "kind": "menuItem"]
+                   && withMenu?["actionCount"] as? Int == layout.actions.filter(\.isButton).count + 1, "inspect lists and counts a menu item without its path")
+            _ = try cli(["remove", rs, "menu"], group: "palette")
             let edited = settings.appPalette
             for args in [["remove", finder, ids[0]], ["remove", rs, "unknown"], ["add-spacer", "unknown"], ["add-divider", rs, "extra"],
                          ["add-action", rs, " ", "command", "cmd+p"], ["add-action", rs, "Test", "command", "p"],

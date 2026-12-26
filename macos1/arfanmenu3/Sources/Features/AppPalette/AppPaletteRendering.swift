@@ -106,7 +106,7 @@ final class AppPaletteDecoration: NSView {
 private func stack(actions: [AppPaletteAction], vertical: Bool, footer: String?, events: AppPaletteEvents,
                    button: (AppPaletteAction) -> AppPaletteButton) -> NSView {
     var views = actions.map { action -> NSView in
-        if action.kind == .shortcut { return button(action) }
+        if action.isButton { return button(action) }
         return AppPaletteDecoration(kind: action.kind, vertical: vertical)
     }
     if let footer {
@@ -138,12 +138,12 @@ final class AppPaletteButton: NSButton {
     private let handler: (AppPaletteClick) -> Void
     private var hovering = false { didSet { paint() } }
 
-    /// An action's button: its tooltip names every shortcut it sends.
+    /// An action's button: its tooltip names its menu item and every shortcut it sends.
     convenience init(action: AppPaletteAction, perform: @escaping (AppPaletteAction, AppPaletteClick) -> Void) {
         self.init { click in perform(action, click) }
         toolTip = ([("", action.shortcut), ("Right-click: ", action.rightClick), ("Middle-click: ", action.middleClick)] as [(String, KeyShortcut?)])
             .compactMap { label, shortcut in shortcut.map { label + $0.displayName } }
-            .reduce(action.title) { $0 + "  " + $1 }
+            .reduce(([action.title] + (action.menuPath.map { [$0.joined(separator: " > ")] } ?? [])).joined(separator: "  ")) { $0 + "  " + $1 }
         setAccessibilityLabel(action.title)
     }
 

@@ -27,6 +27,7 @@ enum BridgeRequest: Equatable {
     case appPaletteAddApps
     case appPaletteAddPreset(bundleID: String)
     case appPaletteResetActions(bundleID: String)
+    case appPaletteMenuItems(bundleID: String)
     case actionsChooseFile
     case stateGet
     case settingsSet(key: String, value: SettingValue)
@@ -338,6 +339,7 @@ extension BridgeRequest {
         case "appPalette.addApps": return .appPaletteAddApps
         case "appPalette.addPreset": return .appPaletteAddPreset(bundleID: try paletteBundleID())
         case "appPalette.resetActions": return .appPaletteResetActions(bundleID: try paletteBundleID())
+        case "appPalette.menuItems": return .appPaletteMenuItems(bundleID: try paletteBundleID())
         case "settings.import": return .settingsImport
         case "screenshots.take": return .screenshotsTake
         case "screenshots.chooseFolder": return .screenshotsChooseFolder
