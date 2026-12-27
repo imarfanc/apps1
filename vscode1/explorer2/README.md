@@ -156,4 +156,18 @@ Install the result, then reload the window:
 
     rscode --install-extension "release/explorer-2-$(node -p 'require("./package.json").version').vsix"
 
-To go back, install `release/explorer-2-0.8.1.vsix` with `--force`.
+To go back, install `release/explorer-2-0.8.2.vsix` with `--force`.
+
+### Measure tree switching
+
+With Chrome installed and `playwright-core` available to Node, run
+`node scripts/bench-switch.js release/explorer-2-0.8.2.vsix` and repeat with
+the new VSIX. Omit the path to test the checkout. Use trusted local builds only.
+
+The benchmark runs the tree providers and their pages in headless Chrome
+with a simulated editor bridge, 1,000 temporary files and 100 Git changes.
+It reports median time to layout over 15 runs after two warmups for a new
+Explorer 2 page, a return from Changes 2 and revealing a file. This includes
+message transport and layout, excluding editor startup and screen painting.
+Retaining a page uses more memory while hidden and avoids recreating its
+document on each switch. Hidden tree changes are applied when shown.

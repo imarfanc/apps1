@@ -9,6 +9,17 @@ const { GLYPHS } = require('../media/glyphs');
 
 const MEDIA = vscode.Uri.file(path.join(__dirname, '..', 'media'));
 
+// Avoid five separate resource requests through the webview bridge on
+// first paint. Only the extension's fixed assets go in these nonce tags.
+let assets;
+function treeAssets() {
+  if (!assets) {
+    const read = (name) => require('fs').readFileSync(path.join(MEDIA.fsPath, name), 'utf8');
+    assets = { css: read('tree.css'), scripts: ['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map(read) };
+  }
+  return assets;
+}
+
 /**
  * A tree drawn in a webview, for what VS Code's own trees cannot do: italic and
  * dimmed rows, and clearing the selection. It takes the same data provider and
@@ -37,6 +48,9 @@ class WebTree {
     this.shown = new Map(); // key -> node
     this.rows = [];
     this.queue = Promise.resolve();
+    this.dirty = true; // provider rows need rebuilding
+    this.needsRows = true; // current document needs a snapshot
+    this.iconRoots = new WeakMap();
     this.select = new vscode.EventEmitter();
     this.expand = new vscode.EventEmitter();
     this.collapse = new vscode.EventEmitter();
@@ -49,11 +63,18 @@ class WebTree {
         this.invalidate(node ? node.key : '');
         this.update();
       }),
-      vscode.window.registerWebviewViewProvider(viewId, this),
+      this.register(viewId),
     ];
   }
 
+  register(id) {
+    return vscode.window.registerWebviewViewProvider(id, this, {
+      webviewOptions: { retainContextWhenHidden: true },
+    });
+  }
+
   dispose() {
+    this.view = undefined;
     WebTree.all.delete(this);
     if (WebTree.drag && WebTree.drag.tree === this) WebTree.drag = undefined;
     this.disposables.forEach((d) => d.dispose());
@@ -65,8 +86,10 @@ class WebTree {
 
   /** A line above the rows, like `TreeView.message`. */
   set message(text) {
+    if (this.note === text) return;
     this.note = text;
-    this.sendRows();
+    this.needsRows = true;
+    this.flush();
   }
 
   get message() {
@@ -76,37 +99,53 @@ class WebTree {
   // --- the page ---
 
   resolveWebviewView(view) {
-    this.view = view;
-    this.ready = false;
+    // Activity Bar icon variants share a provider. Reattach the retained
+    // document when switching back to a previously chosen icon.
+    let ready = false;
+    const attach = () => {
+      this.view = view;
+      this.ready = ready;
+      this.needsRows = this.restore = true;
+      this.allowIcons();
+    };
     const { webview } = view;
-    this.allowIcons();
+    attach();
     const nonce = randomBytes(16).toString('hex');
-    const media = (name) => webview.asWebviewUri(vscode.Uri.joinPath(MEDIA, name));
+    const { css, scripts } = treeAssets();
     view.onDidDispose(() => { if (this.view === view) this.view = undefined; });
-    view.onDidChangeVisibility(() => { if (this.view === view) this.update(); });
+    view.onDidChangeVisibility(() => {
+      if (!view.visible) return;
+      if (this.view !== view) attach();
+      this.flush();
+    });
     webview.onDidReceiveMessage((message) => {
+      if (message.type === 'ready') ready = true;
       if (this.view === view) return this.receive(message);
     });
     webview.html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
-<link rel="stylesheet" href="${media('tree.css')}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<style nonce="${nonce}">${css}</style>
 </head>
 <body data-vscode-context='{"preventDefaultContextMenuItems":true}'>
 <div id="message" hidden></div>
 <div id="tree" role="tree" aria-label="${escapeHtml(this.provider.webOptions.title)}" aria-multiselectable="true" tabindex="0"><div id="rows" role="presentation"></div></div>
 <div id="empty" hidden><p>No folder is open.</p><button id="open">Open Folder</button></div>
-${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script nonce="${nonce}" src="${media(name)}"></script>`).join('\n')}
+${scripts.map((code) => `<script nonce="${nonce}">${code}</script>`).join('\n')}
 </body>
 </html>`;
+    this.flush(); // read in parallel with loading the page
   }
 
   /** Lets the page load icons, which live in the icon theme's own folder. */
   allowIcons() {
     const icons = iconFolder();
-    this.view.webview.options = {
+    const { webview } = this.view;
+    if (this.iconRoots.has(webview) && this.iconRoots.get(webview) === icons) return;
+    this.iconRoots.set(webview, icons);
+    webview.options = {
       enableScripts: true,
       localResourceRoots: [MEDIA, ...(icons ? [vscode.Uri.file(icons)] : [])],
     };
@@ -122,10 +161,9 @@ ${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script no
       switch (message.type) {
         case 'ready':
           this.ready = true;
-          await this.update();
-          this.sendRows();
-          this.sendState(false);
-          this.sendDrag();
+          // A host can still recreate a document after it was hidden.
+          this.needsRows = this.restore = true;
+          await this.flush();
           break;
         case 'state':
           this.setState(message.selected.map((key) => this.shown.get(key)).filter(Boolean), this.shown.get(message.focus));
@@ -225,17 +263,46 @@ ${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script no
     }
   }
 
-  /** Reads what is missing, then draws. With nothing to read it only draws again. */
   update() {
-    const run = this.queue.then(() => this.settle());
-    this.queue = run.catch((error) => console.error('Explorer 2', error));
-    return run;
+    this.dirty = true;
+    return this.flush();
+  }
+
+  // A visibility change alone needs no tree walk or message. Coalesce bursts
+  // of invalidations, including a ready event arriving during a folder read.
+  flush() {
+    if (this.pending) return this.pending;
+    if (!this.visible || !(this.dirty || (this.ready && this.needsRows))) return this.queue;
+    this.pending = Promise.resolve().then(async () => {
+      try {
+        while (this.visible && this.dirty) await this.settle();
+        if (!this.visible || !this.ready || !this.needsRows) return;
+        this.sendRows();
+        this.needsRows = false;
+        if (this.restore) {
+          this.restore = false;
+          this.sendState(false);
+          this.sendDrag();
+        }
+      } catch (error) {
+        this.dirty = true; // allow a later visibility change to retry
+        throw error;
+      } finally {
+        this.pending = undefined;
+      }
+    });
+    this.queue = this.pending.catch((error) => console.error('Explorer 2', error));
+    return this.pending;
   }
 
   async settle() {
-    if (!this.visible) return; // drawn when it comes on screen
     let rows;
     for (;;) {
+      if (!this.visible) {
+        this.dirty = true;
+        return;
+      }
+      this.dirty = false;
       const missing = [];
       rows = this.walk(missing);
       if (!missing.length) break;
@@ -249,13 +316,15 @@ ${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script no
     this.shown = new Map(rows.map((row) => [row.node.key, row.node]));
     const open = new Set(rows.filter((row) => row.open).map((row) => row.node.key));
     for (const key of this.children.keys()) if (key && !open.has(key)) this.children.delete(key);
-    this.sendRows();
+    this.needsRows = true;
     const still = (node) => node && this.shown.get(node.key) === node;
     this.setState(this.selection.filter(still), still(this.focused) ? this.focused : undefined);
   }
 
   /** Lists the rows on screen, and adds the folders that must be read first to `missing`. */
   walk(missing) {
+    // Configuration lookups cross the editor API. Read once per pass, not per file.
+    const themeId = vscode.workspace.getConfiguration('workbench').get('iconTheme', '');
     const rows = [];
     const below = (node, depth) => {
       const key = node ? node.key : '';
@@ -265,7 +334,7 @@ ${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script no
         return;
       }
       children.forEach((child, i) => {
-        const item = this.provider.getTreeItem(child);
+        const item = this.provider.getTreeItem(child, themeId);
         const { None, Expanded } = vscode.TreeItemCollapsibleState;
         const open = item.collapsibleState === None ? undefined : item.collapsibleState === Expanded;
         rows.push({ node: child, item, depth, open, position: i + 1, size: children.length });
@@ -328,7 +397,8 @@ ${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script no
     if (!this.visible) await this.open();
     for (let up = this.provider.getParent(node); up; up = this.provider.getParent(up)) this.openRow(up);
     await this.openLevels(node, Number(expand));
-    await this.update();
+    if (expand || this.shown.get(node.key) !== node) await this.update();
+    else await this.flush();
     if (this.shown.get(node.key) !== node) {
       const parent = this.provider.getParent(node);
       this.invalidate(parent ? parent.key : '');

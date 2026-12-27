@@ -16,7 +16,7 @@ function variants(name) {
 function activityBar(context, name, tree) {
   const entries = variants(name);
   for (const entry of entries.slice(1)) {
-    context.subscriptions.push(vscode.window.registerWebviewViewProvider(entry.id, tree.view));
+    context.subscriptions.push(tree.view.register(entry.id));
   }
   const selected = () => {
     const value = get('explorer2.' + name + 'ActivityBarIcon');

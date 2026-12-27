@@ -425,3 +425,27 @@ test('Changes resolves Icons 2 by current filename and longest suffix without lo
   state.settings['workbench.iconTheme'] = 'other';
   assert.equal(tree.getTreeItem(at('working', 'app.JS')).iconPath, undefined);
 });
+
+test('a retained Changes view catches up with Git and the reveal settings in one snapshot', async () => {
+  const repo = fakeRepo('/r', DATA);
+  const { tree, page, report } = await setup([repo]);
+  const key = page.key('notes.txt');
+  await page.send({ type: 'state', selected: [key], focus: key });
+  page.messages.length = 0;
+  page.setVisible(false);
+  await report(repo, { staged: [['notes.txt', 0]] });
+  await report(repo, { working: [['deleted.js', 6]], staged: [['final.js', 0]] });
+  state.settings['revealChangedFile.icon'] = 'location';
+  tree.refresh();
+  await tree.view.queue;
+  assert.deepEqual(page.messages, []);
+  page.setVisible(true);
+  await tree.view.queue;
+  assert.equal(page.messages.length, 1);
+  assert.equal(page.last('rows').actions.reveal.icon, 'location');
+  assert.ok(page.labels().includes('final.js'));
+  assert.ok(!page.labels().includes('notes.txt'));
+  assert.equal(page.last('rows').rows.find((row) => row.label === 'deleted.js').path, undefined);
+  assert.deepEqual(tree.view.selection, []);
+  tree.dispose();
+});

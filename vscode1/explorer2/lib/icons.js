@@ -11,7 +11,7 @@ function load() {
   if (!extension) return null;
   try {
     const json = JSON.parse(fs.readFileSync(path.join(extension.extensionPath, 'theme.json'), 'utf8'));
-    return { ...json, dir: extension.extensionPath };
+    return { ...json, dir: extension.extensionPath, uris: new Map() };
   } catch {
     return null;
   }
@@ -23,13 +23,15 @@ function resetIcons() {
 
 function iconUri(id) {
   const icon = theme.iconDefinitions?.[id];
-  return icon?.iconPath && vscode.Uri.file(path.join(theme.dir, icon.iconPath));
+  if (!icon?.iconPath) return;
+  if (!theme.uris.has(id)) theme.uris.set(id, vscode.Uri.file(path.join(theme.dir, icon.iconPath)));
+  return theme.uris.get(id);
 }
 
 // Changes uses a status URI, which RSCode does not recognize as a local file.
 // `always` gives files the theme does not know its plain file icon.
-function fileIcon(name, always = false) {
-  if (vscode.workspace.getConfiguration('workbench').get('iconTheme') !== 'icons2') return;
+function fileIcon(name, always = false, themeId = vscode.workspace.getConfiguration('workbench').get('iconTheme', '')) {
+  if (themeId !== 'icons2') return;
   if (theme === undefined) theme = load();
   if (!theme) return;
   const lower = name.toLowerCase();

@@ -184,7 +184,7 @@ class FilesTree {
     return this.isHiddenRoot(node.parent) ? undefined : node.parent;
   }
 
-  getTreeItem(node) {
+  getTreeItem(node, themeId) {
     const { None, Expanded, Collapsed } = vscode.TreeItemCollapsibleState;
     const item = new vscode.TreeItem(node.label, node.file ? None : this.folds.open.has(node.key) ? Expanded : Collapsed);
     item.id = this.folds.id(node.key);
@@ -198,7 +198,7 @@ class FilesTree {
       browser: this.inBrowser(node),
     };
     if (node.file) {
-      item.iconPath = fileIcon(node.label, true);
+      item.iconPath = fileIcon(node.label, true, themeId);
       item.command = { command: 'vscode.open', title: 'Open', arguments: [node.uri] };
     } else {
       item.iconPath = folderIcon(node.label, !node.parent);
@@ -225,7 +225,10 @@ class FilesTree {
 
   async reveal(node, options) {
     const generation = this.folds.generation;
-    await this.redraw.idle();
+    // WebTree serializes its own reads. Only native trees need the quiet
+    // period to avoid revealing a row in the middle of a host redraw.
+    if (this.view instanceof WebTree) await this.view.queue;
+    else await this.redraw.idle();
     if (generation !== this.folds.generation || this.nodes.get(node.key) !== node) return;
     await this.view.reveal(node, options);
   }

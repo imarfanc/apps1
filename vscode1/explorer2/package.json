@@ -2,7 +2,7 @@
   "name": "explorer-2",
   "displayName": "◆ explorer2",
   "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,

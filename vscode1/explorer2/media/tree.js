@@ -109,6 +109,7 @@
   }
 
   function draw() {
+    if (!tree.clientHeight && state.rows.length) return; // keep the viewport mounted while hidden
     const first = Math.max(0, Math.floor(tree.scrollTop / HEIGHT) - SPARE);
     const last = Math.min(state.rows.length, Math.ceil((tree.scrollTop + tree.clientHeight) / HEIGHT) + SPARE);
     const wanted = new Set(state.rows.slice(first, last).map((row) => row.key));
@@ -437,6 +438,8 @@
     vscode.setState({ top: tree.scrollTop });
   });
   new ResizeObserver(draw).observe(tree);
+  // A retained page can change light/dark theme without receiving new rows.
+  new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('focus', () => { if (document.activeElement === document.body) tree.focus(); });
   document.getElementById('open').addEventListener('click', () => vscode.postMessage({ type: 'openFolder' }));
 

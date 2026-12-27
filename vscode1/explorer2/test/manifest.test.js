@@ -80,3 +80,17 @@ test('the README installs the version produced by packaging', () => {
   const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
   assert.ok(readme.includes(`release/${manifest.name}-$(node -p 'require("./package.json").version').vsix`));
 });
+
+test('every tree and Activity Bar variant retains its webview when hidden', async (t) => {
+  const { vscode } = require('./fake-vscode');
+  reset();
+  const register = t.mock.method(vscode.window, 'registerWebviewViewProvider');
+  const subscriptions = [];
+  t.after(() => subscriptions.forEach((item) => item.dispose()));
+  await activate({ subscriptions, workspaceState: new Map() });
+  const retained = register.mock.calls.map(({ arguments: [id, , options] }) => {
+    assert.equal(options.webviewOptions.retainContextWhenHidden, true, id);
+    return id;
+  });
+  assert.deepEqual(retained.sort(), Object.values(manifest.contributes.views).flat().map((view) => view.id).sort());
+});

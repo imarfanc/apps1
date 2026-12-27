@@ -283,7 +283,7 @@ class ChangesTree {
     return !!node.group && !!node.file && !node.gone && isShownInBrowser(node.uri);
   }
 
-  getTreeItem(node) {
+  getTreeItem(node, themeId) {
     const { None, Expanded, Collapsed } = vscode.TreeItemCollapsibleState;
     if (!node.group) { // a filter button, divider, or the "No changes." line
       const row = new vscode.TreeItem(node.label, None);
@@ -317,7 +317,7 @@ class ChangesTree {
       const { status, originalUri, uri } = node.change;
       const renamed = originalUri && originalUri.fsPath !== uri.fsPath;
       item.row.color = statusInfo(status).color;
-      item.iconPath = fileIcon(path.basename(uri.fsPath));
+      item.iconPath = fileIcon(path.basename(uri.fsPath), false, themeId);
       item.tooltip = `${renamed ? `${originalUri.fsPath} → ` : ''}${uri.fsPath} • ${statusInfo(status).text}`;
       item.description = statusInfo(status).letter + (renamed ? ` ← ${path.basename(originalUri.fsPath)}` : '');
       item.command = { command: 'explorer2.openChange', title: 'Open Change', arguments: [this.viewId, node.key] };

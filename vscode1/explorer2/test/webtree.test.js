@@ -210,3 +210,133 @@ test('a drag shows up in the other copy of the view, asks, and moves every file'
   await second.send({ type: 'drop', visiting: true }); // too late
   assert.ok(has('a/b.txt'));
 });
+
+test('prepares rows before ready and sends one snapshot, then skips clean switches', async (t) => {
+  const { root } = await setup(t, ['src/a.js', 'b.js']);
+  const tree = new FilesTree('explorer2.filesBar');
+  t.after(() => tree.dispose());
+  const page = open(tree);
+  await tree.view.queue;
+  assert.equal(tree.view.rows.length, 2);
+  assert.deepEqual(page.messages, []);
+  await page.send({ type: 'ready' });
+  assert.equal(page.messages.filter((m) => m.type === 'rows').length, 1);
+  const nonce = page.html.match(/script-src 'nonce-([a-f0-9]+)'/)[1];
+  assert.equal(page.html.match(new RegExp('nonce="' + nonce + '"', 'g')).length, 5);
+  assert.doesNotMatch(page.html, /unsafe-inline|<script[^>]* src=|<link rel="stylesheet"/);
+
+  await page.send({ type: 'toggle', key: page.key('src'), open: true });
+  const key = page.key('a.js');
+  await page.send({ type: 'state', selected: [key], focus: key });
+  page.messages.length = 0;
+  const walk = t.mock.method(tree.view, 'walk');
+  for (let i = 0; i < 3; i++) {
+    page.setVisible(false);
+    page.setVisible(true);
+    await tree.view.queue;
+  }
+  assert.equal(walk.mock.callCount(), 0);
+  assert.deepEqual(page.messages, []);
+  assert.equal(tree.view.focused.key, key);
+
+  // The host may discard the frame despite retention, or select a different icon.
+  await page.send({ type: 'ready' });
+  assert.deepEqual(page.labels(), ['src', 'a.js', 'b.js']);
+  assert.deepEqual(page.last('state').selected, [key]);
+  assert.equal(walk.mock.callCount(), 0);
+  page.setVisible(false);
+  const variant = open(tree);
+  await variant.send({ type: 'ready' });
+  assert.deepEqual(variant.last('state').selected, [key]);
+  await page.send({ type: 'state', selected: [] }); // obsolete document
+  assert.equal(tree.view.focused.key, key);
+  variant.setVisible(false);
+  fs.writeFileSync(path.join(root, 'src/new.js'), '');
+  tree.refresh();
+  page.setVisible(true);
+  await tree.view.queue;
+  assert.deepEqual(page.labels(), ['src', 'a.js', 'new.js', 'b.js']);
+  assert.equal(page.last('state').focus, key);
+});
+
+test('invalidation during a read survives hiding and coalesces with hidden settings changes', async (t) => {
+  const { tree, page, root } = await setup(t, ['old.js']);
+  const read = vscode.workspace.fs.readDirectory;
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  let reads = 0;
+  t.mock.method(vscode.workspace.fs, 'readDirectory', async (uri) => {
+    const rows = await read(uri);
+    if (++reads === 1) {
+      started.resolve();
+      await resume.promise;
+    }
+    return rows;
+  });
+  page.messages.length = 0;
+  tree.refresh();
+  await started.promise;
+  page.setVisible(false);
+  fs.renameSync(path.join(root, 'old.js'), path.join(root, 'new.js'));
+  tree.refresh();
+  state.settings['workbench.tree.indent'] = 19;
+  tree.view.update();
+  resume.resolve();
+  await tree.view.queue;
+  assert.equal(reads, 1);
+  assert.deepEqual(page.messages, []);
+  page.setVisible(true);
+  await tree.view.queue;
+  assert.equal(reads, 2);
+  assert.deepEqual(page.labels(), ['new.js']);
+  assert.equal(page.last('rows').indent, 19);
+  assert.equal(page.messages.length, 1);
+});
+
+test('revealing into a retained tree waits for rows without a native redraw delay', async (t) => {
+  const { tree, page, root } = await setup(t, ['src/a.js']);
+  page.setVisible(false);
+  const idle = t.mock.method(tree.redraw, 'idle');
+  t.mock.method(vscode.commands, 'executeCommand', async (id) => {
+    assert.equal(id, 'explorer2.files.focus');
+    page.setVisible(true);
+  });
+  page.messages.length = 0;
+  await tree.show(vscode.Uri.file(path.join(root, 'src/a.js')));
+  assert.equal(idle.mock.callCount(), 0);
+  assert.equal(page.messages.filter((m) => m.type === 'rows').length, 1);
+  assert.equal(page.last('state').focus, page.key('a.js'));
+  assert.equal(page.last('scroll').key, page.key('a.js'));
+});
+
+test('a hidden icon change reuses the page and reads the current theme once per walk', async (t) => {
+  const { resetIcons } = require('../lib/icons');
+  const { tree, page, root } = await setup(t, ['one.js', 'two.js', 'three.js']);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'explorer2-icons-'));
+  t.after(() => { resetIcons(); fs.rmSync(dir, { recursive: true }); });
+  fs.writeFileSync(path.join(dir, 'theme.json'), JSON.stringify({
+    fileExtensions: { js: 'javascript' }, iconDefinitions: { javascript: { iconPath: 'js.svg' } },
+  }));
+  state.extensions['local.icons2'] = { extensionPath: dir };
+  resetIcons();
+  const webview = tree.view.view.webview;
+  tree.view.allowIcons();
+  const options = webview.options;
+  assert.ok(options.localResourceRoots.some((uri) => uri.fsPath === dir));
+  assert.ok(!options.localResourceRoots.some((uri) => uri.fsPath === root));
+  tree.view.allowIcons();
+  assert.equal(webview.options, options);
+  const config = t.mock.method(vscode.workspace, 'getConfiguration');
+  page.setVisible(false);
+  state.settings['workbench.iconTheme'] = 'icons2';
+  await tree.view.update();
+  page.setVisible(true);
+  await tree.view.queue;
+  assert.equal(config.mock.calls.filter((call) => call.arguments[0] === 'workbench').length, 1);
+  assert.equal(page.last('rows').icons.length, 1);
+  assert.match(page.last('rows').icons[0][0], /js\.svg$/);
+  assert.ok(page.last('rows').rows.every((row) => row.icon === 0));
+  state.settings['workbench.iconTheme'] = 'other';
+  await tree.view.update();
+  assert.deepEqual(page.last('rows').icons, []);
+});
