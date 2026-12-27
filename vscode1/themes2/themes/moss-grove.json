@@ -1,6 +1,6 @@
 {
   "$schema": "vscode://schemas/color-theme",
-  "name": "themes2 - Moss Grove",
+  "name": "themes2 - dark - Moss Grove",
   "type": "dark",
   "colors": {
     "foreground": "#e6e8d8",

@@ -1,0 +1,30 @@
+{
+  // Edit these defaults, then run npm run package and install the new VSIX.
+  // Personal defaults, user settings and workspace settings take priority.
+
+  // Ask before moving files or folders to the Trash. Use true or false.
+  "explorer2.confirmDelete": true,
+
+  // Give each tree its own Activity Bar shortcut. Use false to hide it.
+  "explorer2.filesInActivityBar": true,
+  "explorer2.changesInActivityBar": true,
+
+  // Explorer 2 shortcut icon: "folder" (numbered folder), "tree" or "layers".
+  "explorer2.filesActivityBarIcon": "folder",
+
+  // Changes 2 shortcut icon: "branch", "diff" (plus and minus) or "history".
+  "explorer2.changesActivityBarIcon": "branch",
+
+  // Reveal from Changes 2 and Source Control in "explorer" (built-in) or "explorer2".
+  "revealChangedFile.destination": "explorer",
+
+  // Reveal button: "files", "folder-opened", "list-tree", "target", "location" or "eye".
+  "revealChangedFile.icon": "eye",
+
+  // Show the reveal button on folder rows as well as files.
+  "revealChangedFile.showOnFolders": true,
+
+  // Set true to hide Git's separate Open File button. This also changes
+  // git.showInlineOpenFileAction when there is no explicit override.
+  "revealChangedFile.hideOpenFileIcon": false
+}

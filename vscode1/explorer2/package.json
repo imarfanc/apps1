@@ -1,8 +1,8 @@
 {
   "name": "explorer-2",
-  "displayName": "explorer2",
+  "displayName": "◆ explorer2",
   "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
-  "version": "0.6.0",
+  "version": "0.8.2",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,
@@ -20,6 +20,7 @@
     "onStartupFinished"
   ],
   "scripts": {
+    "prepackage": "node scripts/sync-metadata.js && node scripts/sync-defaults.js",
     "test": "node --test test/*.test.js",
     "package": "npx --yes @vscode/vsce@4.1.1 package --no-dependencies --allow-missing-repository --skip-license --out release/"
   },
@@ -35,6 +36,26 @@
           "id": "explorer2-changes",
           "title": "CHANGES 2",
           "icon": "media/changes.svg"
+        },
+        {
+          "id": "explorer2-files-tree",
+          "title": "EXPLORER 2",
+          "icon": "media/tree.svg"
+        },
+        {
+          "id": "explorer2-files-layers",
+          "title": "EXPLORER 2",
+          "icon": "media/layers.svg"
+        },
+        {
+          "id": "explorer2-changes-diff",
+          "title": "CHANGES 2",
+          "icon": "media/diff.svg"
+        },
+        {
+          "id": "explorer2-changes-history",
+          "title": "CHANGES 2",
+          "icon": "media/history.svg"
         }
       ]
     },
@@ -60,7 +81,7 @@
           "id": "explorer2.filesBar",
           "name": "EXPLORER 2",
           "icon": "media/files.svg",
-          "when": "!explorer2.hide.files",
+          "when": "!explorer2.hide.files && !explorer2.icon.files",
           "type": "webview"
         }
       ],
@@ -69,7 +90,43 @@
           "id": "explorer2.changesBar",
           "name": "CHANGES 2",
           "icon": "media/changes.svg",
-          "when": "!explorer2.hide.changes",
+          "when": "!explorer2.hide.changes && !explorer2.icon.changes",
+          "type": "webview"
+        }
+      ],
+      "explorer2-files-tree": [
+        {
+          "id": "explorer2.filesBar.tree",
+          "name": "EXPLORER 2",
+          "icon": "media/tree.svg",
+          "when": "!explorer2.hide.files && explorer2.icon.files == tree",
+          "type": "webview"
+        }
+      ],
+      "explorer2-files-layers": [
+        {
+          "id": "explorer2.filesBar.layers",
+          "name": "EXPLORER 2",
+          "icon": "media/layers.svg",
+          "when": "!explorer2.hide.files && explorer2.icon.files == layers",
+          "type": "webview"
+        }
+      ],
+      "explorer2-changes-diff": [
+        {
+          "id": "explorer2.changesBar.diff",
+          "name": "CHANGES 2",
+          "icon": "media/diff.svg",
+          "when": "!explorer2.hide.changes && explorer2.icon.changes == diff",
+          "type": "webview"
+        }
+      ],
+      "explorer2-changes-history": [
+        {
+          "id": "explorer2.changesBar.history",
+          "name": "CHANGES 2",
+          "icon": "media/history.svg",
+          "when": "!explorer2.hide.changes && explorer2.icon.changes == history",
           "type": "webview"
         }
       ]
@@ -92,12 +149,56 @@
             "type": "boolean",
             "default": true,
             "description": "Also show CHANGES 2 as its own activity bar entry, with its own icon."
+          },
+          "explorer2.filesActivityBarIcon": {
+            "type": "string",
+            "default": "folder",
+            "enum": [
+              "folder",
+              "tree",
+              "layers"
+            ],
+            "enumItemLabels": [
+              "Folder 2",
+              "Tree",
+              "Layers"
+            ],
+            "description": "Activity Bar icon for Explorer 2."
+          },
+          "explorer2.changesActivityBarIcon": {
+            "type": "string",
+            "default": "branch",
+            "enum": [
+              "branch",
+              "diff",
+              "history"
+            ],
+            "enumItemLabels": [
+              "Branch",
+              "Diff",
+              "History"
+            ],
+            "description": "Activity Bar icon for Changes 2."
           }
         }
       },
       {
         "title": "Reveal Changed File",
         "properties": {
+          "revealChangedFile.destination": {
+            "type": "string",
+            "default": "explorer",
+            "order": 0,
+            "enum": [
+              "explorer",
+              "explorer2"
+            ],
+            "enumItemLabels": [
+              "Explorer",
+              "Explorer 2"
+            ],
+            "description": "Where to reveal files and folders from Changes 2 and Source Control."
+          },
           "revealChangedFile.icon": {
             "type": "string",
             "default": "eye",
@@ -116,7 +217,7 @@
               "A small tree, like the Explorer's file tree",
               "A target",
               "A map pin",
-              "An eye (default)"
+              "An eye"
             ],
             "description": "Which picture the Reveal in Explorer icon uses in Source Control and Changes 2."
           },
@@ -136,6 +237,12 @@
       }
     ],
     "commands": [
+      {
+        "command": "explorer2.openOptions",
+        "title": "Open Options",
+        "category": "Explorer 2",
+        "icon": "$(gear)"
+      },
       {
         "command": "explorer2.newFile",
         "title": "New File...",
@@ -276,62 +383,62 @@
       },
       {
         "command": "revealChangedFile.revealInExplorer",
-        "title": "Reveal in Explorer",
+        "title": "Reveal Changed File",
         "icon": "$(files)"
       },
       {
         "command": "revealChangedFile.revealInExplorer.folder-opened",
-        "title": "Reveal in Explorer",
+        "title": "Reveal Changed File",
         "icon": "$(folder-opened)"
       },
       {
         "command": "revealChangedFile.revealInExplorer.list-tree",
-        "title": "Reveal in Explorer",
+        "title": "Reveal Changed File",
         "icon": "$(list-tree)"
       },
       {
         "command": "revealChangedFile.revealInExplorer.target",
-        "title": "Reveal in Explorer",
+        "title": "Reveal Changed File",
         "icon": "$(target)"
       },
       {
         "command": "revealChangedFile.revealInExplorer.location",
-        "title": "Reveal in Explorer",
+        "title": "Reveal Changed File",
         "icon": "$(location)"
       },
       {
         "command": "revealChangedFile.revealInExplorer.eye",
-        "title": "Reveal in Explorer",
+        "title": "Reveal Changed File",
         "icon": "$(eye)"
       },
       {
         "command": "revealChangedFile.revealFolderInExplorer",
-        "title": "Reveal Folder in Explorer",
+        "title": "Reveal Changed Folder",
         "icon": "$(files)"
       },
       {
         "command": "revealChangedFile.revealFolderInExplorer.folder-opened",
-        "title": "Reveal Folder in Explorer",
+        "title": "Reveal Changed Folder",
         "icon": "$(folder-opened)"
       },
       {
         "command": "revealChangedFile.revealFolderInExplorer.list-tree",
-        "title": "Reveal Folder in Explorer",
+        "title": "Reveal Changed Folder",
         "icon": "$(list-tree)"
       },
       {
         "command": "revealChangedFile.revealFolderInExplorer.target",
-        "title": "Reveal Folder in Explorer",
+        "title": "Reveal Changed Folder",
         "icon": "$(target)"
       },
       {
         "command": "revealChangedFile.revealFolderInExplorer.location",
-        "title": "Reveal Folder in Explorer",
+        "title": "Reveal Changed Folder",
         "icon": "$(location)"
       },
       {
         "command": "revealChangedFile.revealFolderInExplorer.eye",
-        "title": "Reveal Folder in Explorer",
+        "title": "Reveal Changed Folder",
         "icon": "$(eye)"
       },
       {
@@ -341,6 +448,21 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "explorer2.openOptions",
+          "when": "view =~ /^explorer2\\.(files|changes)(Bar(\\.[a-z]+)?)?$/",
+          "group": "2_options@1"
+        },
+        {
+          "command": "explorer2.toggleFilesActivityBar",
+          "when": "view =~ /^explorer2\\.files(Bar(\\.[a-z]+)?)?$/",
+          "group": "2_options@2"
+        },
+        {
+          "command": "explorer2.toggleActivityBar",
+          "when": "view =~ /^explorer2\\.changes(Bar(\\.[a-z]+)?)?$/",
+          "group": "2_options@2"
+        },
         {
           "command": "explorer2.newFile",
           "when": "view =~ /^explorer2\\.files/ && workspaceFolderCount != 0",
@@ -380,11 +502,6 @@
           "command": "explorer2.unstageAll",
           "when": "view =~ /^explorer2\\.changes/",
           "group": "1_git@1"
-        },
-        {
-          "command": "explorer2.toggleActivityBar",
-          "when": "view =~ /^explorer2\\.changes/",
-          "group": "navigation@4"
         }
       ],
       "webview/context": [
@@ -597,64 +714,64 @@
       "scm/resourceState/context": [
         {
           "command": "revealChangedFile.revealInExplorer",
-          "when": "scmProvider == git && config.revealChangedFile.icon != 'folder-opened' && config.revealChangedFile.icon != 'list-tree' && config.revealChangedFile.icon != 'target' && config.revealChangedFile.icon != 'location' && config.revealChangedFile.icon != 'eye'",
+          "when": "scmProvider == git && explorer2.reveal.icon != 'folder-opened' && explorer2.reveal.icon != 'list-tree' && explorer2.reveal.icon != 'target' && explorer2.reveal.icon != 'location' && explorer2.reveal.icon != 'eye'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealInExplorer.folder-opened",
-          "when": "scmProvider == git && config.revealChangedFile.icon == 'folder-opened'",
+          "when": "scmProvider == git && explorer2.reveal.icon == 'folder-opened'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealInExplorer.list-tree",
-          "when": "scmProvider == git && config.revealChangedFile.icon == 'list-tree'",
+          "when": "scmProvider == git && explorer2.reveal.icon == 'list-tree'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealInExplorer.target",
-          "when": "scmProvider == git && config.revealChangedFile.icon == 'target'",
+          "when": "scmProvider == git && explorer2.reveal.icon == 'target'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealInExplorer.location",
-          "when": "scmProvider == git && config.revealChangedFile.icon == 'location'",
+          "when": "scmProvider == git && explorer2.reveal.icon == 'location'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealInExplorer.eye",
-          "when": "scmProvider == git && config.revealChangedFile.icon == 'eye'",
+          "when": "scmProvider == git && explorer2.reveal.icon == 'eye'",
           "group": "inline@-1"
         }
       ],
       "scm/resourceFolder/context": [
         {
           "command": "revealChangedFile.revealFolderInExplorer",
-          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon != 'folder-opened' && config.revealChangedFile.icon != 'list-tree' && config.revealChangedFile.icon != 'target' && config.revealChangedFile.icon != 'location' && config.revealChangedFile.icon != 'eye'",
+          "when": "scmProvider == git && explorer2.reveal.showOnFolders && explorer2.reveal.icon != 'folder-opened' && explorer2.reveal.icon != 'list-tree' && explorer2.reveal.icon != 'target' && explorer2.reveal.icon != 'location' && explorer2.reveal.icon != 'eye'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealFolderInExplorer.folder-opened",
-          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'folder-opened'",
+          "when": "scmProvider == git && explorer2.reveal.showOnFolders && explorer2.reveal.icon == 'folder-opened'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealFolderInExplorer.list-tree",
-          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'list-tree'",
+          "when": "scmProvider == git && explorer2.reveal.showOnFolders && explorer2.reveal.icon == 'list-tree'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealFolderInExplorer.target",
-          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'target'",
+          "when": "scmProvider == git && explorer2.reveal.showOnFolders && explorer2.reveal.icon == 'target'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealFolderInExplorer.location",
-          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'location'",
+          "when": "scmProvider == git && explorer2.reveal.showOnFolders && explorer2.reveal.icon == 'location'",
           "group": "inline@-1"
         },
         {
           "command": "revealChangedFile.revealFolderInExplorer.eye",
-          "when": "scmProvider == git && config.revealChangedFile.showOnFolders && config.revealChangedFile.icon == 'eye'",
+          "when": "scmProvider == git && explorer2.reveal.showOnFolders && explorer2.reveal.icon == 'eye'",
           "group": "inline@-1"
         }
       ]

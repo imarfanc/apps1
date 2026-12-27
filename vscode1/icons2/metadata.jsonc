@@ -1,0 +1,16 @@
+{
+  // Run npm run package in this folder after editing, then install the VSIX.
+  // Use the same prefix in both extensions to group them. Use "" for none.
+  // The space between the prefix and name is added automatically.
+  "prefix": "◆",
+
+  "displayName": "icons2",
+  "description": "Personal file and folder icons based on Material Icon Theme.",
+  "version": "0.2.4",
+  "icon": "icon.png",
+  "categories": ["Themes"],
+  "vscode": "^1.85.0",
+
+  // The name in Preferences > File Icon Theme.
+  "themeLabel": "icons 2"
+}

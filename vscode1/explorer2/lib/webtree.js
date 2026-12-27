@@ -1,3 +1,4 @@
+const { escapeHtml } = require('./labels');
 const vscode = require('vscode');
 const fs = require('fs/promises');
 const os = require('os');
@@ -83,7 +84,9 @@ class WebTree {
     const media = (name) => webview.asWebviewUri(vscode.Uri.joinPath(MEDIA, name));
     view.onDidDispose(() => { if (this.view === view) this.view = undefined; });
     view.onDidChangeVisibility(() => { if (this.view === view) this.update(); });
-    webview.onDidReceiveMessage((message) => this.receive(message));
+    webview.onDidReceiveMessage((message) => {
+      if (this.view === view) return this.receive(message);
+    });
     webview.html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -93,7 +96,7 @@ class WebTree {
 </head>
 <body data-vscode-context='{"preventDefaultContextMenuItems":true}'>
 <div id="message" hidden></div>
-<div id="tree" role="tree" aria-label="${this.provider.webOptions.title}" aria-multiselectable="true" tabindex="0"><div id="rows" role="presentation"></div></div>
+<div id="tree" role="tree" aria-label="${escapeHtml(this.provider.webOptions.title)}" aria-multiselectable="true" tabindex="0"><div id="rows" role="presentation"></div></div>
 <div id="empty" hidden><p>No folder is open.</p><button id="open">Open Folder</button></div>
 ${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script nonce="${nonce}" src="${media(name)}"></script>`).join('\n')}
 </body>
@@ -355,7 +358,7 @@ ${['selection.js', 'paths.js', 'glyphs.js', 'tree.js'].map((name) => `<script no
   }
 
   async open() {
-    await vscode.commands.executeCommand(`${this.viewId}.focus`);
+    await vscode.commands.executeCommand(`${this.focusId || this.viewId}.focus`);
     const giveUp = Date.now() + 3000;
     while (!(this.visible && this.ready) && Date.now() < giveUp) await new Promise((resolve) => setTimeout(resolve, 20));
   }

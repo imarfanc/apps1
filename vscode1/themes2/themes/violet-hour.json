@@ -1,6 +1,6 @@
 {
   "$schema": "vscode://schemas/color-theme",
-  "name": "themes2 - Violet Hour",
+  "name": "themes2 - dark - Violet Hour",
   "type": "dark",
   "colors": {
     "foreground": "#ebe6f7",

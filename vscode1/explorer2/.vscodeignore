@@ -2,4 +2,5 @@
 .vscodeignore
 release/**
 test/**
+scripts/**
 media/icon.svg

@@ -1,4 +1,6 @@
 {
     "explorer2.confirmDelete": false,
-    "workbench.colorTheme": "Tomorrow Night Blue"
+    "workbench.colorTheme": "Tomorrow Night Blue",
+    "workbench.preferredDarkColorTheme": "themes2 - Harbor Night",
+    "workbench.preferredLightColorTheme": "Tomorrow Night Blue"
 }

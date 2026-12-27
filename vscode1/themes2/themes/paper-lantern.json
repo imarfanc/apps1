@@ -1,6 +1,6 @@
 {
   "$schema": "vscode://schemas/color-theme",
-  "name": "themes2 - Paper Lantern",
+  "name": "themes2 - light - Paper Lantern",
   "type": "light",
   "colors": {
     "foreground": "#3a2f25",

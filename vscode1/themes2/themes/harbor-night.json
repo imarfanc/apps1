@@ -1,6 +1,6 @@
 {
   "$schema": "vscode://schemas/color-theme",
-  "name": "themes2 - Harbor Night",
+  "name": "themes2 - dark - Harbor Night",
   "type": "dark",
   "colors": {
     "foreground": "#d9e8ee",

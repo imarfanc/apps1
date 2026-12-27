@@ -4,9 +4,12 @@ const { ChangesTree } = require('./lib/changes');
 const { FilesTree } = require('./lib/files');
 const { Ignored } = require('./lib/ignored');
 const { resetIcons } = require('./lib/icons');
-const { activateReveal } = require('./lib/reveal');
+const { Options } = require('./lib/options');
+const { activateReveal, syncGitDefault } = require('./lib/reveal');
+const { activityBar } = require('./lib/activity');
+const { defaultsFile, get } = require('./lib/preferences');
 
-function activate(context) {
+async function activate(context) {
   const ignored = new Ignored();
   const files = new FilesTree('explorer2.files', ignored);
   const changes = new ChangesTree('explorer2.changes', context.workspaceState);
@@ -24,18 +27,25 @@ function activate(context) {
   const filesOf = owner(files, filesBar);
   const changesOf = owner(changes, changesBar);
 
-  // VSRustium does not follow `config.` conditions on views, so mirror the settings.
-  const settings = () => vscode.workspace.getConfiguration('explorer2');
-  const updateActivityBar = () => Promise.all(['files', 'changes'].map((name) => vscode.commands.executeCommand(
-    'setContext', `explorer2.hide.${name}`, !settings().get(`${name}InActivityBar`, true),
-  )));
+  const bars = { files: activityBar(context, 'files', filesBar), changes: activityBar(context, 'changes', changesBar) };
+  const updateActivityBar = () => Promise.all(Object.values(bars).map((bar) => bar.update()));
+  const updateReveal = () => Promise.all(['icon', 'showOnFolders'].map((key) =>
+    vscode.commands.executeCommand('setContext', 'explorer2.reveal.' + key, get('revealChangedFile.' + key))));
+  const options = new Options();
+  options.editDefaults = await defaultsFile(context, async () => {
+    await Promise.all([updateActivityBar(), updateReveal(), syncGitDefault(context)]);
+    options.refresh?.();
+    changes.refresh();
+    changesBar.refresh();
+  });
+  await Promise.all([updateActivityBar(), updateReveal(), context.globalState && syncGitDefault(context)]);
   const toggle = async (name, home) => {
-    const on = !settings().get(`${name}InActivityBar`, true);
-    await settings().update(`${name}InActivityBar`, on, vscode.ConfigurationTarget.Global);
+    const on = !bars[name].enabled();
+    await vscode.workspace.getConfiguration('explorer2').update(`${name}InActivityBar`, on, vscode.ConfigurationTarget.Global);
     await updateActivityBar();
-    await vscode.commands.executeCommand(on ? `workbench.view.extension.explorer2-${name}` : home);
+    if (bars[name].enabled()) await bars[name].show();
+    else await vscode.commands.executeCommand(home);
   };
-  updateActivityBar();
 
   // Reports in whichever copy is on screen, and quietly redraws the other.
   const refreshShown = (main, bar) => {
@@ -70,6 +80,8 @@ function activate(context) {
   };
 
   context.subscriptions.push(
+    options,
+    command('openOptions', () => options.open()),
     ignored,
     files,
     filesBar,
@@ -77,6 +89,7 @@ function activate(context) {
     changesBar,
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('explorer2')) updateActivityBar();
+      if (e.affectsConfiguration('revealChangedFile')) updateReveal();
       if (e.affectsConfiguration('workbench.iconTheme') || e.affectsConfiguration('workbench.tree')
         || e.affectsConfiguration('revealChangedFile')) {
         files.view.update();
@@ -139,7 +152,13 @@ function activate(context) {
     command('commit', (node) => changesOf(node).commit(node)),
     command('refreshChanges', () => refreshShown(changes, changesBar)),
   );
-  activateReveal(context);
+  activateReveal(context, async (uri) => {
+    // Prefer an already visible tree, otherwise use the dedicated shortcut when enabled.
+    const tree = files.view.visible || !bars.files.enabled() ? files : filesBar;
+    if (await tree.show(uri) === false) {
+      vscode.window.showInformationMessage('Explorer 2 could not find this item. Check Files: Exclude and folder access.');
+    }
+  });
   return Promise.all([
     changes.connect(),
     changesBar.connect(),

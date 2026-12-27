@@ -14,14 +14,16 @@ function setup(t) {
   fs.writeFileSync(path.join(root, 'src/a.js'), '');
   fs.writeFileSync(path.join(root, 'src/deep/b.js'), '');
   reset([root]);
-  activateReveal({ subscriptions: [] });
+  state.settings['revealChangedFile.destination'] = 'explorer';
+  const custom = [];
+  activateReveal({ subscriptions: [] }, (uri) => custom.push(path.relative(root, uri.path)));
   const row = (file) => ({ resourceUri: vscode.Uri.file(path.join(root, file)) });
   const run = async (command, ...rows) => {
     state.commands = [];
     await state.registered[`revealChangedFile.${command}`](...rows);
     return state.commands.filter(([id]) => id === 'revealInExplorer').map(([, uri]) => path.relative(root, uri.path));
   };
-  return { root, row, run };
+  return { root, row, run, custom };
 }
 
 test('a file row reveals the file, a folder row the folder its files share', async (t) => {
@@ -36,6 +38,22 @@ test('Changes 2 reveals exact file and folder paths with the eye action', async 
   for (const name of ['src/a.js', 'src/deep']) {
     assert.deepEqual(await run('revealInExplorer.eye', { uri: row(name).resourceUri }), [name]);
   }
+});
+
+test('changing destination routes every icon, exact folders and deleted files without reactivation', async (t) => {
+  const { row, run, custom } = setup(t);
+  state.settings['revealChangedFile.destination'] = 'explorer2';
+  for (const { command } of contributes.commands.filter((c) => c.command.startsWith('revealChangedFile.reveal'))) {
+    const result = await run(command.split('.').slice(1).join('.'), row('src/deep/b.js'), row('src/a.js'));
+    assert.deepEqual(result, []);
+    assert.equal(custom.pop(), command.includes('Folder') ? 'src' : 'src/deep/b.js');
+  }
+  await run('revealInExplorer', { uri: row('src/deep').resourceUri });
+  await run('revealInExplorer', row('src/gone/x.js'));
+  state.settings['revealChangedFile.destination'] = 'explorer';
+  assert.deepEqual(await run('revealInExplorer', row('src/a.js')), ['src/a.js']);
+  assert.deepEqual(custom, ['src/deep', 'src']);
+  assert.deepEqual(state.errors, []);
 });
 
 test('a deleted file reveals the closest folder left', async (t) => {

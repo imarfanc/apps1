@@ -65,7 +65,7 @@ test('a reveal waits until the tree has stopped redrawing', async (t) => {
 test('refresh confirms, or names the folder it could not read', async (t) => {
   const { tree, at, root } = await setup(t, ['a/b.txt']);
   await tree.refreshNow();
-  assert.match(tree.notice.status.text, /EXPLORER 2: refreshed at /);
+  assert.ok(tree.notice.status.text.includes(require('../lib/labels').filesTitle + ': refreshed at '));
   await tree.folds.click(await at('a'));
   const read = vscode.workspace.fs.readDirectory;
   t.after(() => { vscode.workspace.fs.readDirectory = read; tree.dispose(); });
@@ -111,8 +111,9 @@ test('rename refuses a taken name, allows a change of case, keeps folders open',
   assert.equal(tree.getTreeItem(await at('c/in')).collapsibleState, 2);
 });
 
-test('Trash prompts by default and respects cancellation and confirmation', async (t) => {
+test('Trash prompts when enabled and respects cancellation and confirmation', async (t) => {
   const { tree, at, root } = await setup(t, ['a.txt']);
+  state.settings['explorer2.confirmDelete'] = true;
   const file = await at('a.txt');
   await tree.trash(file);
   assert.equal(state.dialogs.length, 1);

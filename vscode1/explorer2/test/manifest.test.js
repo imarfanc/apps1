@@ -28,9 +28,33 @@ test('the files views are drawn by the extension, with their menus and keys', ()
   for (const { when } of keybindings.slice(0, 2)) assert.equal(when, 'focusedView =~ /^explorer2\\.files/ && !inputFocus');
 });
 
+test('More Actions contains options and only the current view’s Activity Bar toggle', () => {
+  const menus = manifest.contributes.menus['view/title'];
+  const options = 'explorer2.openOptions';
+  const files = 'explorer2.toggleFilesActivityBar';
+  const changes = 'explorer2.toggleActivityBar';
+  const actions = menus.filter(({ command }) => [options, files, changes].includes(command));
+  for (const { group } of actions) assert.doesNotMatch(group, /^navigation(@|$)/);
+  for (const [view, toggle] of [['files', files], ['changes', changes]]) {
+    for (const { id } of Object.values(manifest.contributes.views).flat().filter((v) => v.id.startsWith('explorer2.' + view))) {
+      const matching = actions.filter(({ when }) => new RegExp(when.split('/')[1]).test(id));
+      assert.deepEqual(matching.map(({ command }) => command).sort(), [options, toggle], id);
+    }
+  }
+});
+
 test('each activity bar entry has its own icon', () => {
   const icons = manifest.contributes.viewsContainers.activitybar.map((c) => c.icon);
-  assert.equal(new Set(icons).size, 2);
+  assert.equal(new Set(icons).size, 6);
+  const { variants } = require('../lib/activity');
+  for (const name of ['files', 'changes']) {
+    const choices = variants(name);
+    assert.equal(choices.length, 3);
+    for (const { container, icon, id } of choices) {
+      assert.equal(manifest.contributes.viewsContainers.activitybar.find(c => c.id === container).icon, icon);
+      assert.ok(id.startsWith('explorer2.' + name + 'Bar'));
+    }
+  }
   icons.push(manifest.icon);
   icons.forEach((icon) => assert.ok(fs.existsSync(path.join(__dirname, '..', icon)), icon));
 });
@@ -48,11 +72,11 @@ test('package.json and the code agree on commands', async () => {
 test('the Reveal in Explorer icon has a drawing for every choice', () => {
   const { GLYPHS } = require('../media/glyphs');
   const { properties } = manifest.contributes.configuration.find((c) => c.properties['revealChangedFile.icon']);
-  assert.equal(properties['revealChangedFile.icon'].default, 'eye');
+  assert.ok(properties['revealChangedFile.icon'].enum.includes(require('../lib/schema').sourceDefaults()['revealChangedFile.icon']));
   for (const name of properties['revealChangedFile.icon'].enum) assert.ok(GLYPHS[name], name);
 });
 
-test('the README installs this version', () => {
+test('the README installs the version produced by packaging', () => {
   const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
-  assert.ok(readme.includes(`release/explorer-2-${manifest.version}.vsix`));
+  assert.ok(readme.includes(`release/${manifest.name}-$(node -p 'require("./package.json").version').vsix`));
 });

@@ -67,7 +67,7 @@ test('dispatch the native menu command and only known recent paths', async t => 
     window: {
       onDidChangeWindowState: noop, tabGroups: { all: [{ tabs: [] }] },
       createWebviewPanel(type, title) {
-        assert.equal(title, 'Welcome 2');
+        assert.equal(title, require('../package.json').contributes.commands[0].category);
         return { webview: { onDidReceiveMessage: fn => { receive = fn; } },
           onDidDispose: noop, onDidChangeViewState: noop };
       }

@@ -1,7 +1,7 @@
 # welcome2
 
 In RSCode, run **Extensions: Install from VSIX…** and select
-`release/welcome-0.1.1.vsix`. Open a new empty window or run **Welcome 2: Show**
+the newest VSIX in `release/`. Open a new empty window or run **Welcome 2: Show**
 from the Command Palette. No settings changes are needed.
 
 - **Open Folder** runs the native **File > Open Folder…** action.
@@ -32,3 +32,7 @@ records. To reset them, close the editor and remove only the extension's
 
 Targets desktop RSCode and compatible VS Code hosts (^1.110.0).
 Run `npm ci`, `npm test` and `npm run package` here to rebuild.
+
+## Extension metadata
+
+Edit `metadata.jsonc` in this folder. The `prefix` appears before the display name in the Extensions list. Use `""` to remove it. Run `npm run package` here to update the manifest and build this extension. Install the new VSIX from `release/` and reload the editor.

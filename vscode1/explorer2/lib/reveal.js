@@ -1,6 +1,7 @@
 // Reveal Changed File, once its own extension. The command and setting names
 // are still `revealChangedFile.*`, so old settings and key bindings keep working.
 const vscode = require("vscode");
+const { get, preference } = require("./preferences");
 
 // Source Control hands the command one item per selected row. Each item is a
 // file address (Uri) or an object that carries one.
@@ -36,7 +37,7 @@ async function closestExisting(uri, workspaceFolder) {
   return current;
 }
 
-async function reveal(uri) {
+async function reveal(uri, showInExplorer2) {
   const workspaceFolder = vscode.workspace.getWorkspaceFolder(uri);
   if (!workspaceFolder) {
     vscode.window.showInformationMessage(
@@ -57,7 +58,11 @@ async function reveal(uri) {
     );
   }
 
-  await vscode.commands.executeCommand("revealInExplorer", target);
+  if (get("revealChangedFile.destination") === "explorer2") {
+    await showInExplorer2(target);
+  } else {
+    await vscode.commands.executeCommand("revealInExplorer", target);
+  }
 }
 
 function baseName(uri) {
@@ -82,10 +87,10 @@ function sharedFolder(uris) {
   return first.with({ path: parts.join("/") || "/" });
 }
 
-async function run(uri) {
+async function run(uri, showInExplorer2) {
   if (!uri) return;
   try {
-    await reveal(uri);
+    await reveal(uri, showInExplorer2);
   } catch (error) {
     vscode.window.showErrorMessage(
       `Reveal Changed File couldn't show ${baseName(uri)}: ${error?.message || error}`,
@@ -93,24 +98,39 @@ async function run(uri) {
   }
 }
 
-// A file row. With several rows selected, show the first one: the Explorer
-// can only highlight one item at a time.
-function revealFile(...resources) {
-  return run(resources.map(uriFrom).find(Boolean));
-}
-
-// A folder row (tree view only).
-function revealFolder(...resources) {
-  const uris = resources.map(uriFrom).filter(Boolean);
-  return run(uris.length ? sharedFolder(uris) : undefined);
+// Git draws this button itself. Only remove a Git setting that we supplied
+// for a personal default, and leave explicit user and workspace choices alone.
+async function syncGitDefault(context) {
+  const { info, fallback } = preference("revealChangedFile.hideOpenFileIcon");
+  const git = vscode.workspace.getConfiguration("git");
+  const linked = git.inspect("showInlineOpenFileAction");
+  const key = "gitIconFromDefaults";
+  const supplied = context.globalState.get(key) === true;
+  if (info.globalValue !== undefined || info.workspaceValue !== undefined || info.workspaceFolderValue !== undefined ||
+      linked?.workspaceValue !== undefined || linked?.workspaceFolderValue !== undefined) return;
+  if (linked?.globalValue !== undefined && !(supplied && linked.globalValue === false)) return;
+  if (!fallback && !supplied) return;
+  try {
+    const next = fallback ? false : undefined;
+    if (linked?.globalValue !== next) await git.update("showInlineOpenFileAction", next, vscode.ConfigurationTarget.Global);
+    if (supplied !== fallback) await context.globalState.update(key, fallback || undefined);
+  } catch (error) {
+    vscode.window.showWarningMessage(`Explorer 2 couldn't apply the Git icon default: ${error.message}`);
+  }
 }
 
 // "Hide Open File icon" and Cursor's own git.showInlineOpenFileAction are the
 // same switch, opposite ways round. When one changes, set the other to match.
 async function syncOpenFileSetting(event) {
+  if (!event.affectsConfiguration("revealChangedFile.hideOpenFileIcon") &&
+      !event.affectsConfiguration("git.showInlineOpenFileAction")) return;
   const ours = vscode.workspace.getConfiguration("revealChangedFile");
   const git = vscode.workspace.getConfiguration("git");
-  const hide = ours.get("hideOpenFileIcon", false) === true;
+  // A workspace override must never be copied back to the user's preferences.
+  for (const item of [ours.inspect?.("hideOpenFileIcon"), git.inspect?.("showInlineOpenFileAction")]) {
+    if (item?.workspaceValue !== undefined || item?.workspaceFolderValue !== undefined) return;
+  }
+  const hide = get("revealChangedFile.hideOpenFileIcon") === true;
   const shown = git.get("showInlineOpenFileAction", true) !== false;
   if (hide !== shown) return; // already in step
   const global = vscode.ConfigurationTarget.Global;
@@ -227,7 +247,7 @@ async function askToUninstall() {
   }
 }
 
-function activateReveal(context) {
+function activateReveal(context, showInExplorer2) {
   if (vscode.extensions.getExtension(OLD_EXTENSION)) {
     askToUninstall().catch(() => {});
     return;
@@ -236,13 +256,15 @@ function activateReveal(context) {
   // They all do the same thing; only the picture differs.
   for (const { command } of require("../package.json").contributes.commands) {
     if (!command.startsWith("revealChangedFile.") || command === CYCLE) continue;
-    const handler = command.startsWith("revealChangedFile.revealFolderInExplorer")
-      ? revealFolder
-      : revealFile;
+    const folder = command.startsWith("revealChangedFile.revealFolderInExplorer");
+    const handler = (...resources) => {
+      const uris = resources.map(uriFrom).filter(Boolean);
+      if (uris.length) return run(folder ? sharedFolder(uris) : uris[0], showInExplorer2);
+    };
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
   }
   context.subscriptions.push(vscode.commands.registerCommand(CYCLE, cycleFolder));
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(syncOpenFileSetting));
 }
 
-module.exports = { activateReveal };
+module.exports = { activateReveal, syncGitDefault };

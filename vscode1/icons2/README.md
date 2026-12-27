@@ -10,10 +10,15 @@ A personal file icon theme for Cursor and VS Code. No extension code runs in the
 To install or force an update from a terminal:
 
 ```sh
-cursor --install-extension ~/Documents/GitHub/apps1/vscode1/icons2/release/icons2-0.2.3.vsix --force
+cd ~/Documents/GitHub/apps1/vscode1/icons2
+cursor --install-extension "release/icons2-$(node -p 'require("./package.json").version').vsix" --force
 ```
 
-Then run **Developer: Reload Window**. If the version in `package.json` changes, update the filename in the command.
+Then run **Developer: Reload Window**.
+
+Edit `metadata.jsonc` here to change this extension's prefix, display name,
+description, version and theme label. Use the same prefix as Explorer 2 to
+keep the entries together. Run `npm run package` here to rebuild Icons 2.
 
 ## Change icons
 

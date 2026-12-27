@@ -1,4 +1,6 @@
+const { changesTitle } = require('./labels');
 const vscode = require('vscode');
+const { get } = require('./preferences');
 const path = require('path');
 const { Folds, Redraw } = require('./folds');
 const { fileIcon, folderIcon } = require('./icons');
@@ -58,13 +60,13 @@ class ChangesTree {
       },
       folders: (node) => ({ below: this.below(node).filter((n) => !n.file), complete: true }),
     });
-    this.webOptions = { title: 'CHANGES 2', mime: MIME, drops: 'groups' };
+    this.webOptions = { title: changesTitle, mime: MIME, drops: 'groups' };
     this.view = createView(viewId, {
       treeDataProvider: this,
       dragAndDropController: this,
       canSelectMany: true,
     });
-    this.notice = new Notice(this.view, `${viewId}.refresh`, 'CHANGES 2');
+    this.notice = new Notice(this.view, `${viewId}.refresh`, changesTitle);
     this.notice.setBase('Looking for Git repositories…');
     this.disposables = [
       this.view,
@@ -251,9 +253,10 @@ class ChangesTree {
 
   /** The buttons at the end of rows, left to right. Open File is only for selected ones. */
   actions() {
-    const icon = vscode.workspace.getConfiguration('revealChangedFile').get('icon', 'eye');
+    const icon = get('revealChangedFile.icon');
+    const title = get('revealChangedFile.destination') === 'explorer2' ? 'Reveal in Explorer 2' : 'Reveal in Explorer';
     return {
-      reveal: { icon, title: 'Reveal in Explorer', command: 'revealChangedFile.revealInExplorer' },
+      reveal: { icon, title, command: 'revealChangedFile.revealInExplorer' },
       openFile: { icon: 'go-to-file', title: 'Open File', command: 'explorer2.openFile', selected: true },
       discard: { icon: 'discard', title: 'Discard Changes...', command: 'explorer2.discard' },
       stage: { icon: 'add', title: 'Stage Changes', command: 'explorer2.stage' },
@@ -262,7 +265,7 @@ class ChangesTree {
   }
 
   buttons(node) {
-    const revealed = !node.isGroup && (node.file || vscode.workspace.getConfiguration('revealChangedFile').get('showOnFolders', true));
+    const revealed = !node.isGroup && (node.file || get('revealChangedFile.showOnFolders'));
     return [
       revealed && 'reveal',
       node.file && 'openFile',

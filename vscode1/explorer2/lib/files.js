@@ -1,4 +1,6 @@
+const { filesTitle } = require('./labels');
 const vscode = require('vscode');
+const { get } = require('./preferences');
 const path = require('path').posix;
 const { Folds, Redraw } = require('./folds');
 const { fileIcon, folderIcon } = require('./icons');
@@ -34,7 +36,7 @@ class FilesTree {
       reveal: (node, options) => this.reveal(node, options),
       folders: (node) => this.foldersBelow(node),
     });
-    this.webOptions = { title: 'EXPLORER 2', mime: MIME, drops: 'folders', outside: true, needsFolder: true };
+    this.webOptions = { title: filesTitle, mime: MIME, drops: 'folders', outside: true, needsFolder: true };
     this.ignored = ignored;
     this.view = createView(viewId, {
       treeDataProvider: this,
@@ -42,7 +44,7 @@ class FilesTree {
       canSelectMany: true,
     });
 
-    this.notice = new Notice(this.view, `${viewId}.refresh`, 'EXPLORER 2');
+    this.notice = new Notice(this.view, `${viewId}.refresh`, filesTitle);
     this.problems = new Map(); // folder -> why it could not be read
     this.pending = new Set();
     const watcher = vscode.workspace.createFileSystemWatcher('**/*', false, true, false);
@@ -287,9 +289,20 @@ class FilesTree {
     const generation = this.folds.generation;
     this.refresh();
     const node = await this.find(uri);
-    if (generation !== this.folds.generation || !node || this.isHiddenRoot(node)) return;
+    if (generation !== this.folds.generation) return;
+    if (!node) return false;
+    if (this.isHiddenRoot(node)) {
+      // A deleted top-level file has no surviving row to select.
+      if (focus) {
+        await this.view.open();
+        this.view.setState([], undefined);
+        this.view.sendState(true);
+      }
+      return true;
+    }
     for (let n = node.parent; n; n = n.parent) this.folds.open.add(n.key);
     await this.reveal(node, { select: true, focus });
+    return true;
   }
 
   // --- actions ---
@@ -402,7 +415,7 @@ class FilesTree {
   async trash(node, nodes) {
     const targets = this.movable(this.targets(node, nodes));
     if (!targets.length) return;
-    if (vscode.workspace.getConfiguration('explorer2').get('confirmDelete', true)) {
+    if (get('explorer2.confirmDelete')) {
       const unsaved = vscode.workspace.textDocuments
         .filter((d) => d.isDirty && targets.some((n) => n.uri.scheme === d.uri.scheme && isInside(n.uri.path, d.uri.path))).length;
       const names = targets.map((n) => n.label);

@@ -1,0 +1,17 @@
+{
+  // Run npm run package in this folder after editing, then install the VSIX.
+  // Use the same prefix as the other extensions to group them, or "" for none.
+  // The space between the prefix and display name is added automatically.
+  "prefix": "◆",
+  "displayName": "terminal2",
+  "description": "An independent shell in RSCode’s secondary sidebar.",
+  "version": "0.1.2",
+  "icon": "icon.png",
+  "categories": [
+    "Other"
+  ],
+  "vscode": "^1.110.0",
+
+  // Sidebar and Open View label. This does not change the shell or view ID.
+  "viewTitle": "Right Terminal"
+}

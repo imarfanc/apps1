@@ -1,4 +1,5 @@
 const path = require('node:path');
+const showCommand = require('./package.json').contributes.commands.find(item => item.command === 'local.welcome.show');
 const { randomBytes } = require('node:crypto');
 const { currentPath, remember, recents } = require('./history');
 
@@ -44,7 +45,7 @@ async function activate(context) {
       panel.reveal();
       return refresh();
     }
-    panel = window.createWebviewPanel('local.welcome', 'Welcome 2', vscode.ViewColumn.Active,
+    panel = window.createWebviewPanel('local.welcome', showCommand.category, vscode.ViewColumn.Active,
       { enableScripts: true, localResourceRoots: [] });
     targets = [];
     panel.webview.html = render(targets);

@@ -1,0 +1,18 @@
+{
+  // Run npm run package in this folder after editing, then install the VSIX.
+  // Use the same prefix as the other extensions to group them, or "" for none.
+  // The space between the prefix and display name is added automatically.
+  "prefix": "◆",
+  "displayName": "welcome2",
+  "description": "Open a folder or return to a recent folder or workspace.",
+  "version": "0.1.2",
+  "icon": "icon.png",
+  "categories": [
+    "Other"
+  ],
+  "vscode": "^1.110.0",
+
+  // The tab title also appears before the command name in the Command Palette.
+  "pageTitle": "Welcome 2",
+  "showCommand": "Show"
+}

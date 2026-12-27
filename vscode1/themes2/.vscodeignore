@@ -1,2 +1,5 @@
 release/**
 media/icon.svg
+scripts/**
+test/**
+**/.DS_Store

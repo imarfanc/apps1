@@ -55,7 +55,7 @@ const vscode = {
   StatusBarAlignment: { Left: 1 },
   ConfigurationTarget: { Global: 1 },
   env: { openExternal: async (uri) => { state.external.push(uri); return true; }, clipboard: { readText: async () => state.clipboard, writeText: async (text) => { state.clipboard = text; } } },
-  ViewColumn: { Beside: -2 },
+  ViewColumn: { Active: -1, Beside: -2 },
   TreeItem: class { constructor(label, collapsibleState) { Object.assign(this, { label, collapsibleState }); } },
   ThemeIcon: Object.assign(class { constructor(id) { this.id = id; } }, { Folder: 'theme-folder' }),
   ThemeColor: class { constructor(id) { this.id = id; } },
@@ -110,7 +110,10 @@ const vscode = {
     getWorkspaceFolder: (uri) => state.folders.find((f) => uri.path.startsWith(`${f.uri.path}/`)),
     createFileSystemWatcher: () => ({ onDidCreate: none, onDidChange: none, onDidDelete: none, dispose() {} }),
     onDidChangeWorkspaceFolders: none,
-    onDidChangeConfiguration(fn) { state.configListeners.push(fn); return none(); },
+    onDidChangeConfiguration(fn) {
+      state.configListeners.push(fn);
+      return { dispose() { state.configListeners = state.configListeners.filter((listener) => listener !== fn); } };
+    },
     async applyEdit(edit) {
       for (const [step, from, to] of edit.steps) {
         if (step === 'create') {

@@ -1,0 +1,19 @@
+{
+  // Run npm run package in this folder after editing, then install the VSIX.
+  // Use the same prefix in both extensions to group them. Use "" for none.
+  // The space between the prefix and name is added automatically.
+  "prefix": "◆",
+
+  // The Extensions list shows the prefix followed by this display name.
+  "displayName": "explorer2",
+  "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
+  "version": "0.8.2",
+  "icon": "icon.png",
+  "categories": ["Other"],
+  "vscode": "^1.90.0",
+
+  // Labels inside the editor are separate from the Extensions list.
+  "commandCategory": "Explorer 2",
+  "filesView": "EXPLORER 2",
+  "changesView": "CHANGES 2"
+}

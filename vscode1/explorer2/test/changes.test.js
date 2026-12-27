@@ -102,6 +102,7 @@ test('dividers are above Staged Changes and Changes only, and nothing can be don
 
 test('each row has its buttons, and Open File is only for selected files', async () => {
   const { tree, page, row } = await setup([fakeRepo('/r', { ...DATA, merge: [['c.txt', 18]] })]);
+  state.settings['revealChangedFile.showOnFolders'] = true;
   assert.deepEqual(row('working', 'src/a.js')?.buttons, undefined); // src is closed
   await page.send({ type: 'toggle', key: row('working', 'src/').key, open: true });
   assert.deepEqual(row('working', 'src/a.js').buttons, ['reveal', 'openFile', 'discard', 'stage']);
@@ -144,10 +145,10 @@ test('refresh confirms only after Git has finished, even with no changes', async
   repo.status = () => new Promise((resolve) => { release = () => { finish(); resolve(); }; });
   const refresh = tree.refreshNow();
   await new Promise((r) => setTimeout(r, 50));
-  assert.match(tree.notice.status.text, /CHANGES 2: refreshing…$/);
+  assert.ok(tree.notice.status.text.endsWith(require('../lib/labels').changesTitle + ': refreshing…'));
   release();
   await refresh;
-  assert.match(tree.notice.status.text, /CHANGES 2: refreshed at /);
+  assert.ok(tree.notice.status.text.includes(require('../lib/labels').changesTitle + ': refreshed at '));
   assert.equal(tree.notice.status.shown, true);
   assert.equal(tree.view.message, undefined); // nothing above the rows, so they stay put
   tree.dispose();

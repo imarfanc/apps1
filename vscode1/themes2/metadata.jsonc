@@ -1,0 +1,31 @@
+{
+  // Run npm run package in this folder after editing, then install the VSIX.
+  // Use the same prefix as the other extensions to group them, or "" for none.
+  // The space between the prefix and display name is added automatically.
+  "prefix": "◆",
+  "displayName": "themes2",
+  "description": "Nine color themes for code and the terminal, with seven dark and two light palettes.",
+  "version": "0.3.0",
+  "icon": "icon.png",
+  "categories": [
+    "Themes"
+  ],
+  "vscode": "^1.85.0",
+
+  // Change this once to rename the whole list. {mode} is dark or light.
+  // Use "{name}" alone for short labels, without a prefix.
+  "themeLabelFormat": "{displayName} - {mode} - {name}",
+
+  // To rename one theme, edit only the text on the right. Leave paths unchanged.
+  "themeNames": {
+    "./theme.json": "Red Dusk",
+    "./themes/harbor-night.json": "Harbor Night",
+    "./themes/moss-grove.json": "Moss Grove",
+    "./themes/violet-hour.json": "Violet Hour",
+    "./themes/carbon-ink.json": "Carbon Ink",
+    "./themes/copper-glow.json": "Copper Glow",
+    "./themes/electric-tide.json": "Electric Tide",
+    "./themes/paper-lantern.json": "Paper Lantern",
+    "./themes/glacier-day.json": "Glacier Day"
+  }
+}
