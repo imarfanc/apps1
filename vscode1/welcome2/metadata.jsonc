@@ -5,7 +5,7 @@
   "prefix": "◆",
   "displayName": "welcome2",
   "description": "Open a folder or return to a recent folder or workspace.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "icon": "icon.png",
   "categories": [
     "Other"

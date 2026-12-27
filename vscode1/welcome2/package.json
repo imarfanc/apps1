@@ -2,7 +2,7 @@
   "name": "welcome",
   "displayName": "◆ welcome2",
   "description": "Open a folder or return to a recent folder or workspace.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,
@@ -28,7 +28,211 @@
         "title": "Show",
         "category": "Welcome 2"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Welcome 2",
+      "properties": {
+        "welcome2.timeGroups": {
+          "type": "array",
+          "description": "Recent groups in display order. Each item appears in the first matching group. Use amount for rolling ranges only. End with older to name the catch-all, or omit it for “Older”. Invalid lists use the defaults.",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "range"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "\\S",
+                "description": "Heading for this group."
+              },
+              "range": {
+                "type": "string",
+                "enum": [
+                  "minutes",
+                  "hours",
+                  "days",
+                  "today",
+                  "yesterday",
+                  "thisWeek",
+                  "thisMonth",
+                  "older"
+                ],
+                "enumDescriptions": [
+                  "Less than amount minutes ago.",
+                  "Less than amount hours ago.",
+                  "Less than amount × 24 hours ago.",
+                  "Since local midnight.",
+                  "The previous local calendar day.",
+                  "Since Monday at local midnight.",
+                  "Since the first of this month at local midnight.",
+                  "All remaining entries. Only valid as the final group."
+                ]
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000,
+                "description": "Number of minutes, hours or 24-hour days. Required only for rolling ranges."
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "range": {
+                    "enum": [
+                      "minutes",
+                      "hours",
+                      "days"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount"
+                ]
+              },
+              {
+                "properties": {
+                  "range": {
+                    "enum": [
+                      "today",
+                      "yesterday",
+                      "thisWeek",
+                      "thisMonth",
+                      "older"
+                    ]
+                  }
+                },
+                "not": {
+                  "required": [
+                    "amount"
+                  ]
+                }
+              }
+            ],
+            "defaultSnippets": [
+              {
+                "label": "Rolling time group",
+                "body": {
+                  "label": "${1:Last two hours}",
+                  "range": "hours",
+                  "amount": 2
+                }
+              },
+              {
+                "label": "Calendar time group",
+                "body": {
+                  "label": "${1:Today}",
+                  "range": "today"
+                }
+              }
+            ]
+          },
+          "default": [
+            {
+              "label": "Last half hour",
+              "range": "minutes",
+              "amount": 30
+            },
+            {
+              "label": "Today",
+              "range": "today"
+            },
+            {
+              "label": "Yesterday",
+              "range": "yesterday"
+            },
+            {
+              "label": "This week",
+              "range": "thisWeek"
+            },
+            {
+              "label": "This month",
+              "range": "thisMonth"
+            },
+            {
+              "label": "Older",
+              "range": "older"
+            }
+          ]
+        },
+        "welcome2.fontFamily": {
+          "type": "string",
+          "default": "Avenir Next",
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]*$",
+          "description": "One installed font family name, without quotes. Falls back to Avenir and the editor interface font."
+        },
+        "welcome2.fontWeight": {
+          "type": "integer",
+          "default": 300,
+          "minimum": 100,
+          "maximum": 900,
+          "description": "Base font weight. Headings and item names use a slightly heavier weight."
+        },
+        "welcome2.fontSize": {
+          "type": "integer",
+          "default": 14,
+          "minimum": 10,
+          "maximum": 36,
+          "description": "Base font size in pixels."
+        },
+        "welcome2.shortenHome": {
+          "type": "boolean",
+          "default": true,
+          "description": "Display the home directory as ~. Hover over an item to see its full path."
+        },
+        "welcome2.pageTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S",
+          "default": "welcome",
+          "description": "Main heading on the Welcome 2 page."
+        },
+        "welcome2.pinnedTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S",
+          "default": "pinned",
+          "description": "Heading for pinned folders and workspaces."
+        },
+        "welcome2.recentsTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S",
+          "default": "recents",
+          "description": "Heading above recent groups."
+        },
+        "welcome2.showPinned": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the pinned section. Hidden pins remain saved and excluded from recents."
+        },
+        "welcome2.maxRecents": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Maximum unpinned items across all groups, newest first. Zero shows all. This never deletes history."
+        },
+        "welcome2.pageWidth": {
+          "type": "integer",
+          "default": 540,
+          "minimum": 240,
+          "maximum": 1600,
+          "description": "Maximum content width in pixels. Narrow windows automatically use less space."
+        }
+      }
+    }
   },
   "scripts": {
     "test": "node --test",
