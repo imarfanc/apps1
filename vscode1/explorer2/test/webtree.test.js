@@ -164,6 +164,32 @@ test('no folder open shows the empty page', async () => {
   tree.dispose();
 });
 
+test('the tab menu reveals the clicked file in Explorer 2 even when Changes targets Explorer View', async (t) => {
+  const { root } = await setup(t, ['active.txt', 'src/clicked.txt']);
+  reset([root]);
+  state.settings['revealChangedFile.destination'] = 'explorer';
+  const active = vscode.Uri.file(path.join(root, 'active.txt'));
+  const clicked = vscode.Uri.file(path.join(root, 'src/clicked.txt'));
+  vscode.window.activeTextEditor = { document: { uri: active } };
+  t.after(() => { delete vscode.window.activeTextEditor; });
+  const subscriptions = [];
+  t.after(() => subscriptions.forEach((item) => item.dispose()));
+  await activate({ subscriptions, workspaceState: new Map() });
+  const view = state.webviews['explorer2.filesBar'];
+  const page = open({ view });
+  await page.send({ type: 'ready' });
+  const reveal = state.registered['explorer2.revealInExplorer2'];
+  await reveal(clicked, { groupId: 1, editorIndex: 0 });
+  assert.deepEqual(view.selection.map((row) => row.uri.path), [clicked.path]);
+  assert.equal(page.last('scroll').key, page.key('clicked.txt'));
+  await reveal();
+  assert.equal(view.focused.uri.path, clicked.path);
+  assert.equal(state.commands.some(([id]) => id === 'revealInExplorer' || id === 'vscode.open'), false);
+  await state.registered['revealChangedFile.revealInExplorer.eye'](active);
+  assert.deepEqual(state.commands.at(-1), ['revealInExplorer', active]);
+  assert.deepEqual(state.errors, []);
+});
+
 test('a menu names its row, and a row that has gone away stops the command', async (t) => {
   const { root } = await setup(t, ['a.txt', 'b.txt']);
   reset([root]);

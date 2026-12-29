@@ -2,7 +2,7 @@
   "name": "explorer-2",
   "displayName": "◆ explorer2",
   "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "icon": "icon.png",
   "publisher": "local",
   "private": true,
@@ -303,6 +303,11 @@
         "category": "Explorer 2"
       },
       {
+        "command": "explorer2.revealInExplorer2",
+        "title": "Reveal in Explorer 2",
+        "category": "Explorer 2"
+      },
+      {
         "command": "explorer2.cycle",
         "title": "Open, Expand All, Collapse All",
         "category": "Explorer 2"
@@ -447,6 +452,13 @@
       }
     ],
     "menus": {
+      "editor/title/context": [
+        {
+          "command": "explorer2.revealInExplorer2",
+          "when": "isFileSystemResource",
+          "group": "2_files@2"
+        }
+      ],
       "view/title": [
         {
           "command": "explorer2.openOptions",
@@ -628,6 +640,10 @@
         },
         {
           "command": "explorer2.revealInFinder",
+          "when": "false"
+        },
+        {
+          "command": "explorer2.revealInExplorer2",
           "when": "false"
         },
         {

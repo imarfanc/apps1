@@ -28,6 +28,14 @@ test('the files views are drawn by the extension, with their menus and keys', ()
   for (const { when } of keybindings.slice(0, 2)) assert.equal(when, 'focusedView =~ /^explorer2\\.files/ && !inputFocus');
 });
 
+test('file tabs offer Reveal in Explorer 2 after Finder and Explorer View', () => {
+  const { commands, menus } = manifest.contributes;
+  const command = 'explorer2.revealInExplorer2';
+  assert.equal(commands.find((item) => item.command === command).title, 'Reveal in Explorer 2');
+  assert.deepEqual(menus['editor/title/context'], [{ command, when: 'isFileSystemResource', group: '2_files@2' }]);
+  assert.equal(menus.commandPalette.find((item) => item.command === command).when, 'false');
+});
+
 test('More Actions contains options and only the current view’s Activity Bar toggle', () => {
   const menus = manifest.contributes.menus['view/title'];
   const options = 'explorer2.openOptions';

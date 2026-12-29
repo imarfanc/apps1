@@ -61,6 +61,9 @@ settings. In each picker, use the arrow keys to change the selection.
 
 ## EXPLORER 2
 
+- Right-click a file's editor tab and choose **Reveal in Explorer 2** to select
+  that file, even on an inactive tab. This always uses Explorer 2 regardless
+  of the Reveal Changed File destination.
 - Right-click for new file, new folder, rename, move to Trash, copy path and
   Reveal in Finder. F2 renames, Cmd+Backspace moves to the Trash.
   Set `explorer2.confirmDelete` to `false` to skip confirmation for both actions.
@@ -156,7 +159,7 @@ Install the result, then reload the window:
 
     rscode --install-extension "release/explorer-2-$(node -p 'require("./package.json").version').vsix"
 
-To go back, install `release/explorer-2-0.8.2.vsix` with `--force`.
+To go back, install `release/explorer-2-0.8.3.vsix` with `--force`.
 
 ### Measure tree switching
 

@@ -7,7 +7,7 @@
   // The Extensions list shows the prefix followed by this display name.
   "displayName": "explorer2",
   "description": "File and Git trees where a folder click opens, expands all, then collapses all. Also adds Reveal in Explorer icons to Source Control.",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "icon": "icon.png",
   "categories": ["Other"],
   "vscode": "^1.90.0",

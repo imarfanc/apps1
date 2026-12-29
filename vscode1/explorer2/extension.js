@@ -78,6 +78,14 @@ async function activate(context) {
     const uris = tree.targets(node, nodes).filter((n) => n.uri).map((n) => n.uri);
     if (uris.length) return vscode.commands.executeCommand(id, uris[0], uris);
   };
+  const showInExplorer2 = async (uri) => {
+    if (!(uri instanceof vscode.Uri)) return;
+    // Prefer an already visible tree, otherwise use the dedicated shortcut when enabled.
+    const tree = files.view.visible || !bars.files.enabled() ? files : filesBar;
+    if (await tree.show(uri) === false) {
+      vscode.window.showInformationMessage('Explorer 2 could not find this item. Check Files: Exclude and folder access.');
+    }
+  };
 
   context.subscriptions.push(
     options,
@@ -126,6 +134,8 @@ async function activate(context) {
     command('copyPath', onUris('copyFilePath')),
     command('copyRelativePath', onUris('copyRelativeFilePath')),
     command('revealInFinder', onUris('revealFileInOS')),
+    // The tab menu supplies the clicked resource, even when another editor is active.
+    command('revealInExplorer2', showInExplorer2),
     command('openInBrowser', (node, nodes) => {
       const tree = node && node.group ? changesOf(node) : filesOf(node);
       return openInBrowser(tree.targets(node, nodes).filter((n) => tree.inBrowser(n)).map((n) => n.uri));
@@ -152,13 +162,7 @@ async function activate(context) {
     command('commit', (node) => changesOf(node).commit(node)),
     command('refreshChanges', () => refreshShown(changes, changesBar)),
   );
-  activateReveal(context, async (uri) => {
-    // Prefer an already visible tree, otherwise use the dedicated shortcut when enabled.
-    const tree = files.view.visible || !bars.files.enabled() ? files : filesBar;
-    if (await tree.show(uri) === false) {
-      vscode.window.showInformationMessage('Explorer 2 could not find this item. Check Files: Exclude and folder access.');
-    }
-  });
+  activateReveal(context, showInExplorer2);
   return Promise.all([
     changes.connect(),
     changesBar.connect(),
